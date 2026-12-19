@@ -6,7 +6,7 @@ Updated: 2026-12-19, Claude
 First public version: a cleaned, installable copy of a working personal agent setup, for teammates and as a portfolio piece.
 
 ## In progress
-- v0.1 prepared locally; waiting for the owner's review before the first push.
+- Nothing in progress. v0.1 published 2026-12-19 (public); CI check green on windows-latest.
 
 ## Decisions
 - 2026-12-19 - Fresh history, not a filtered copy of the private repo - nothing personal can survive in old commits.
@@ -15,9 +15,7 @@ First public version: a cleaned, installable copy of a working personal agent se
 - 2026-12-19 - Machine- and account-specific parts (projects map, dispatcher, cloud copy, config backup, weekly report) are optional modules in docs/optional-modules.md: described with a template or a ready brief, off by default. No auto-commit backup script is shipped (a hook that pushes every turn must be fitted to the machine). Domain-specific skills are left out.
 
 ## Next steps
-1. Owner review, then push and make public.
-2. After the push: confirm the check workflow is green.
-3. Optional: ship generic scripts for the weekly report and the config backup (dry-run by default), if briefs prove not enough.
+1. Optional: ship generic scripts for the weekly report and the config backup (dry-run by default), if briefs prove not enough.
 
 ## Open questions
 - None.
