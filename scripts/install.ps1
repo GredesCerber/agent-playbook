@@ -43,12 +43,20 @@ Copy-One (Join-Path $repo 'statusline\statusline.js') (Join-Path $homeDir '.clau
 # Lock 2: in a private config repository (it has my/), install the pre-push check.
 $gitDir = Join-Path $repo '.git'
 if ((Test-Path (Join-Path $repo 'my')) -and (Test-Path $gitDir)) {
+    $hookPath = git -C $repo rev-parse --path-format=absolute --git-path hooks/pre-push
+    if ($LASTEXITCODE -or $hookPath -ne ("$repo/.git/hooks/pre-push" -replace '\\', '/')) {
+        throw 'Cannot install the push lock safely. Check core.hooksPath and use a regular clone.'
+    }
     "Push lock:"
-    Copy-One (Join-Path $repo 'scripts\hooks\pre-push') (Join-Path $gitDir 'hooks\pre-push')
+    $lock = Join-Path $repo 'scripts\hooks\pre-push'
+    if ((Test-Path $hookPath) -and -not $Force -and (Get-FileHash $lock).Hash -ne (Get-FileHash $hookPath).Hash) {
+        throw 'Push lock differs. Review the existing hook before replacing it with -Force.'
+    }
+    Copy-One $lock $hookPath
 }
 
 "Global instructions:"
-$deployArgs = @{ TargetHome = $TargetHome }
+$deployArgs = @{ TargetHome = $TargetHome; Force = $Force }
 if ($MyDir) { $deployArgs.MyDir = $MyDir }
 if ($StarterDir) { $deployArgs.StarterDir = $StarterDir }
 if ($DryRun) { $deployArgs.DryRun = $true }
@@ -56,7 +64,7 @@ if ($DryRun) { $deployArgs.DryRun = $true }
 $deployStatus = $LASTEXITCODE
 
 $homeFwd = $homeDir -replace '\\', '/'
-$snippet = (Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw) -replace '<HOME>', $homeFwd
+$snippet = (Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw).Replace('<HOME>', $homeFwd)
 ""
 "Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
 $snippet

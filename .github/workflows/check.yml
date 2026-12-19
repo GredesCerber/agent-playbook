@@ -33,4 +33,9 @@ jobs:
           foreach ($f in '.claude/CLAUDE.md', '.codex/AGENTS.md', '.claude/agents/advisor.md', '.claude/statusline.js', 'starter/AGENTS.md') {
             if (-not (Test-Path (Join-Path $tmp $f))) { Write-Error "missing $f"; exit 1 }
           }
-          if (Select-String -Path (Join-Path $tmp '.claude/CLAUDE.md') -Pattern 'MY_SETUP|<FILL:' -Quiet) { Write-Error 'setup was not substituted'; exit 1 }
+          foreach ($file in '.claude/CLAUDE.md', '.codex/AGENTS.md') {
+            $body = Get-Content (Join-Path $tmp $file) -Raw
+            if ($body -match 'MY_SETUP|<FILL:' -or -not $body.Contains('**Config repository** (your private copy of agent-playbook with all your settings): `test`.')) {
+              throw "Setup substitution failed in $file"
+            }
+          }

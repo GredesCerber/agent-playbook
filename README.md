@@ -107,20 +107,24 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, the GitHub CLI (`gh`, sig
    pwsh -File scripts/new-config-repo.ps1
    ```
    It creates `<you>/agent-config` as a private repository, checks that GitHub really reports it as private, and only then adds your `my/` folder.
-2. **Fill in `my/setup.md`:** your language, a work folder for drafts, a documents folder, a starter folder (or `none`), the projects map (`my/projects.md`, or `none`). The deploy stops while any `<FILL: ...>` value is left. Commit and push.
+2. **Fill in all six fields in `my/setup.md`**, including the private repository path and GitHub name. Use an absolute path for the projects map. The starter folder and map each accept `none`. Commit and push to `origin`.
 3. **Preview, then install:**
    ```powershell
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project -DryRun
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project
    ```
-   Leave out `-StarterDir` if you do not want a starter folder. Existing files that differ are skipped; `-Force` replaces them and keeps a `.bak` copy.
+   Omit `-StarterDir` to skip the starter folder. The installer skips differing copies and stops on untracked or hand-edited global instructions. Review them before using `-Force`, which replaces files and saves `.bak` copies.
 4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: the hooks in `examples/hooks.cleanup-mcp.json`.
 5. **Open a new chat** and check it: the status line shows up, and asking "which subagents do you have?" lists advisor, reader and scout.
 
 **Later:**
 - **Your own rule:** add it to `my/rules.md`, log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
 - **Playbook update:** `pwsh -File scripts/update.ps1`, look at the preview, then deploy.
-- **New machine:** clone your private `agent-config` and run `install.ps1`.
+- **New machine:** clone your private copy, enter it, and repeat steps 3–5 before pushing. Restore the update remote once with the commands below.
+  ```powershell
+  git remote add playbook https://github.com/GredesCerber/agent-playbook.git
+  git remote set-url --push playbook DISABLED
+  ```
 
 ## Optional modules
 

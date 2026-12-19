@@ -40,5 +40,5 @@ foreach ($r in $roots) {
     if ($DryRun) { Write-Output "would stop: $line"; continue }
     # /T stops the whole tree: node server and the Chrome it launched.
     taskkill /F /T /PID $r.ProcessId *> $null
-    Add-Content $log "stopped: $line"
+    if ($LASTEXITCODE -eq 0) { Add-Content $log "stopped: $line" }
 }

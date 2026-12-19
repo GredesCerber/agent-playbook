@@ -1,12 +1,13 @@
 # Status
 
-Updated: 2026-12-19, Claude
+Updated: 2026-12-20, Codex
 
 ## Goal
 First public version: a cleaned, installable copy of a working personal agent setup, for teammates and as a portfolio piece.
 
 ## In progress
-- Nothing in progress. v0.1 published 2026-12-19 (public); CI check green on windows-latest.
+- Local review fixes pending for setup, deployment safeguards and update failures. Offline tests only.
+- v0.1 published 2026-12-19 (public); CI check green on windows-latest.
 
 ## Decisions
 - 2026-12-19 - Fresh history, not a filtered copy of the private repo - nothing personal can survive in old commits.

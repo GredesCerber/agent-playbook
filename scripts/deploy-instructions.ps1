@@ -39,7 +39,7 @@ if ($setupText -match '<FILL:') {
 }
 $sharedText = [IO.File]::ReadAllText($shared, $utf8).TrimEnd()
 $marker = [regex]'<!-- MY_SETUP:[^>]*-->'
-if (-not $marker.IsMatch($sharedText)) { "STOP - the MY_SETUP marker is missing from $shared."; exit 1 }
+if ($marker.Matches($sharedText).Count -ne 1) { "STOP - expected exactly one MY_SETUP marker in $shared."; exit 1 }
 $sharedText = $marker.Replace($sharedText, { param($m) $setupText }, 1)
 $rulesFile = Join-Path $MyDir 'rules.md'
 if (Test-Path $rulesFile) {
@@ -57,7 +57,7 @@ function Get-Hash([string]$text) {
     ([Security.Cryptography.SHA256]::HashData($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
 }
 
-New-Item -ItemType Directory -Force $stateDir | Out-Null
+if (-not $DryRun) { New-Item -ItemType Directory -Force $stateDir | Out-Null }
 $status = 0
 
 foreach ($t in $targets) {
@@ -68,10 +68,17 @@ foreach ($t in $targets) {
     $stateFile = Join-Path $stateDir "$($t.Name).sha256"
     $current = if (Test-Path $t.Out) { [IO.File]::ReadAllText($t.Out, $utf8) } else { $null }
 
-    if ($current -eq $new) { "$($t.Name): up to date ($($t.Out))"; continue }
+    if ($current -ceq $new) {
+        if (-not $DryRun) { Set-Content $stateFile (Get-Hash $new) -NoNewline }
+        "$($t.Name): up to date ($($t.Out))"; continue
+    }
 
     # Hand-edit check: the installed file must be what we deployed last time.
-    if ($current -ne $null -and (Test-Path $stateFile) -and -not $Force) {
+    if ($null -ne $current -and -not $Force) {
+        if (-not (Test-Path $stateFile)) {
+            "$($t.Name): STOP - existing $($t.Out) has no deployment record. Review it before using -Force."
+            $status = 2; continue
+        }
         if ((Get-Hash $current) -ne (Get-Content $stateFile -Raw).Trim()) {
             "$($t.Name): STOP - $($t.Out) was edited by hand since the last deploy. Move the edits into the sources, then rerun with -Force."
             $status = 2; continue
@@ -108,7 +115,11 @@ if ($Target -in 'starter', 'all') {
             $src = [IO.File]::ReadAllText((Join-Path $repo "starter\$name"), $utf8)
             $out = Join-Path $StarterDir $name
             $cur = if (Test-Path $out) { [IO.File]::ReadAllText($out, $utf8) } else { $null }
-            if ($cur -eq $src) { "starter: up to date ($out)"; continue }
+            if ($cur -ceq $src) { "starter: up to date ($out)"; continue }
+            if ($null -ne $cur -and -not $Force) {
+                "starter: SKIPPED $out (exists and differs; use -Force to replace)"
+                continue
+            }
             if ($DryRun) { "starter: would write $out"; continue }
             New-Item -ItemType Directory -Force $StarterDir | Out-Null
             if ($cur -ne $null) { Copy-Item $out "$out.bak" -Force }

@@ -10,9 +10,9 @@ if [ "$remote" != "origin" ]; then
   echo "agent-config lock: push only to origin (your private repository), not to '$remote'." >&2
   exit 1
 fi
-vis=$(gh repo view "$url" --json visibility --jq .visibility 2>/dev/null)
+vis=$(gh repo view "$url" --json visibility --jq .visibility 2>/dev/null) || vis=
 if [ "$vis" != "PRIVATE" ]; then
-  echo "agent-config lock: $url is '${vis:-unknown}', not PRIVATE. Push blocked: this repository holds your personal setup." >&2
+  echo "agent-config lock: origin is '${vis:-unknown}', not PRIVATE. Push blocked: this repository holds your personal setup." >&2
   echo "Make the repository private on GitHub (or sign in with gh auth login), then push again." >&2
   exit 1
 fi
