@@ -1,11 +1,12 @@
 # Builds each agent's global instructions from the sources in this repo and installs them.
-#   instructions/shared/AGENTS.md + instructions/claude/CLAUDE.part.md -> ~/.claude/CLAUDE.md
-#   instructions/shared/AGENTS.md + instructions/codex/AGENTS.part.md  -> ~/.codex/AGENTS.md
+#   instructions/shared/AGENTS.md (+ my/setup.md, my/rules.md) + instructions/claude/CLAUDE.part.md -> ~/.claude/CLAUDE.md
+#   instructions/shared/AGENTS.md (+ my/setup.md, my/rules.md) + instructions/codex/AGENTS.part.md  -> ~/.codex/AGENTS.md
+#   my/setup.md (required) replaces the MY_SETUP marker; my/rules.md (optional) is appended after the shared rules.
 #   starter/AGENTS.md, starter/CLAUDE.md -> -StarterDir (only when given)
 # Usage (run by hand, never from a hook):
 #   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|starter|all] [-StarterDir <folder>] [-DryRun] [-Force]
 # Safety:
-# - Stops while instructions/shared/AGENTS.md still has a "<FILL" marker (fill in "Your setup" first).
+# - Stops when my/setup.md is missing or still has a "<FILL:" value.
 # - If a target was edited by hand since the last deploy (its hash differs from the one recorded
 #   in .deployed/), stops and asks you to move the edits into the sources, unless -Force.
 # - The previous copy of every file it overwrites is kept as <file>.bak.
@@ -14,7 +15,8 @@ param(
     [string]$StarterDir,
     [switch]$DryRun,
     [switch]$Force,
-    [string]$TargetHome = $HOME
+    [string]$TargetHome = $HOME,
+    [string]$MyDir
 )
 $ErrorActionPreference = 'Stop'
 
@@ -24,10 +26,25 @@ $stateDir = Join-Path $repo '.deployed'
 if ($TargetHome -ne $HOME) { $stateDir = Join-Path $stateDir ('test-' + ($TargetHome -replace '[^A-Za-z0-9]', '_')) }
 $utf8     = [Text.UTF8Encoding]::new($false)
 
-$sharedText = [IO.File]::ReadAllText($shared, $utf8).TrimEnd()
-if ($sharedText -match '<FILL:') {
-    "STOP - fill in the ""Your setup"" block in instructions/shared/AGENTS.md first (a <FILL ...> value is left)."
+if (-not $MyDir) { $MyDir = Join-Path $repo 'my' }
+$setupFile = Join-Path $MyDir 'setup.md'
+if (-not (Test-Path $setupFile)) {
+    "STOP - $setupFile is missing. Run scripts/new-config-repo.ps1 (or copy examples/my-setup.template.md there) and fill it in."
     exit 1
+}
+$setupText = [IO.File]::ReadAllText($setupFile, $utf8).Trim()
+if ($setupText -match '<FILL:') {
+    "STOP - fill in $setupFile first (a <FILL: ...> value is left)."
+    exit 1
+}
+$sharedText = [IO.File]::ReadAllText($shared, $utf8).TrimEnd()
+$marker = [regex]'<!-- MY_SETUP:[^>]*-->'
+if (-not $marker.IsMatch($sharedText)) { "STOP - the MY_SETUP marker is missing from $shared."; exit 1 }
+$sharedText = $marker.Replace($sharedText, { param($m) $setupText }, 1)
+$rulesFile = Join-Path $MyDir 'rules.md'
+if (Test-Path $rulesFile) {
+    $rulesText = ([IO.File]::ReadAllText($rulesFile, $utf8) -replace '(?s)<!--.*?-->', '').Trim()
+    if (($rulesText -split "`n" | Where-Object { $_ -notmatch '^\s*(#.*)?$' }).Count -gt 0) { $sharedText += "`n`n$rulesText" }
 }
 
 $targets = @(

@@ -5,11 +5,11 @@
 #   agents/codex/*.toml         -> ~/.codex/agents/
 #   skills/project-handoff/     -> ~/.claude/skills/project-handoff/ and ~/.agents/skills/project-handoff/ (Codex)
 #   statusline/statusline.js    -> ~/.claude/statusline.js
-#   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, starter folder)
+#   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md from instructions/ + my/setup.md, starter folder)
 #   and prints the settings to merge into ~/.claude/settings.json.
 # It never edits settings.json. A file that exists and differs is left alone unless -Force
 # (then the old copy is kept as <file>.bak).
-param([string]$StarterDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME)
+param([string]$StarterDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME, [string]$MyDir)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $homeDir = $TargetHome
@@ -40,8 +40,16 @@ foreach ($root in '.claude\skills', '.agents\skills') {
 "Status line:"
 Copy-One (Join-Path $repo 'statusline\statusline.js') (Join-Path $homeDir '.claude\statusline.js')
 
+# Lock 2: in a private config repository (it has my/), install the pre-push check.
+$gitDir = Join-Path $repo '.git'
+if ((Test-Path (Join-Path $repo 'my')) -and (Test-Path $gitDir)) {
+    "Push lock:"
+    Copy-One (Join-Path $repo 'scripts\hooks\pre-push') (Join-Path $gitDir 'hooks\pre-push')
+}
+
 "Global instructions:"
 $deployArgs = @{ TargetHome = $TargetHome }
+if ($MyDir) { $deployArgs.MyDir = $MyDir }
 if ($StarterDir) { $deployArgs.StarterDir = $StarterDir }
 if ($DryRun) { $deployArgs.DryRun = $true }
 & (Join-Path $PSScriptRoot 'deploy-instructions.ps1') @deployArgs

@@ -2,15 +2,7 @@
 
 These rules apply to every coding agent this user runs (Claude Code, Codex). Agent-specific rules (models, subagents, tools) live in each agent's own file. Project instructions (`AGENTS.md` / `CLAUDE.md` in a repository) override these conventions for that project, but cannot relax the approval, confidentiality or cross-project ownership rules below.
 
-## Your setup
-
-<!-- FILL IN: replace every value in angle brackets, then run scripts/deploy-instructions.ps1. The deploy stops while any FILL value is left. -->
-
-- **Language:** answer in <FILL: the language you write in, e.g. English>.
-- **Work folder** (drafts, logs, screenshots, builds; cleaned now and then): `<FILL: e.g. C:\dev\work>`.
-- **Documents folder** (finished files that are not code; ideally synced to a cloud drive): `<FILL: e.g. ~\Documents\Finished>`.
-- **Starter folder** (empty folder where a chat for a not-yet-existing project starts; see `starter/`): `<FILL: e.g. C:\dev\new-project>`, or `none`.
-- **Projects map** (optional; a table of every project: repository, local folder, where to start): `<FILL: path to projects.md>`, or `none`.
+<!-- MY_SETUP: scripts/deploy-instructions.ps1 puts the "Your setup" block from my/setup.md here. -->
 
 ## Language
 
@@ -73,7 +65,10 @@ So that any agent can pick up any project without the old chat:
 
 ## Changes to the agent setup
 
-The global instructions are generated from the `agent-playbook` sources (`instructions/`) by `scripts/deploy-instructions.ps1`: edit the sources, not the generated files. If you keep your setup in a repository, log each change (what changed and why, one line each) in its changelog, so the next session knows why things are the way they are.
+The user's setup lives in their private config repository (see "Your setup"), a copy of agent-playbook. The global instructions are generated from it by `scripts/deploy-instructions.ps1`: edit the sources, never the generated `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`.
+- The user's own values and rules go into `my/` (`my/setup.md`, `my/rules.md`, `my/projects.md`); playbook files (`instructions/`, `agents/`, `scripts/`) are changed only when the user asks, since playbook updates may conflict with such edits.
+- Log each change to the setup at the top of `my/DEVLOG.md` (date, what changed and where, why in one line), so the next session knows why things are the way they are.
+- **The config repository is sensitive and stays private.** It holds the user's folders, projects, rules and config backups. Never make it public or change its visibility, never fork, mirror or copy it (or anything from `my/`) into a public repository, issue, gist, artifact or message to others, and never push to the `playbook` remote. If the user asks to make it public, do not do it: explain what would be exposed, and leave the change to them in GitHub's settings.
 
 ## Links to issues, PRs and commits in chat
 

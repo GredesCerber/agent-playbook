@@ -23,12 +23,16 @@
       "Bash(npx vercel* --prod*)",
       "PowerShell(vercel* --prod*)",
       "PowerShell(npx vercel* --prod*)",
+      "Bash(gh repo create*--public*)",
+      "PowerShell(gh repo create*--public*)",
       "Bash(supabase db push*)",
       "Bash(supabase db reset*)",
       "PowerShell(supabase db push*)",
       "PowerShell(supabase db reset*)"
     ],
     "deny": [
+      "Bash(gh repo edit*--visibility*)",
+      "PowerShell(gh repo edit*--visibility*)",
       "Read(**/.env)",
       "Read(**/.env.*)",
       "Bash(cat *.env*)",
