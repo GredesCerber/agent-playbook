@@ -1,6 +1,6 @@
 ---
 name: project-handoff
-description: Set up or update a project's AGENTS.md and docs/STATUS.md so any agent (Claude Code or Codex) can continue the work without the old chat. Use when starting substantive work in a project that lacks them, when a CLAUDE.md should become AGENTS.md, before ending a working session, or when the user says "handoff", "hand over", "continue in Codex/Claude", "update the status" (or the same in their language, e.g. "передай дела", "обнови статус").
+description: Set up or update a project's AGENTS.md and docs/STATUS.md so any agent (Claude Code or Codex) can continue the work without the old chat. Use when starting substantive work in a project that lacks them, when a CLAUDE.md should become AGENTS.md, before ending a working session, or when the user says "handoff", "hand over", "continue in Codex/Claude", "update the status" (or equivalent phrases in their language).
 ---
 
 # Project handoff

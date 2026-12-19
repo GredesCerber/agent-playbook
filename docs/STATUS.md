@@ -6,7 +6,7 @@ Updated: 2026-12-20, Codex
 First public version: a cleaned, installable copy of a working personal agent setup, for teammates and as a portfolio piece.
 
 ## In progress
-- Local review fixes pending for setup, deployment safeguards and update failures. Offline tests only.
+- 2026-12-20 - Documented Codex role installation and default executor behavior. English-only examples outside the Russian README.
 - v0.1 published 2026-12-19 (public); CI check green on windows-latest.
 
 ## Decisions

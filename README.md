@@ -1,6 +1,6 @@
 # agent-playbook
 
-**English** · [Русский](README.ru.md)
+**English** · [Russian](README.ru.md)
 
 A ready-to-use setup for running **Claude Code** and **Codex** as a small team instead of a single chat. One strong model plans and checks the work, cheaper models search and read, and a senior advisor reviews the decisions that are expensive to get wrong. On top of that come a shared rulebook for both agents, a hand-over format so any session can continue another's work, and a starter folder for projects that do not exist yet.
 
@@ -52,6 +52,8 @@ flowchart TD
 | Scout | `scout` / `Explore` on Haiku | `scout` | finds and quotes; no interpretation |
 
 Why bother: the expensive model stops spending its limits on reading logs, and the advisor checkpoints catch a wrong approach before it turns into a rework.
+
+**Codex roles.** `scripts/install.ps1` copies the three TOML files from `agents/codex/` to `~/.codex/agents/` and builds `~/.codex/AGENTS.md` separately. The playbook sets model and effort in each named role. It supplies no per-call model override or separate executor TOML. The default executor may inherit the parent model. After a role update, rerun the installer and review any skipped files before using `-Force`.
 
 ## 3. How a task goes
 
