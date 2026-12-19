@@ -1,0 +1,3 @@
+.deployed/
+*.bak
+*.tmp
