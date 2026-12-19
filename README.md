@@ -67,6 +67,17 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Node.js (for the status line),
 
 To change a rule later, edit the sources in `instructions/` and run `pwsh -File scripts/deploy-instructions.ps1` (add `-DryRun` to see the diff first). Do not edit the generated `~/.claude/CLAUDE.md` directly: the next deploy will stop and point at the hand edit.
 
+## Optional modules
+
+Parts of the same working setup that depend on your machine or accounts, so they are off by default. [docs/optional-modules.md](docs/optional-modules.md) explains what each gives and how to switch it on (with a template or a ready brief for your agent):
+
+- **Projects map:** one table of all projects, folders and owning chats ([template](examples/projects.template.md)).
+- **Dispatcher and project chats:** one chat (also from the phone, via the Claude app's Remote Control) routes requests to each project's own chat.
+- **Read-only copy of the rules in the cloud:** cloud chats read the same map and notes as local ones.
+- **Plan before code:** new projects start with an advisor-reviewed plan (already in `starter/`).
+- **Config backup with auto-commit:** every change to the agent setup is versioned and logged in a private repository.
+- **Weekly report:** old drafts to clean, unpushed repositories, GitHub Actions minutes with a month-end forecast, advisor use per project.
+
 ## Customising
 
 - **Models:** the roles are tied to model tiers, not names. If you have no Fable access, point `agents/claude/advisor.md` at `opus`. For Codex, set the model names in `agents/codex/*.toml` to whatever your account offers (`~/.codex/models_cache.json` lists them).
