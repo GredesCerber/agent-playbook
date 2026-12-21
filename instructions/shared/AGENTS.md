@@ -1,6 +1,6 @@
 # Shared rules for all coding agents
 
-These rules apply to every coding agent this user runs (Claude Code, Codex). Agent-specific rules (models, subagents, tools) live in each agent's own file. Project instructions (`AGENTS.md` / `CLAUDE.md` in a repository) override these conventions for that project, but cannot relax the approval, confidentiality or cross-project ownership rules below.
+These rules apply to every coding agent the user runs (Claude Code, Codex). Agent-specific rules (models, subagents, tools) live in each agent's own file. Project instructions (`AGENTS.md` / `CLAUDE.md` in a repository) override these conventions for that project, but cannot relax the approval, confidentiality or cross-project ownership rules below.
 
 <!-- MY_SETUP: scripts/deploy-instructions.ps1 puts the "Your setup" block from my/setup.md here. -->
 

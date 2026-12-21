@@ -1,5 +1,4 @@
 {
-  "model": "opus",
   "env": {
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
   },
