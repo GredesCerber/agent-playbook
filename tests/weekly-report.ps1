@@ -1,6 +1,7 @@
 # Checks expansions/weekly-report against throwaway folders only: a report-only run moves nothing,
 # -Apply moves old drafts to _trash and never touches .git, .keep or new files, the projects section
-# flags unpushed work and is skipped without my/projects.md.
+# flags unpushed work and is skipped without my/projects.md, and the transcript, ECC, quota and
+# personal-checks sections work on fixtures.
 # Run by CI and by hand: pwsh -File tests/weekly-report.ps1
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -112,6 +113,59 @@ try {
     1..14 | ForEach-Object { Set-Content (Join-Path $rd ('report-2019-01-{0:D2}.md' -f $_)) 'old' }
     Run
     Check (@(Get-ChildItem $rd -Filter 'report-*.md').Count -eq 12) 'the last 12 reports are kept'
+
+    # sections added for the agent setup: headers appear on a throwaway home, nothing fails
+    Run
+    foreach ($h in 'Codex skills', 'ECC plugin libraries', 'Advisor \(Claude Code', 'Tokens \(last 7 days\)', 'WSL local CI') {
+        Check ($text -match "## $h") "the section '$($h -replace '\\', '')' is in the report"
+    }
+    Check ($text -notmatch 'check failed') 'no new section fails on an empty home'
+    Check ($text -match 'ECC plugin libraries\s+- skipped' -and $text -match 'Codex skills\s+- skipped') 'sections without data skip with one line'
+    Check ($text -notmatch 'Personal checks') 'no my/weekly-report.extra.ps1: no personal section'
+
+    # ECC libraries: a declared dependency without node_modules gives the fix command
+    $ecc = Join-Path $root 'ecc-plugin'
+    Write-File (Join-Path $ecc 'package.json') '{"dependencies":{"left-pad":"1.0.0","present":"1.0.0"}}'
+    Write-File (Join-Path $ecc 'node_modules\present\package.json') '{}'
+    $eccJson = @{ plugins = @{ 'ecc@ecc' = @(@{ installPath = $ecc }) } } | ConvertTo-Json -Depth 5
+    Write-File (Join-Path $homeDir '.claude\plugins\installed_plugins.json') $eccJson
+    Run
+    Check ($text -match 'MISSING left-pad\. Run there: npm ci --omit=dev --ignore-scripts' -and $text -notmatch 'MISSING left-pad, present') 'ECC: a missing library gives the fix command'
+    Remove-Item -Recurse -Force (Join-Path $ecc 'node_modules')
+    Write-File (Join-Path $ecc 'node_modules\left-pad\package.json') '{}'; Write-File (Join-Path $ecc 'node_modules\present\package.json') '{}'
+    Run
+    Check ($text -match 'all 2 installed, fine') 'ECC: all libraries present is fine'
+
+    # advisor calls and tokens from a fake transcript
+    $sessionDir = Join-Path $homeDir '.claude\projects\fixture-proj'
+    $stamp8601 = (Get-Date).ToUniversalTime().ToString('o')
+    Write-File (Join-Path $sessionDir 's1.jsonl') (@(
+        '{"type":"system","cwd":"C:\\fixture\\zzproj"}',
+        '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{"description":"d","subagent_type":"advisor","prompt":"p"}}]}}',
+        '{"timestamp":"' + $stamp8601 + '","message":{"id":"msg_1","model":"claude-opus","usage":{"input_tokens":10,"cache_creation_input_tokens":5,"cache_read_input_tokens":100,"output_tokens":20}}}'
+    ) -join "`n")
+    Run
+    Check ($text -match '- zzproj: advisor 1,') 'a transcript with one advisor call counts 1'
+    Check ($text -match 'Claude opus: new 35' -and $text -match '- zzproj: 35 \(opus 100%\)') 'tokens are summed per model and per project'
+    Run
+    Check ($text -match 'vs the report of') 'the second run compares tokens with the history row'
+    Check (Test-Path (Join-Path $work '_report\tokens-history.csv')) 'the tokens history CSV goes to the report folder'
+
+    # -ActionsQuota is accepted
+    Run @('-ActionsQuota', '3000')
+    Check ($code -eq 0 -and $text -notmatch 'check failed') '-ActionsQuota is accepted'
+
+    # personal checks: my/weekly-report.extra.ps1 runs and its lines land in the report
+    $extraFile = Join-Path $cfg 'my\weekly-report.extra.ps1'
+    Set-Content $extraFile 'param($WorkRoot, $ConfigDir, $TargetHome)
+"- extra ran for $(Split-Path $WorkRoot -Leaf) with home $(Split-Path $TargetHome -Leaf)"
+"- second line"'
+    Run
+    Check ($text -match '## Personal checks \(my/weekly-report\.extra\.ps1\)\s+- extra ran for work with home home\s+- second line') 'the extra file runs with its parameters and its lines are in the report'
+    Set-Content $extraFile 'throw "boom"'
+    Run
+    Check ($code -eq 0 -and $text -match 'Personal checks[^#]*check failed' -and $text -match 'Would move to trash') 'a throwing extra file gives a "check failed" line and the report completes'
+    Remove-Item $extraFile -Force
 
     # register.ps1 -DryRun changes nothing and says what it would do
     $reg = (& pwsh -NoProfile -NonInteractive -File $register -DryRun 2>&1 | Out-String)

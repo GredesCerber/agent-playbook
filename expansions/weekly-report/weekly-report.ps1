@@ -13,7 +13,10 @@
 # .keep file, links and junctions, anything outside the work folder.
 # Also reported, read-only: free disk space, big Rust target and node_modules folders, projects from
 # my/projects.md with no remote, unpushed or uncommitted work and Codex instruction size, and this
-# month's GitHub Actions minutes (only when gh is installed and signed in).
+# month's GitHub Actions minutes (only when gh is installed and signed in; -ActionsQuota is the free
+# allowance), the Codex skills count, ECC plugin libraries, advisor calls and tokens per project from
+# local transcripts, the WSL local-CI folder, and the optional personal checks of
+# <config>\my\weekly-report.extra.ps1.
 # Output: <WorkRoot>\_report\report-<date>.md and latest.md (the last 12 reports are kept).
 param(
     [string]$WorkRoot,
@@ -23,6 +26,7 @@ param(
     [string]$ConfigDir,
     [string]$TargetHome = $HOME,
     [int]$BuildMB = 500,
+    [int]$ActionsQuota = 2000,
     [switch]$NoGitHub,
     [switch]$Apply
 )
@@ -270,7 +274,7 @@ if (-not $NoGitHub) {
 }
 if ($gh) {
     Section "GitHub Actions minutes (private repos, $($now.ToString('yyyy-MM')))" {
-        $quota = 2000
+        $quota = $ActionsQuota
         $from = $now.ToString('yyyy-MM-01')
         $rows = @()
         foreach ($r in (& $gh repo list $owner --limit 300 --visibility private --json name --jq '.[].name')) {
@@ -303,11 +307,221 @@ if ($gh) {
         $pace = [math]::Round($total / $now.Day * [DateTime]::DaysInMonth($now.Year, $now.Month))
         $pct = [math]::Round(100 * $total / $quota)
         $warn = if ($pace -ge $quota) { "; AT THIS PACE THE FREE MINUTES RUN OUT before the month ends: trim CI in the top repo and check the budget in GitHub Settings > Billing" } elseif ($pct -ge 70) { '; over 70%: look at the top repo' } else { ', fine' }
-        $L.Add("- about $total of $quota min used ($pct%, free plan), ~$pace by month end at this pace$warn")
+        $L.Add("- about $total of $quota min used ($pct%), ~$pace by month end at this pace$warn")
         foreach ($x in $rows | Sort-Object Min -Descending) {
             $dup = if ($x.DupRuns) { "; $($x.DupMin) min in $($x.DupRuns) repeat run(s) of a commit the same workflow had already checked: run heavy CI once per commit" } else { '' }
             $L.Add("- $($x.Repo): $($x.Min) min, $($x.Runs) run(s) ($($x.Top))$dup")
         }
+    }
+}
+
+# --- Codex skills --------------------------------------------------------------------------------
+# Codex shows its skills to the model as a catalog with a capped budget: with too many skills some
+# silently vanish. `codex debug prompt-input` renders the prompt locally, without a model call.
+# About 40 is normal; with descriptions on (about 85 tokens each) more than 80 starts to overflow.
+# Codex reads the real home, so this runs only when -TargetHome is the real home.
+$realHome = ((Get-FullPath $TargetHome).TrimEnd('\') -ieq (Get-FullPath $HOME).TrimEnd('\'))
+Section 'Codex skills' {
+    $codexCmd = Get-Command codex.cmd, codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $codexCmd) { $L.Add('- skipped: codex is not installed'); return }
+    if (-not $realHome) { $L.Add('- skipped: -TargetHome is not the real home'); return }
+    $tmp = [IO.Path]::GetTempFileName()
+    try {
+        $proc = Start-Process $codexCmd.Source -ArgumentList 'debug', 'prompt-input', 'hi' -NoNewWindow -PassThru -RedirectStandardOutput $tmp -RedirectStandardError "$tmp.err"
+        if (-not $proc.WaitForExit(120000)) { $proc.Kill(); throw 'codex debug prompt-input timed out' }
+        $n = ([regex]::Matches([IO.File]::ReadAllText($tmp), '\(file: r\d+/')).Count
+        if ($n -eq 0) { throw 'no skills found in the rendered prompt (format changed?)' }
+        $L.Add("- $n skill(s) visible to Codex$(if ($n -gt 80) { '; TOO MANY: Codex drops what does not fit its catalog budget - disable a Codex plugin or unlink skills it does not need' } else { ', fine' })")
+    } finally { Remove-Item $tmp, "$tmp.err" -Force -ErrorAction SilentlyContinue }
+}
+
+# --- ECC plugin libraries ------------------------------------------------------------------------
+# The plugin installer does not install an ECC plugin's runtime libraries, and every reinstall or
+# update wipes node_modules. Hooks keep working; the plugin's own scripts fail.
+Section 'ECC plugin libraries' {
+    $ip = Join-Path $TargetHome '.claude\plugins\installed_plugins.json'
+    if (-not (Test-Path -LiteralPath $ip)) { $L.Add('- skipped: no installed_plugins.json'); return }
+    $plugins = (Get-Content -LiteralPath $ip -Raw | ConvertFrom-Json).plugins
+    $paths = @($plugins.PSObject.Properties | Where-Object { $_.Name -like 'ecc@*' } | ForEach-Object { $_.Value } |
+        ForEach-Object { $_.installPath } | Where-Object { $_ } | Sort-Object -Unique)
+    if (-not $paths) { $L.Add('- skipped: ECC plugin is not installed'); return }
+    foreach ($p in $paths) {
+        $pkg = Join-Path $p 'package.json'
+        if (-not (Test-Path -LiteralPath $pkg)) { $L.Add("- ${p}: no package.json (plugin folder missing?)"); continue }
+        $deps = @((Get-Content -LiteralPath $pkg -Raw | ConvertFrom-Json).dependencies.PSObject.Properties.Name)
+        $miss = @($deps | Where-Object { -not (Test-Path -LiteralPath (Join-Path $p "node_modules\$_")) })
+        if ($miss) { $L.Add("- ${p}: MISSING $($miss -join ', '). Run there: npm ci --omit=dev --ignore-scripts") }
+        else { $L.Add("- ${p}: all $($deps.Count) installed, fine") }
+    }
+}
+
+# --- Claude Code transcripts: advisor calls and tokens -------------------------------------------
+# Both sections read local transcripts (<home>\.claude\projects\<project>\<session>.jsonl, plus
+# <session>\subagents\*.jsonl); no AI involved. Project names come from my/projects.md (the longest
+# listed folder that contains the session's folder), else the work folder, else the folder name.
+$trRoot = Join-Path $TargetHome '.claude\projects'
+$mapFolders = @()
+if ($mapFile -and (Test-Path -LiteralPath $mapFile)) {
+    foreach ($row in [IO.File]::ReadAllLines($mapFile)) {
+        if ($row -notmatch '^\|\s*([^|]+?)\s*\|') { continue }
+        $nm = $Matches[1] -replace '\s*\(.*$', ''
+        foreach ($m in [regex]::Matches($row, '`([^`\r\n]+)`')) {
+            $p = $m.Groups[1].Value.Trim()
+            if ($p -eq '~' -or $p -match '^~[\\/]') { $p = Join-Path $TargetHome $p.Substring(1).TrimStart('\', '/') }
+            if ([IO.Path]::IsPathRooted($p) -and $p -notmatch '[<>*?|"]') { $mapFolders += [pscustomobject]@{ Name = $nm; Dir = (Get-FullPath $p).TrimEnd('\') } }
+        }
+    }
+    $mapFolders = @($mapFolders | Sort-Object { $_.Dir.Length } -Descending)
+}
+function Get-SessionProject([string]$cwd) {
+    if ($cwd -like '*\scratch-workspaces\*') { return 'chats without a folder' }
+    foreach ($m in $mapFolders) { if ($cwd -ieq $m.Dir -or $cwd.StartsWith($m.Dir + '\', [StringComparison]::OrdinalIgnoreCase)) { return $m.Name } }
+    if ($cwd.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { return "$(($cwd.Substring($root.Length + 1) -split '\\')[0]) (work folder)" }
+    Split-Path $cwd -Leaf
+}
+$tempMark = '*\AppData\Local\Temp\*'
+
+# Calls to the subagent named "advisor" over the last 7 days, per project. A project with 100+ edits
+# and no advisor call is flagged: consult the advisor before big changes (if your rules say so).
+Section 'Advisor (Claude Code, last 7 days)' {
+    if (-not (Test-Path -LiteralPath $trRoot)) { $L.Add('- skipped: no Claude Code transcripts'); return }
+    $since = $now.AddDays(-7)
+    $userMark = '"type":"user","message":{"role":"user","content":"'
+    $stats = @{}
+    foreach ($f in Get-ChildItem -LiteralPath $trRoot -Filter *.jsonl -File -Recurse -Depth 1 | Where-Object LastWriteTime -gt $since) {
+        $s = [pscustomobject]@{ Sessions = 1; Msgs = 0; Advisor = 0; Edits = 0 }; $proj = $null
+        foreach ($line in [IO.File]::ReadLines($f.FullName)) {
+            # raw API request copies repeat the conversation: skip them (double counts, and slow)
+            if ($line.StartsWith('{"type":"api-request') -or $line.StartsWith('{"type":"data-flow')) { continue }
+            if (-not $proj -and $line -match '"cwd":"([^"]+)"') { $proj = $Matches[1] -replace '\\\\', '\' }
+            if ($line.Contains($userMark) -and -not $line.Contains($userMark + '<')) { $s.Msgs++ }
+            # each call line also carries a second copy of the input keyed by tool id: match the call itself
+            if ($line.Contains('"subagent_type":"advisor"')) { $s.Advisor += @($line -split '\{"type":"tool_use"' | Select-Object -Skip 1 | Where-Object { $_.Contains('"name":"Agent"') -and $_.Contains('"subagent_type":"advisor"') }).Count }   # one tool_use block per call, whatever the key order or prompt length
+            if ($line.Contains('"name":"Edit","input"') -or $line.Contains('"name":"Write","input"')) { $s.Edits += ([regex]::Matches($line, '"name":"(?:Edit|Write)","input"')).Count }
+        }
+        if (-not $proj -or $proj -like $tempMark) { continue }
+        $name = Get-SessionProject $proj
+        if (-not $stats[$name]) { $stats[$name] = [pscustomobject]@{ Sessions = 0; Msgs = 0; Advisor = 0; Edits = 0 } }
+        foreach ($k in 'Sessions', 'Msgs', 'Advisor', 'Edits') { $stats[$name].$k += $s.$k }
+    }
+    if (-not $stats.Count) { $L.Add('- no Claude Code sessions this week') }
+    $quiet = 0
+    foreach ($e in $stats.GetEnumerator() | Sort-Object { $_.Value.Edits } -Descending) {
+        $v = $e.Value
+        $flag = if ($v.Advisor -eq 0 -and $v.Edits -ge 100) { $quiet++; ' - NO ADVISOR on a big change' } else { '' }
+        $L.Add("- $($e.Key): advisor $($v.Advisor), edits $($v.Edits), your messages $($v.Msgs), sessions $($v.Sessions)$flag")
+    }
+    if ($quiet) { $L.Add("- $quiet project(s) made 100+ edits without the advisor: check that your advisor rule is being followed") }
+}
+
+# Tokens over the last 7 days. Claude Code: every model reply is logged once per content block, so
+# each message id counts once. "new" = uncached input + cache writes + output (what grows the bill and
+# the limits); cache reads are listed apart (cheap but large). Codex: the last token total of each
+# session in <home>\.codex\sessions. Totals go to <report folder>\tokens-history.csv to compare weeks.
+Section 'Tokens (last 7 days)' {
+    if (-not (Test-Path -LiteralPath $trRoot)) { $L.Add('- skipped: no Claude Code transcripts'); return }
+    $since = $now.AddDays(-7)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $fmt = { param($n) if ($n -ge 1e6) { [string]::Format($inv, '{0:0.0}M', $n / 1e6) } elseif ($n -ge 1e3) { [string]::Format($inv, '{0:0}k', $n / 1e3) } else { "$n" } }
+    $num = { param($line, $key) $m = [regex]::Match($line, '"' + $key + '":(\d+)'); if ($m.Success) { [double]$m.Groups[1].Value } else { 0 } }
+    $byModel = @{}; $byProj = @{}
+    foreach ($f in Get-ChildItem -LiteralPath $trRoot -Filter *.jsonl -File -Recurse -Depth 3 | Where-Object LastWriteTime -gt $since) {
+        $projDir = $f.FullName.Substring($trRoot.Length + 1).Split('\')[0]
+        $seen = @{}; $proj = $null; $sub = $f.FullName -like '*\subagents\*'
+        foreach ($line in [IO.File]::ReadLines($f.FullName)) {
+            if ($line.StartsWith('{"type":"api-request') -or $line.StartsWith('{"type":"data-flow')) { continue }
+            if (-not $proj -and $line -match '"cwd":"([^"]+)"') { $proj = $Matches[1] -replace '\\\\', '\' }
+            if (-not $line.Contains('"usage":{')) { continue }
+            $id = [regex]::Match($line, '"id":"(msg_[^"]+)"').Groups[1].Value
+            if (-not $id -or $seen[$id]) { continue }; $seen[$id] = $true
+            $ts = [regex]::Match($line, '"timestamp":"([^"]+)"').Groups[1].Value
+            if ($ts -and [datetime]$ts -lt $since) { continue }
+            $model = [regex]::Match($line, '"model":"(claude-[a-z]+)').Groups[1].Value -replace '^claude-', ''
+            if (-not $model) { continue }
+            $u = [ordered]@{ In = (& $num $line 'input_tokens'); Write = (& $num $line 'cache_creation_input_tokens'); Read = (& $num $line 'cache_read_input_tokens'); Out = (& $num $line 'output_tokens') }
+            if (-not $byModel[$model]) { $byModel[$model] = @{ In = 0; Write = 0; Read = 0; Out = 0; Sub = 0 } }
+            foreach ($k in 'In', 'Write', 'Read', 'Out') { $byModel[$model][$k] += $u[$k] }
+            $new = $u.In + $u.Write + $u.Out
+            if ($sub) { $byModel[$model].Sub += $new }
+            $name = if ($proj) { if ($proj -like $tempMark) { 'temp folders (tests)' } else { Get-SessionProject $proj } } else { $projDir }
+            if (-not $byProj[$name]) { $byProj[$name] = @{ New = 0; Read = 0; Models = @{} } }
+            $byProj[$name].New += $new; $byProj[$name].Read += $u.Read; $byProj[$name].Models[$model] += $new
+        }
+    }
+    $codex = @{}
+    $cxDir = Join-Path $TargetHome '.codex\sessions'
+    if (Test-Path -LiteralPath $cxDir) {
+        foreach ($f in Get-ChildItem -LiteralPath $cxDir -Filter *.jsonl -File -Recurse | Where-Object LastWriteTime -gt $since) {
+            $last = $null; $model = $null
+            foreach ($line in [IO.File]::ReadLines($f.FullName)) {
+                if (-not $model -and $line -match '"model":"([^"]+)"') { $model = $Matches[1] }
+                if ($line.Contains('"total_token_usage"')) { $last = $line }
+            }
+            if (-not $last) { continue }
+            $t = [regex]::Match($last, '"total_token_usage":\{[^}]*\}').Value
+            if (-not $model) { $model = 'unknown' }
+            if (-not $codex[$model]) { $codex[$model] = @{ In = 0; Cached = 0; Out = 0; Sessions = 0 } }
+            $codex[$model].In += (& $num $t 'input_tokens'); $codex[$model].Cached += (& $num $t 'cached_input_tokens'); $codex[$model].Out += (& $num $t 'output_tokens'); $codex[$model].Sessions++
+        }
+    }
+    if (-not $byModel.Count -and -not $codex.Count) { $L.Add('- no sessions this week') }
+    $totalNew = 0
+    foreach ($e in $byModel.GetEnumerator() | Sort-Object { $_.Value.In + $_.Value.Write + $_.Value.Out } -Descending) {
+        $v = $e.Value; $n = $v.In + $v.Write + $v.Out; $totalNew += $n
+        $L.Add("- Claude $($e.Key): new $(& $fmt $n) (output $(& $fmt $v.Out), cache writes $(& $fmt $v.Write)), cache reads $(& $fmt $v.Read); in subagents $(& $fmt $v.Sub)")
+    }
+    foreach ($e in $codex.GetEnumerator() | Sort-Object { $_.Value.In } -Descending) {
+        $v = $e.Value
+        $L.Add("- Codex $($e.Key): input $(& $fmt ($v.In - $v.Cached)) new + $(& $fmt $v.Cached) cached, output $(& $fmt $v.Out), $($v.Sessions) session(s)")
+    }
+    # the strongest tier is the one named opus here; the history column keeps the name for week-to-week comparison
+    $opusNew = if ($byModel['opus']) { $byModel['opus'].In + $byModel['opus'].Write + $byModel['opus'].Out } else { 0 }
+    if ($totalNew) {
+        $subAll = ($byModel.Values | ForEach-Object { $_.Sub } | Measure-Object -Sum).Sum
+        $L.Add("- Claude total: new $(& $fmt $totalNew); opus $([math]::Round(100 * $opusNew / $totalNew))%, subagents $([math]::Round(100 * $subAll / $totalNew))% (delegating reading to smaller models should keep the big model's share falling)")
+    }
+    if ($byProj.Count) {
+        $L.Add('- Claude by project (new tokens, model shares):')
+        foreach ($e in $byProj.GetEnumerator() | Sort-Object { $_.Value.New } -Descending | Select-Object -First 12) {
+            $v = $e.Value; if (-not $v.New) { continue }
+            $shares = ($v.Models.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { "$($_.Key) $([math]::Round(100 * $_.Value / $v.New))%" }) -join ', '
+            $L.Add("  - $($e.Key): $(& $fmt $v.New) ($shares)")
+        }
+    }
+    # week over week: one row per report run, compared with the previous row
+    New-Item -ItemType Directory -Force $reportDir | Out-Null
+    $hist = Join-Path $reportDir 'tokens-history.csv'
+    $prev = if (Test-Path -LiteralPath $hist) { Get-Content -LiteralPath $hist | Select-Object -Last 1 } else { $null }
+    if ($prev -and $prev -notmatch '^date') {
+        $pp = $prev -split ','
+        $chg = { param($a, $b) if ([double]$b -gt 0) { '{0:+0;-0}%' -f (100 * ($a - [double]$b) / [double]$b) } else { 'n/a' } }
+        $L.Add("- vs the report of $($pp[0]): Claude new tokens $(& $chg $totalNew $pp[1]), opus $(& $chg $opusNew $pp[2])")
+    }
+    if (-not (Test-Path -LiteralPath $hist)) { Set-Content -LiteralPath $hist 'date,claude_new,opus_new' }
+    Add-Content -LiteralPath $hist ('{0},{1},{2}' -f $now.ToString('yyyy-MM-dd'), $totalNew, $opusNew)
+}
+
+# --- WSL local CI --------------------------------------------------------------------------------
+# The wsl-ci expansion keeps clean worktrees of failed runs and bare mirrors in ~/dev/work inside WSL
+# (a green run deletes its worktree). Report the size only. WSL has its own home: real home only.
+Section 'WSL local CI (~/dev/work in WSL)' {
+    if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { $L.Add('- skipped: wsl.exe is not available'); return }
+    if (-not $realHome) { $L.Add('- skipped: -TargetHome is not the real home'); return }
+    $out = & wsl.exe -e bash -c 'cd ~/dev/work 2>/dev/null || { echo none; exit 0; }; shopt -s nullglob; set -- */; [ $# -eq 0 ] && { echo none; exit 0; }; for d in "$@"; do echo "${d%/} $(du -sm "$d" | cut -f1) $(ls "$d/runs" 2>/dev/null | wc -l)"; done' 2>$null
+    if ($LASTEXITCODE) { throw "WSL did not start (exit $LASTEXITCODE)" }
+    if (-not $out -or "$out".Trim() -eq 'none') { $L.Add('- nothing there yet') }
+    else { foreach ($o in $out) { $p = "$o" -split ' '; $L.Add("- $($p[0]): $($p[1]) MB, $($p[2]) kept failed run(s)") } }
+}
+
+# --- Personal checks -----------------------------------------------------------------------------
+# <config>\my\weekly-report.extra.ps1, if present, runs as a separate pwsh process; every line it
+# prints becomes a line of the report. A failure there is reported and does not stop the report.
+$extra = if ($cfg) { Join-Path $cfg 'my\weekly-report.extra.ps1' } else { $null }
+if ($extra -and (Test-Path -LiteralPath $extra)) {
+    Section 'Personal checks (my/weekly-report.extra.ps1)' {
+        $o = & pwsh -NoProfile -NonInteractive -File $extra -WorkRoot $root -ConfigDir $cfg -TargetHome $TargetHome 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE) { throw "exit code ${LASTEXITCODE}: $((@($o | Where-Object { $_.Trim() }) | Select-Object -First 1))" }
+        foreach ($x in @($o)) { $L.Add($x) }
     }
 }
 

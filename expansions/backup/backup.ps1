@@ -1,5 +1,6 @@
 # Backs up your Claude Code and Codex user config into your private config repository: copies by an
-# allow-list, scans for secrets, records unlogged changes in my/DEVLOG.md, commits and pushes.
+# allow-list, mirrors Claude's per-project memory, scans for secrets, records unlogged changes in
+# the config folder's DEVLOG (my/DEVLOG.md, else DEVLOG.md at its root), commits and pushes.
 # One direction only: home -> config repo. Runs as a Stop hook after every turn, so it exits fast
 # when nothing changed.
 #   pwsh -File backup.ps1 [-Force] [-NoPush] [-TargetHome <folder>] [-ConfigDir <folder>]
@@ -73,7 +74,10 @@ $src   = Join-Path $TargetHome '.claude'
 $csrc  = Join-Path $TargetHome '.codex'
 $dst   = Join-Path $cfg 'backup\claude'
 $cdst  = Join-Path $cfg 'backup\codex'
-$devlog = Join-Path $cfg 'my\DEVLOG.md'
+$mdst  = Join-Path $cfg 'backup\memory'
+# The DEVLOG for automatic entries: my/DEVLOG.md, else DEVLOG.md at the config folder's root.
+$devlogRel = if (Test-Path (Join-Path $cfg 'my\DEVLOG.md')) { 'my/DEVLOG.md' } else { 'DEVLOG.md' }
+$devlog = Join-Path $cfg $devlogRel
 $maxDeletes = 15
 $files  = @('settings.json', 'keybindings.json')
 $dirs   = @('agents')
@@ -140,6 +144,13 @@ if ($missing) {
     Add-Content $exclude $missing
 }
 
+# Claude memory: ~/.claude/projects/<key>/memory/*.md -> backup/memory/<key>/.
+function Get-MemoryDirs {
+    $p = Join-Path $src 'projects'
+    if (-not (Test-Path $p)) { return @() }
+    @(Get-ChildItem $p -Directory | ForEach-Object { $m = Join-Path $_.FullName 'memory'; if (Test-Path $m) { [pscustomobject]@{ Key = $_.Name; Path = $m } } })
+}
+
 # 1. Fast exit: nothing under the allow-list touched since the last good sync, nothing else
 #    changed in the repo, and no failed run to retry.
 if (-not $Force -and -not (Test-Path $failed) -and (Test-Path $stamp)) {
@@ -149,6 +160,7 @@ if (-not $Force -and -not (Test-Path $failed) -and (Test-Path $stamp)) {
     foreach ($d in $dirs)   { $p = Join-Path $src $d;  if (Test-Path $p) { $c.Add((Get-Item $p)); Get-ChildItem $p -File -Recurse | ForEach-Object { $c.Add($_) } } }
     foreach ($f in $cfiles + 'config.toml') { $p = Join-Path $csrc $f; if (Test-Path $p) { $c.Add((Get-Item $p)) } }
     foreach ($d in $cdirs)  { $p = Join-Path $csrc $d; if (Test-Path $p) { Get-ChildItem $p -File -Recurse | ForEach-Object { $c.Add($_) } } }
+    foreach ($m in Get-MemoryDirs) { $c.Add((Get-Item $m.Path)); Get-ChildItem $m.Path -File | ForEach-Object { $c.Add($_) } }
     if (-not ($c | Where-Object { $_.LastWriteTimeUtc -gt $last })) {
         $dirty = git -C $cfg --no-optional-locks status --porcelain
         if ($LASTEXITCODE -eq 0 -and -not $dirty) { exit 0 }
@@ -198,6 +210,15 @@ try {
         if (Test-Path $toml) { [IO.File]::WriteAllText((Join-Path $cdst 'config.filtered.toml'), (Get-FilteredCodexConfig $toml), [Text.UTF8Encoding]::new($false)) }
     }
 
+    # 5b. Mirror Claude memory per project key. A key missing at home is kept, never deleted from
+    #     here: it may come from another machine or an archived project.
+    foreach ($m in Get-MemoryDirs) {
+        $to = Join-Path $mdst $m.Key
+        if (Test-Path $to) { Remove-Item $to -Recurse -Force }
+        New-Item -ItemType Directory -Force $to | Out-Null
+        Get-ChildItem $m.Path -File | Copy-Item -Destination $to -Force
+    }
+
     # 6. Stage everything not ignored, then never commit a secret: scan every added line of the
     #    staged change, in any file.
     git add -A
@@ -220,7 +241,7 @@ try {
     $changed = @(git diff --cached --name-only)
     if ($changed.Count -gt 0) {
         $backupChanged = @($changed | Where-Object { $_ -like 'backup/*' })
-        $devlogEdited  = $changed -contains 'my/DEVLOG.md'
+        $devlogEdited  = $changed -contains $devlogRel
         if ($backupChanged.Count -gt 0 -and -not $devlogEdited -and (Test-Path $devlog)) {
             $entry = "## $(Get-Date -Format 'yyyy-MM-dd HH:mm') - auto-sync`n`nChanged: $(($backupChanged | ForEach-Object { '`' + $_ + '`' }) -join ', ').`nNo description was written for this change (made outside a Claude session, or Claude did not log it).`n"
             $text = [IO.File]::ReadAllText($devlog)
@@ -232,7 +253,7 @@ try {
                 $text = $text.TrimEnd() + "`n`n$entry"
             }
             [IO.File]::WriteAllText($devlog, $text, [Text.UTF8Encoding]::new($false))
-            git add my/DEVLOG.md
+            git add -- $devlogRel
             if ($LASTEXITCODE -ne 0) { Fail "git add DEVLOG failed ($LASTEXITCODE)" }
         }
         $names = ($backupChanged | ForEach-Object { Split-Path $_ -Leaf } | Select-Object -Unique -First 12) -join ', '

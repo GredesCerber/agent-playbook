@@ -47,6 +47,8 @@ try {
     New-Item -ItemType Directory -Force (Join-Path $homeDir '.claude\agents'), (Join-Path $homeDir '.codex') | Out-Null
     Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"dark"}'
     Set-Content (Join-Path $homeDir '.claude\agents\x.md') 'agent x'
+    New-Item -ItemType Directory -Force (Join-Path $homeDir '.claude\projects\p1\memory') | Out-Null
+    Set-Content (Join-Path $homeDir '.claude\projects\p1\memory\note.md') 'remember one'
     Set-Content (Join-Path $homeDir '.claude\.credentials.json') '{"note":"must never be copied"}'
     Set-Content (Join-Path $homeDir '.codex\auth.json') '{"note":"must never be copied"}'
     Set-Content (Join-Path $homeDir '.codex\config.toml') "model = `"m1`"`n[desktop]`nwindow = 1`n[mcp_servers.s.env]`nSOME = `"v`"`n[features]`nfast = true"
@@ -64,6 +66,7 @@ try {
     Check ((Head $cfg) -eq (Head $bare) -and (Head $cfg)) 'first run pushes to the bare origin'
     Check (-not (Test-Path (Join-Path $cfg '.sync-failed')) -and (Test-Path (Join-Path $cfg '.last-sync'))) 'success leaves no .sync-failed, but a stamp'
     Check (-not ((git -C $cfg status --porcelain) -match 'sync')) 'marker files stay out of git status'
+    Check ((Get-Content (Join-Path $cfg 'backup\memory\p1\note.md') -Raw) -match 'remember one') 'Claude memory is mirrored to backup/memory/<key>'
 
     $h1 = Head $cfg
     Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -eq $h1) 'second run, no change: no commit'
@@ -125,6 +128,22 @@ try {
     2..20 | ForEach-Object { Set-Content (Join-Path $agents "a$_.md") "agent $_" }
     Check ((Run-Backup $cfg @('-Force')) -eq 0 -and -not (Test-Path (Join-Path $cfg '.sync-failed'))) 'files back: runs, failure cleared'
 
+    # --- memory: a change is picked up by the fast check; a key gone at home is kept ---
+    $hm = Head $cfg
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\projects\p1\memory\note.md') 'remember two'
+    Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -ne $hm -and (Get-Content (Join-Path $cfg 'backup\memory\p1\note.md') -Raw) -match 'two') 'a memory edit is committed without -Force'
+    Remove-Item -Recurse -Force (Join-Path $homeDir '.claude\projects\p1')
+    Check ((Run-Backup $cfg @('-Force')) -eq 0 -and (Test-Path (Join-Path $cfg 'backup\memory\p1\note.md'))) 'a memory key gone at home stays in the backup'
+
+    # --- DEVLOG at the config root when my/ has none ---
+    $t2 = New-Config 'cfgroot'; $c2 = $t2.Cfg
+    Remove-Item (Join-Path $c2 'my\DEVLOG.md') -ErrorAction SilentlyContinue
+    Set-Content (Join-Path $c2 'DEVLOG.md') "# Log`n`n<!-- entries -->`n`n## 2020-01-01 - old`n"
+    Check ((Run-Backup $c2) -eq 0) 'root-DEVLOG config: first run ok'
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"root-devlog"}'
+    Check ((Run-Backup $c2) -eq 0 -and (Get-Content (Join-Path $c2 'DEVLOG.md') -Raw) -match '(?s)<!-- entries -->\s*## [\d-]+ [\d:]+ - auto-sync') 'without my/DEVLOG.md the auto entry goes to DEVLOG.md at the root'
     # --- -NoPush ---
     Start-Sleep -Milliseconds 1200
     Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"nopush"}'

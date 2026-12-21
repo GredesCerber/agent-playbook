@@ -14,8 +14,8 @@ After every turn, copies your Claude Code and Codex configuration into your priv
 - **Restore-safe.** While `<config>/.restore-in-progress` exists it does nothing.
 
 **What you get:**
-- the copy in `<config>/backup/claude` and `<config>/backup/codex`, one commit per change, pushed;
-- an "auto-sync" entry in `my/DEVLOG.md` when a backup commit has changes nobody logged (an agent that changes the setup on purpose writes its own entry);
+- the copy in `<config>/backup/claude` and `<config>/backup/codex`, and Claude's per-project memory in `<config>/backup/memory/<project key>/` (a key that is gone at home is kept), one commit per change, pushed;
+- an "auto-sync" entry in `my/DEVLOG.md` (or `DEVLOG.md` at the config folder's root if `my/` has none) when a backup commit has changes nobody logged (an agent that changes the setup on purpose writes its own entry);
 - `<config>/.sync-failed` when a run failed (guard, secret, commit or push). A status line can show it; the next run retries and clears it on success.
 
 **Adds:** `settings.json`, an async `Stop` hook running `backup.ps1` (timeout 60 s); `make-private-repo.ps1`; the `pre-push` lock.
@@ -29,5 +29,5 @@ Run a backup by hand: `pwsh -File expansions/backup/backup.ps1 -Force`. `-NoPush
 **Restore on a new machine:**
 1. Clone the playbook, then clone your config repository next to it (never inside it).
 2. `pwsh -File scripts/init-config.ps1 -ConfigDir <your cloned config folder>`, then `pwsh -File scripts/install.ps1`.
-3. Look at `backup/claude/settings.json`, and copy it back to `~/.claude/settings.json` by hand after reviewing it (it has paths and permissions of the old machine). Do the same for `backup/codex/config.filtered.toml` if you use Codex.
+3. Look at `backup/claude/settings.json`, and copy it back to `~/.claude/settings.json` by hand after reviewing it (it has paths and permissions of the old machine). Do the same for `backup/codex/config.filtered.toml` if you use Codex. Copy each `backup/memory/<key>/` folder to `~/.claude/projects/<key>/memory/` to bring Claude's memory back.
 4. Run `make-private-repo.ps1` again to put the push lock into the fresh clone; it reuses the existing private `origin`.
