@@ -1,2 +1,3 @@
 * text=auto
 scripts/hooks/* text eol=lf
+expansions/backup/pre-push text eol=lf

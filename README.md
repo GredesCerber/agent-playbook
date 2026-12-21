@@ -132,6 +132,7 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
 - **fast-check:** before a turn ends, runs the project's `scripts/check.ps1` and sends a failure back to the agent (allow-listed projects only).
 - **wsl-ci:** runs a project's full CI on a clean copy of a commit inside WSL before you push, plus a WSL toolchain installer (`-Check`, `-Update`).
 - **weekly-report:** a weekly Markdown report: old drafts to clean (moved to a trash folder only with -Apply), big build folders, unpushed projects, Codex instruction size, GitHub Actions minutes.
+- **backup:** after every turn, copies your Claude Code and Codex config into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
 
 ## Optional modules

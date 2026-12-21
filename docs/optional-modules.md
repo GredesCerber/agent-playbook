@@ -42,13 +42,13 @@ Already in [`starter/AGENTS.md`](../starter/AGENTS.md), step 7: before any code,
 
 ## Config backup with auto-commit
 
-A Stop hook runs a script after every turn that copies your agent config (`~/.claude/settings.json`, `agents/`, the status line, `~/.codex/config.toml` and agents) into `my/backup/` of your private config folder, commits and pushes. Pushing needs a private GitHub repository: make sure it is private before the first push (the planned backup expansion will check this and add a pre-push lock). Changes that nobody described get an automatic "auto-sync" entry in `my/DEVLOG.md`; agents add a written entry when they change the setup on purpose. The status line can show "backup failed" when a push did not go through.
+Now shipped as the [backup expansion](../expansions/backup/README.md): after every turn a Stop hook copies your Claude Code and Codex config (`settings.json`, `keybindings.json`, agents, a filtered `config.toml`, `hooks.json`) into `backup/` of your private config folder, commits and pushes. Credentials and session history are never read.
 
-Not shipped as a script on purpose: a hook that commits and pushes after every turn must be fitted to your machine, and a mistake in it repeats on every turn.
+- **Private only:** `make-private-repo.ps1` creates the GitHub repository as PRIVATE and installs a pre-push lock (pushes go only to `origin`, and only while GitHub reports it PRIVATE; it fails closed).
+- **Guards:** a secret scan on every added line, a stop when a run would delete more than 15 files or a mirrored folder is missing, a pause while `.restore-in-progress` exists, and root checks that refuse to run in the wrong folder.
+- **Log:** changes nobody described get an automatic "auto-sync" entry in `my/DEVLOG.md`; a failed run leaves a `.sync-failed` marker a status line can show.
 
-**Switch on:** paste to your agent:
-> Build a config backup for me: a PowerShell script in my private config folder that copies my Claude Code and Codex user config into `my/backup/` by an allow-list (show me the list first; never copy `~/.codex/auth.json`, `~/.claude/.credentials.json`, tokens or `.env` files, skip the generated `CLAUDE.md`/`AGENTS.md`, and warn me if `settings.json` has secrets in `env`), writes a changelog entry for changes nobody logged, commits and pushes. It must exit fast when nothing changed, refuse to push if it would delete more than a handful of files (a half-restored machine must never wipe the backup), and leave a `.sync-failed` marker the status line can show. Run it with `-DryRun` first and show me the output. Then propose the Stop hook for Claude Code and Codex, but do not add it until I say yes.
-
+**Switch on:** `pwsh -File expansions/backup/make-private-repo.ps1`, then `pwsh -File scripts/expansion.ps1 enable backup`.
 ## Weekly report
 
 Now shipped as the [weekly-report expansion](../expansions/weekly-report/README.md): one Markdown file a week, report-only unless `-Apply`. It covers:

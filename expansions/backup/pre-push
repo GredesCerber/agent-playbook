@@ -1,0 +1,33 @@
+#!/bin/sh
+# Push lock for your private config repository (installed into .git/hooks by make-private-repo.ps1).
+# Git runs it before every push:
+#   - pushes go only to the remote "origin", never to another remote (not to the public playbook);
+#   - origin must be reported by GitHub as PRIVATE right now, or the push is blocked;
+#   - an origin URL that names agent-playbook is refused;
+#   - only when the repository opts in (git config agentplaybook.allowLocalRemote true), a remote that is a
+#     local drive or absolute path counts as private: that is how the tests use a local bare repo. Never a
+#     network path (\\server\share, file://).
+# If GitHub cannot be asked (no gh, offline, not signed in), the push is blocked too: fail closed.
+remote="$1"
+url="$2"
+if [ "$remote" != "origin" ]; then
+  echo "config lock: push only to origin (your private repository), not to '$remote'." >&2
+  exit 1
+fi
+case "$url" in
+  *agent-playbook*)
+    echo "config lock: origin looks like the public playbook ($url). Push blocked." >&2
+    exit 1 ;;
+esac
+if [ "$(git config --bool agentplaybook.allowLocalRemote 2>/dev/null)" = "true" ]; then
+  case "$url" in
+    [A-Za-z]:[/\\]*|/[!/]*) exit 0 ;;
+  esac
+fi
+vis=$(gh repo view "$url" --json visibility --jq .visibility 2>/dev/null) || vis=
+if [ "$vis" != "PRIVATE" ]; then
+  echo "config lock: origin is '${vis:-unknown}', not PRIVATE. Push blocked: this repository holds your personal setup." >&2
+  echo "Make the repository private on GitHub (or sign in with gh auth login), then push again." >&2
+  exit 1
+fi
+exit 0
