@@ -35,8 +35,8 @@ flowchart LR
 flowchart TD
     U([You]) -->|request| D[Dispatcher chat<br/>optional, routes to projects]
     U -->|or directly| O
-    D --> O[Project chat = orchestrator<br/>Opus: plans, delegates, verifies]
-    O -->|costly decisions| A[advisor<br/>Fable, read-only]
+    D --> O[Project chat = orchestrator<br/>main model: plans, delegates, verifies]
+    O -->|costly decisions| A[advisor<br/>strongest model, read-only]
     O -->|find and quote| S[scout / Explore<br/>Haiku]
     O -->|read and understand| R[reader<br/>Sonnet]
     O -->|well-specified work| E[executor<br/>Sonnet]
@@ -45,15 +45,15 @@ flowchart TD
 
 | Role | Claude Code | Codex | Does |
 |---|---|---|---|
-| Orchestrator | Opus (main chat) | strongest GPT model | owns the task, splits it, delegates, checks the results, talks to you |
-| Advisor | `advisor` on Fable | `advisor`, xhigh effort | reviews plans before they start, after a failed fix, and before a large change is called done |
+| Orchestrator | your main model (main chat) | your main GPT model | owns the task, splits it, delegates, checks the results, talks to you |
+| Advisor | `advisor` on the strongest model (Opus by default) | `advisor`, xhigh effort | a second opinion on costly decisions: big plans, a fix that failed, a large change before it is called done |
 | Executor | `general-purpose` on Sonnet | default subagent | implements a well-specified piece |
 | Reader | `reader` on Sonnet | `reader` | reads transcripts, long logs, CI output and the web, and reports with quotes |
 | Scout | `scout` / `Explore` on Haiku | `scout` | finds and quotes; no interpretation |
 
-Why bother: the expensive model stops spending its limits on reading logs, and the advisor checkpoints catch a wrong approach before it turns into a rework.
+Why bother: the expensive model stops spending its limits on reading logs, and the advisor catches a wrong approach before it turns into a rework.
 
-**Codex roles.** `scripts/install.ps1` copies the three TOML files from `agents/codex/` to `~/.codex/agents/` and builds `~/.codex/AGENTS.md` separately. The playbook sets model and effort in each named role. It supplies no per-call model override or separate executor TOML. The default executor may inherit the parent model. After a role update, rerun the installer and review any skipped files before using `-Force`.
+**Codex roles.** `scripts/install.ps1` copies the three TOML files from `agents/codex/` to `~/.codex/agents/` and builds `~/.codex/AGENTS.md` separately. Each named role sets its reasoning effort and inherits the model of the session that calls it; add a `model` line to pin one. There is no separate executor TOML: the default subagent inherits the parent model. After a role update, rerun the installer and review any skipped files before using `-Force`.
 
 ## 3. How a task goes
 
@@ -127,6 +127,14 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, the GitHub CLI (`gh`, sig
   git remote set-url --push playbook DISABLED
   ```
 
+## Expansions
+
+Add-ons that switch on one at a time, each in its own folder under [expansions/](expansions/) with a README that says what it gives, what it needs and how to switch it on:
+
+- **statusline:** model, context %, 5-hour and 7-day limits, folder and branch under the chat.
+- **cleanup-mcp** (Windows): stops chrome-devtools MCP servers left over from closed sessions.
+- **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
+
 ## Optional modules
 
 Parts of the same working setup that depend on your machine or accounts, so they are off by default. [docs/optional-modules.md](docs/optional-modules.md) explains what each gives and how to switch it on (with a template or a ready brief for your agent):
@@ -140,7 +148,7 @@ Parts of the same working setup that depend on your machine or accounts, so they
 
 ## Customising
 
-- **Models:** the roles are tied to model tiers, not names. If you have no Fable access, point `agents/claude/advisor.md` at `opus`. For Codex, set the model names in `agents/codex/*.toml` to whatever your account offers (`~/.codex/models_cache.json` lists them).
+- **Models:** the roles are model tiers, not names, and the defaults work on every Claude plan: the advisor runs on `opus`, readers and executors on `sonnet`, scouts on `haiku`. If your plan has a stronger model, give your installed `~/.claude/agents/advisor.md` that model (the installer leaves a differing copy alone). Codex roles inherit the session model; add `model = "..."` to a role to pin one (`~/.codex/models_cache.json` lists what your account offers).
 - **Rules:** add yours in `my/rules.md`. You can also edit or delete playbook rules in `instructions/`, but such edits may conflict with later updates. The approval list and "verify before reporting" are the ones worth keeping.
 - **Plugins:** the setup works without any plugin. If you use a plugin with specialised reviewers (for example a TypeScript reviewer or a build-error fixer), the orchestrator will use them as executors.
 - **Contributing back:** open pull requests from a separate public fork of the playbook, never from your private `agent-config` (its history holds your personal files).
