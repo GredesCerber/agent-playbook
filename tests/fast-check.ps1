@@ -1,0 +1,75 @@
+# Checks expansions/fast-check/stop-check.ps1 against throwaway git repos and a throwaway home:
+# opt-in and allow-list, pass, cache, fail and feedback, retry cap, new chain, fix, kill switch.
+# Run by CI and by hand: pwsh -File tests/fast-check.ps1
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$hook = Join-Path $repo 'expansions\fast-check\stop-check.ps1'
+$root = Join-Path ([IO.Path]::GetTempPath()) "playbook-fc-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$homeDir = Join-Path $root 'home'; $cfg = Join-Path $root 'agent-config'
+$failures = [Collections.Generic.List[string]]::new()
+function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $failures.Add($what) } }
+function New-Repo([string]$name, [string]$checkBody) {
+    $r = Join-Path $root $name
+    New-Item -ItemType Directory -Force (Join-Path $r 'scripts'), (Join-Path $r 'src') | Out-Null
+    git -C $r init -q
+    Set-Content (Join-Path $r 'src\a.txt') 'one'
+    if ($checkBody) { Set-Content (Join-Path $r 'scripts\check.ps1') $checkBody }
+    git -C $r add -A; git -C $r -c user.name=t -c user.email=t@example.invalid commit -q -m init
+    $r
+}
+function Hook([string]$cwd, [bool]$active = $false, [string]$session = 's1') {
+    $json = @{ session_id = $session; cwd = $cwd; stop_hook_active = $active } | ConvertTo-Json -Compress
+    $env:AGENT_PLAYBOOK_TEST_HOME = $homeDir
+    try { $script:out = ($json | pwsh -NoProfile -NonInteractive -File $hook 2>&1 | Out-String) } finally { Remove-Item Env:AGENT_PLAYBOOK_TEST_HOME }
+    $LASTEXITCODE
+}
+
+try {
+    New-Item -ItemType Directory -Force $homeDir | Out-Null
+    & (Join-Path $repo 'scripts\init-config.ps1') -ConfigDir $cfg -TargetHome $homeDir | Out-Null
+    # check: pass when src/a.txt says "good", also writes a file (like a formatter would)
+    $body = 'Set-Content (Join-Path $PSScriptRoot ''..\out.log'') ''ran''; if ((Get-Content (Join-Path $PSScriptRoot ''..\src\a.txt'') -Raw).Trim() -eq ''bad'') { ''BROKEN-MARK''; exit 1 }; exit 0'
+    $none = New-Repo 'no-check' ''
+    $listedRepo = New-Repo 'listed' $body
+    $unlisted = New-Repo 'unlisted' $body
+    $viaMap = New-Repo 'via-map' $body
+    Set-Content (Join-Path $root 'listed\.gitignore') 'out.log'
+    Set-Content (Join-Path $cfg 'fast-check-allow.txt') "# test`n$listedRepo`n$none"
+    Set-Content (Join-Path $cfg 'my\projects.md') "| p | ``$viaMap`` |"
+
+    Check ((Hook $none) -eq 0) 'no scripts/check.ps1: nothing runs'
+    Check ((Hook $unlisted) -eq 0 -and -not (Test-Path (Join-Path $unlisted 'out.log'))) 'not on the allow-list: the check never runs'
+    Check ((Hook (Join-Path $listedRepo 'src')) -eq 0 -and (Test-Path (Join-Path $listedRepo 'out.log'))) 'listed, passing: runs (from a subfolder too) and exits 0'
+    Remove-Item (Join-Path $listedRepo 'out.log')
+    Check ((Hook $listedRepo) -eq 0 -and -not (Test-Path (Join-Path $listedRepo 'out.log'))) 'same tree again: cached, not rerun'
+    Check ((Hook $viaMap) -eq 0 -and (Test-Path (Join-Path $viaMap 'out.log'))) 'a folder in my/projects.md counts as listed'
+
+    Set-Content (Join-Path $listedRepo 'src\a.txt') 'bad'
+    $c = Hook $listedRepo
+    Check ($c -eq 2 -and $script:out -match 'BROKEN-MARK' -and $script:out -match 'attempt 1 of 3') 'failing: exit 2 with the output tail for the agent'
+    $c = Hook $listedRepo $true
+    Check ($c -eq 0 -and $script:out -match 'already failed') 'same failing tree: not rerun, says so'
+    Add-Content (Join-Path $listedRepo 'src\a.txt') ''
+    Set-Content (Join-Path $listedRepo 'src\a.txt') "bad`n"
+    Set-Content (Join-Path $listedRepo 'src\b.txt') 'x'
+    $c = Hook $listedRepo $true
+    Check ($c -eq 2 -and $script:out -match 'attempt 2 of 3') 'changed but still failing: attempt 2'
+    Set-Content (Join-Path $listedRepo 'src\b.txt') 'y'
+    $c = Hook $listedRepo $true
+    Check ($c -eq 0 -and $script:out -match 'still fails after 3') 'third failure: gives up and lets the turn end'
+    Set-Content (Join-Path $listedRepo 'src\b.txt') 'z'
+    $c = Hook $listedRepo $false
+    Check ($c -eq 2 -and $script:out -match 'attempt 1 of 3') 'a new turn by the user starts a new chain'
+    Set-Content (Join-Path $listedRepo 'src\a.txt') 'good'
+    Check ((Hook $listedRepo $true) -eq 0) 'fixed: exits 0'
+
+    Check ((Hook $root) -eq 0) 'not a git folder: nothing runs'
+    New-Item -ItemType Directory -Force (Join-Path $homeDir '.claude') | Out-Null
+    Set-Content (Join-Path $homeDir '.claude\stop-check.off') ''
+    Set-Content (Join-Path $listedRepo 'src\a.txt') 'bad'
+    Check ((Hook $listedRepo) -eq 0) 'kill switch: nothing runs'
+} finally {
+    Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+}
+if ($failures.Count) { "$($failures.Count) check(s) failed."; exit 1 }
+'All checks passed.'

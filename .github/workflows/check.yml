@@ -26,3 +26,5 @@ jobs:
         run: ./tests/install-flow.ps1
       - name: Expansions merge settings safely
         run: ./tests/expansions.ps1
+      - name: Fast-check hook
+        run: ./tests/fast-check.ps1
