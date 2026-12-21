@@ -14,9 +14,9 @@ $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\config.ps1')
 
 if (-not $ConfigDir) { $ConfigDir = Join-Path (Split-Path -Parent $repo) 'agent-config' }
-$ConfigDir = [IO.Path]::GetFullPath($ConfigDir)
-$repoFull = [IO.Path]::GetFullPath($repo).TrimEnd('\')
-if ($ConfigDir.TrimEnd('\') -ieq $repoFull -or $ConfigDir.StartsWith($repoFull + '\', [StringComparison]::OrdinalIgnoreCase)) {
+$ConfigDir = Get-FullPath $ConfigDir
+$repoFull = Get-FullPath $repo
+if (Test-Inside $ConfigDir $repoFull) {
     "STOP - the config folder must be outside the playbook clone ($repoFull): the playbook is public."; exit 1
 }
 $my = Join-Path $ConfigDir 'my'
@@ -24,24 +24,32 @@ $pointer = Get-PointerPath $TargetHome
 
 function Step([string]$what, [scriptblock]$action) { if ($DryRun) { "would: $what" } else { & $action; "done: $what" } }
 
-if (Test-Path (Join-Path $my 'setup.md')) {
-    "my/ already exists in ${ConfigDir}: keeping it."
-} else {
-    Step "create $my from the templates" {
-        New-Item -ItemType Directory -Force (Join-Path $my 'agents\claude'), (Join-Path $my 'agents\codex'), (Join-Path $my 'skills') | Out-Null
-        Copy-Item (Join-Path $repo 'examples\my-setup.template.md') (Join-Path $my 'setup.md')
-        Copy-Item (Join-Path $repo 'examples\my-rules.template.md') (Join-Path $my 'rules.md')
-        Copy-Item (Join-Path $repo 'examples\projects.template.md') (Join-Path $my 'projects.md')
-        foreach ($a in 'claude', 'codex') {
-            Set-Content (Join-Path $my "rules.$a.md") "<!-- Optional. Your rules for $a only; appended after the playbook's $a part. -->`n" -NoNewline
-        }
-        Set-Content (Join-Path $my 'DEVLOG.md') "# Changes to my agent setup`n`nNewest first. One entry per change: date, what changed and where, why in one line.`n`n## $(Get-Date -Format yyyy-MM-dd) - Created from agent-playbook`n" -NoNewline
+# Each file is created only when missing, so a rerun (or a my/ you started by hand) never loses anything.
+$devlog = "# Changes to my agent setup`n`nNewest first. One entry per change: date, what changed and where, why in one line.`n`n## $(Get-Date -Format yyyy-MM-dd) - Created from agent-playbook`n"
+$files = [ordered]@{
+    'setup.md'        = @{ Template = 'examples\my-setup.template.md' }
+    'rules.md'        = @{ Template = 'examples\my-rules.template.md' }
+    'projects.md'     = @{ Template = 'examples\projects.template.md' }
+    'rules.claude.md' = @{ Text = "<!-- Optional. Your rules for Claude Code only; appended after the playbook's Claude part. -->`n" }
+    'rules.codex.md'  = @{ Text = "<!-- Optional. Your rules for Codex only; appended after the playbook's Codex part. -->`n" }
+    'DEVLOG.md'       = @{ Text = $devlog }
+}
+foreach ($dir in 'agents\claude', 'agents\codex', 'skills') {
+    $d = Join-Path $my $dir
+    if (-not (Test-Path $d)) { Step "create $d" { New-Item -ItemType Directory -Force $d | Out-Null } }
+}
+foreach ($name in $files.Keys) {
+    $dst = Join-Path $my $name
+    if (Test-Path $dst) { "kept: $dst"; continue }
+    $f = $files[$name]
+    Step "create $dst" {
+        if ($f.Template) { Copy-Item (Join-Path $repo $f.Template) $dst } else { Set-Content $dst $f.Text -NoNewline }
     }
 }
 
 if ((Test-Path $pointer) -and -not $Force) {
     $old = (Get-Content $pointer -Raw | ConvertFrom-Json).configDir
-    if ($old -and ([IO.Path]::GetFullPath($old) -ine $ConfigDir)) {
+    if ($old -and ((Get-FullPath $old) -ine $ConfigDir)) {
         "STOP - $pointer already points at $old. Rerun with -Force to point it at $ConfigDir."; exit 1
     }
 }

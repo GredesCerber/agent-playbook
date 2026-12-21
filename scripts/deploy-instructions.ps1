@@ -9,9 +9,9 @@
 # Safety:
 # - Stops when my/setup.md is missing or still has a "<FILL:" value.
 # - If a target was edited by hand since the last deploy (its hash differs from the one recorded
-#   in <config>\.deployed\), stops and asks you to move the edits into the sources, unless -Force.
+#   in <config>\.deployed\playbook\), stops and asks you to move the edits into the sources, unless -Force.
 # - The previous copy of every file it overwrites is kept as <file>.bak.
-# - Records the playbook commit in <config>\.deployed\playbook.txt, so a restore knows the version.
+# - Records the playbook commit in <config>\.deployed\playbook\playbook.txt, so a restore knows the version.
 param(
     [ValidateSet('claude', 'codex', 'starter', 'all')] [string]$Target = 'all',
     [string]$StarterDir,
@@ -27,8 +27,7 @@ $repo     = Split-Path -Parent $PSScriptRoot
 try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 $MyDir    = Join-Path $ConfigDir 'my'
 $shared   = Join-Path $repo 'instructions\shared\AGENTS.md'
-$stateDir = Join-Path $ConfigDir '.deployed'
-if ($TargetHome -ne $HOME) { $stateDir = Join-Path $stateDir ('test-' + ($TargetHome -replace '[^A-Za-z0-9]', '_')) }
+$stateDir = Get-StateDir $ConfigDir $TargetHome
 $utf8     = [Text.UTF8Encoding]::new($false)
 
 $setupFile = Join-Path $MyDir 'setup.md'

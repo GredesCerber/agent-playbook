@@ -8,8 +8,9 @@
 #                       -> ~/.claude/skills/<name>/ and ~/.agents/skills/<name>/ (Codex)
 #   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, starter folder)
 #   and prints the settings to merge into ~/.claude/settings.json.
-# It never edits settings.json. A file that exists and differs is left alone unless -Force
-# (then the old copy is kept as <file>.bak).
+# It never edits settings.json. It keeps records of what it installed (<config>\.deployed\playbook\installed.json):
+# files that still match their record are updated or removed as the sources change; a file changed
+# by hand is left alone unless -Force (then the old copy is kept as <file>.bak).
 param([string]$StarterDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME, [string]$ConfigDir)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -19,13 +20,30 @@ try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $(
 $my = Join-Path $ConfigDir 'my'
 "Config folder: $ConfigDir"
 
+# Records of what this script installed (target path -> hash), in the config folder. A target that
+# still matches its record is ours and is updated freely: a changed playbook file, an edited or
+# deleted override in my/. A target that differs from its record (or has none) was changed by hand
+# and is left alone unless -Force.
+$stateDir = Get-StateDir $ConfigDir $TargetHome
+$recordFile = Join-Path $stateDir 'installed.json'
+$records = @{}
+if (Test-Path $recordFile) { (Get-Content $recordFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $records[$_.Name] = $_.Value } }
+$wanted = @{}
+
 function Copy-One([string]$src, [string]$dst) {
-    if ((Test-Path $dst) -and ((Get-FileHash $src).Hash -eq (Get-FileHash $dst).Hash)) { "  same     $dst"; return }
-    if ((Test-Path $dst) -and -not $Force) { "  SKIPPED  $dst (exists and differs; rerun with -Force to replace, old copy kept as .bak)"; return }
+    $key = $dst.ToLowerInvariant(); $wanted[$key] = $true
+    $srcHash = (Get-FileHash $src).Hash
+    if (Test-Path $dst) {
+        $dstHash = (Get-FileHash $dst).Hash
+        if ($dstHash -eq $srcHash) { $records[$key] = $srcHash; "  same     $dst"; return }
+        $ours = $records.ContainsKey($key) -and $records[$key] -eq $dstHash
+        if (-not $ours -and -not $Force) { "  SKIPPED  $dst (changed outside the installer; rerun with -Force to replace, old copy kept as .bak)"; return }
+    }
     if ($DryRun) { "  would copy $dst"; return }
     New-Item -ItemType Directory -Force (Split-Path $dst -Parent) | Out-Null
     if (Test-Path $dst) { Copy-Item $dst "$dst.bak" -Force }
     Copy-Item $src $dst -Force
+    $records[$key] = $srcHash
     "  copied   $dst"
 }
 
@@ -42,7 +60,7 @@ function Get-Layered([string]$playbookDir, [string]$myDir, [string]$filter) {
 foreach ($a in @(@{ Src = 'claude'; Filter = '*.md'; Dst = '.claude\agents' }, @{ Src = 'codex'; Filter = '*.toml'; Dst = '.codex\agents' })) {
     $files = Get-Layered (Join-Path $repo "agents\$($a.Src)") (Join-Path $my "agents\$($a.Src)") $a.Filter
     foreach ($name in $files.Keys) {
-        $tag = if ($files[$name].StartsWith($my, [StringComparison]::OrdinalIgnoreCase)) { ' (yours)' } else { '' }
+        $tag = if (Test-Inside $files[$name] $my) { ' (yours)' } else { '' }
         (Copy-One $files[$name] (Join-Path $homeDir "$($a.Dst)\$name")) + $tag
     }
 }
@@ -62,6 +80,21 @@ foreach ($skill in $skills.Keys) {
     }
 }
 
+# Files installed earlier that no source provides any more (an override or extra file removed from
+# my/, a file dropped from the playbook): removed when still unchanged, otherwise only reported.
+foreach ($key in @($records.Keys)) {
+    if ($wanted.ContainsKey($key)) { continue }
+    if (-not (Test-Path $key)) { $records.Remove($key); continue }
+    if ((Get-FileHash $key).Hash -ne $records[$key]) { "  KEPT     $key (no longer provided, but changed by hand)"; continue }
+    if ($DryRun) { "  would remove $key"; continue }
+    Remove-Item $key -Force; $records.Remove($key)
+    "  removed  $key (no longer provided)"
+}
+if (-not $DryRun) {
+    New-Item -ItemType Directory -Force $stateDir | Out-Null
+    [IO.File]::WriteAllText($recordFile, ($records | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+}
+
 "Global instructions:"
 $deployArgs = @{ TargetHome = $TargetHome; Force = $Force; ConfigDir = $ConfigDir }
 if ($StarterDir) { $deployArgs.StarterDir = $StarterDir }
@@ -69,8 +102,7 @@ if ($DryRun) { $deployArgs.DryRun = $true }
 & (Join-Path $PSScriptRoot 'deploy-instructions.ps1') @deployArgs
 $deployStatus = $LASTEXITCODE
 
-$homeFwd = $homeDir -replace '\\', '/'
-$snippet = (Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw).Replace('<HOME>', $homeFwd)
+$snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
 ""
 "Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
 $snippet

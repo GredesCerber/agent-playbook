@@ -6,6 +6,8 @@ The core rules ask the agent to consult the advisor on costly decisions, and lea
 
 **What it costs:** each checkpoint is a call to your strongest model. On a plan with tight limits (for example Claude Pro), expect a few extra advisor calls per larger task.
 
-**What it adds:** `rules.md`, appended to the shared rules. Claude Code and Codex both read it.
+**What it adds:** `rules.md`, rules for both Claude Code and Codex.
 
-**Variant for the strongest models.** If your plan includes a model above Opus, put your own `advisor.md` in `my/agents/` with that model. The checkpoints stay the same.
+**Switch on by hand** (until `scripts/expansion.ps1` ships): paste `rules.md` at the end of your config folder's `my/rules.md` and run `scripts/deploy-instructions.ps1`.
+
+**Variant for the strongest models.** If your plan includes a model above Opus, put your own `advisor.md` in `my/agents/claude/` with that model. The checkpoints stay the same.
