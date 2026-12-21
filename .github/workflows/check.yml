@@ -21,21 +21,14 @@ jobs:
       - name: No personal folder in the public playbook
         run: if (Test-Path my) { Write-Error "my/ must never be committed to the public playbook"; exit 1 }
       - name: Example JSON parses
-        run: Get-ChildItem examples -Filter *.json | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null }
-      - name: Install into a throwaway home
-        run: |
-          $tmp = Join-Path $env:RUNNER_TEMP 'home'
-          $my = Join-Path $env:RUNNER_TEMP 'my'
-          New-Item -ItemType Directory -Force $tmp, $my | Out-Null
-          (Get-Content examples/my-setup.template.md -Raw) -replace '<FILL:[^>]*>', 'test' | Set-Content (Join-Path $my 'setup.md')
-          ./scripts/install.ps1 -TargetHome $tmp -MyDir $my -StarterDir (Join-Path $tmp 'starter')
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($f in '.claude/CLAUDE.md', '.codex/AGENTS.md', '.claude/agents/advisor.md', '.claude/statusline.js', 'starter/AGENTS.md') {
-            if (-not (Test-Path (Join-Path $tmp $f))) { Write-Error "missing $f"; exit 1 }
-          }
-          foreach ($file in '.claude/CLAUDE.md', '.codex/AGENTS.md') {
-            $body = Get-Content (Join-Path $tmp $file) -Raw
-            if ($body -match 'MY_SETUP|<FILL:' -or -not $body.Contains('**Config repository** (your private copy of agent-playbook with all your settings): `test`.')) {
-              throw "Setup substitution failed in $file"
-            }
-          }
+        run: Get-ChildItem examples, expansions -Recurse -Filter *.json | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null }
+      - name: Config folder and install into a throwaway home
+        run: ./tests/install-flow.ps1
+      - name: Expansions merge settings safely
+        run: ./tests/expansions.ps1
+      - name: Fast-check hook
+        run: ./tests/fast-check.ps1
+      - name: Weekly report
+        run: ./tests/weekly-report.ps1
+      - name: Backup guards
+        run: ./tests/backup.ps1

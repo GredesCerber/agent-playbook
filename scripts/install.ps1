@@ -1,72 +1,110 @@
-# Installs agent-playbook into your home folder (Windows, PowerShell 7).
-#   pwsh -File scripts/install.ps1 [-StarterDir <folder>] [-DryRun] [-Force]
+# Installs agent-playbook plus your config folder into your home folder (Windows, PowerShell 7).
+#   pwsh -File scripts/install.ps1 [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
+# Run scripts/init-config.ps1 once first: it creates the config folder and the pointer this uses.
 # What it does:
-#   agents/claude/*.md          -> ~/.claude/agents/
-#   agents/codex/*.toml         -> ~/.codex/agents/
-#   skills/project-handoff/     -> ~/.claude/skills/project-handoff/ and ~/.agents/skills/project-handoff/ (Codex)
-#   statusline/statusline.js    -> ~/.claude/statusline.js
-#   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md from instructions/ + my/setup.md, starter folder)
+#   agents/claude/*.md  (a same-named file in <config>/my/agents/claude/ wins; extra files there are added) -> ~/.claude/agents/
+#   agents/codex/*.toml (a same-named file in <config>/my/agents/codex/ wins; extra files there are added)  -> ~/.codex/agents/
+#   skills/<name>/      (a same-named folder in <config>/my/skills/ wins; extra skills there are added)
+#                       -> ~/.claude/skills/<name>/ and ~/.agents/skills/<name>/ (Codex)
+#   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, starter folder)
 #   and prints the settings to merge into ~/.claude/settings.json.
-# It never edits settings.json. A file that exists and differs is left alone unless -Force
-# (then the old copy is kept as <file>.bak).
-param([string]$StarterDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME, [string]$MyDir)
+# It never edits settings.json. It keeps records of what it installed (<config>\.deployed\playbook\installed.json):
+# files that still match their record are updated or removed as the sources change; a file changed
+# by hand is left alone unless -Force (then the old copy is kept as <file>.bak).
+param([string]$StarterDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME, [string]$ConfigDir)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $homeDir = $TargetHome
+. (Join-Path $PSScriptRoot 'lib\config.ps1')
+try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
+$my = Join-Path $ConfigDir 'my'
+"Config folder: $ConfigDir"
+
+# Records of what this script installed (target path -> hash), in the config folder. A target that
+# still matches its record is ours and is updated freely: a changed playbook file, an edited or
+# deleted override in my/. A target that differs from its record (or has none) was changed by hand
+# and is left alone unless -Force.
+$stateDir = Get-StateDir $ConfigDir $TargetHome
+$recordFile = Join-Path $stateDir 'installed.json'
+$records = @{}
+if (Test-Path $recordFile) { (Get-Content $recordFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $records[$_.Name] = $_.Value } }
+$wanted = @{}
 
 function Copy-One([string]$src, [string]$dst) {
-    if ((Test-Path $dst) -and ((Get-FileHash $src).Hash -eq (Get-FileHash $dst).Hash)) { "  same     $dst"; return }
-    if ((Test-Path $dst) -and -not $Force) { "  SKIPPED  $dst (exists and differs; rerun with -Force to replace, old copy kept as .bak)"; return }
+    $key = $dst.ToLowerInvariant(); $wanted[$key] = $true
+    $srcHash = (Get-FileHash $src).Hash
+    if (Test-Path $dst) {
+        $dstHash = (Get-FileHash $dst).Hash
+        if ($dstHash -eq $srcHash) { $records[$key] = $srcHash; "  same     $dst"; return }
+        $ours = $records.ContainsKey($key) -and $records[$key] -eq $dstHash
+        if (-not $ours -and -not $Force) { "  SKIPPED  $dst (changed outside the installer; rerun with -Force to replace, old copy kept as .bak)"; return }
+    }
     if ($DryRun) { "  would copy $dst"; return }
     New-Item -ItemType Directory -Force (Split-Path $dst -Parent) | Out-Null
     if (Test-Path $dst) { Copy-Item $dst "$dst.bak" -Force }
     Copy-Item $src $dst -Force
+    $records[$key] = $srcHash
     "  copied   $dst"
 }
 
-"Agents:"
-Get-ChildItem (Join-Path $repo 'agents\claude') -Filter *.md | ForEach-Object { Copy-One $_.FullName (Join-Path $homeDir ".claude\agents\$($_.Name)") }
-Get-ChildItem (Join-Path $repo 'agents\codex') -Filter *.toml | ForEach-Object { Copy-One $_.FullName (Join-Path $homeDir ".codex\agents\$($_.Name)") }
+# Playbook files, with whole-file overrides and additions from my/: name -> source path.
+function Get-Layered([string]$playbookDir, [string]$myDir, [string]$filter) {
+    $set = [ordered]@{}
+    foreach ($d in $playbookDir, $myDir) {
+        if (Test-Path $d) { Get-ChildItem $d -Filter $filter -File | ForEach-Object { $set[$_.Name] = $_.FullName } }
+    }
+    $set
+}
 
-"Skill project-handoff:"
-$skillSrc = Join-Path $repo 'skills\project-handoff'
-foreach ($root in '.claude\skills', '.agents\skills') {
-    Get-ChildItem $skillSrc -Recurse -File | ForEach-Object {
-        $rel = $_.FullName.Substring($skillSrc.Length + 1)
-        Copy-One $_.FullName (Join-Path $homeDir "$root\project-handoff\$rel")
+"Agents:"
+foreach ($a in @(@{ Src = 'claude'; Filter = '*.md'; Dst = '.claude\agents' }, @{ Src = 'codex'; Filter = '*.toml'; Dst = '.codex\agents' })) {
+    $files = Get-Layered (Join-Path $repo "agents\$($a.Src)") (Join-Path $my "agents\$($a.Src)") $a.Filter
+    foreach ($name in $files.Keys) {
+        $tag = if (Test-Inside $files[$name] $my) { ' (yours)' } else { '' }
+        (Copy-One $files[$name] (Join-Path $homeDir "$($a.Dst)\$name")) + $tag
     }
 }
 
-"Status line:"
-Copy-One (Join-Path $repo 'statusline\statusline.js') (Join-Path $homeDir '.claude\statusline.js')
+"Skills:"
+$skills = [ordered]@{}
+foreach ($d in (Join-Path $repo 'skills'), (Join-Path $my 'skills')) {
+    if (Test-Path $d) { Get-ChildItem $d -Directory | ForEach-Object { $skills[$_.Name] = $_.FullName } }
+}
+foreach ($skill in $skills.Keys) {
+    $skillSrc = $skills[$skill]
+    foreach ($root in '.claude\skills', '.agents\skills') {
+        Get-ChildItem $skillSrc -Recurse -File | ForEach-Object {
+            $rel = $_.FullName.Substring($skillSrc.Length + 1)
+            Copy-One $_.FullName (Join-Path $homeDir "$root\$skill\$rel")
+        }
+    }
+}
 
-# Lock 2: in a private config repository (it has my/), install the pre-push check.
-$gitDir = Join-Path $repo '.git'
-if ((Test-Path (Join-Path $repo 'my')) -and (Test-Path $gitDir)) {
-    $hookPath = git -C $repo rev-parse --path-format=absolute --git-path hooks/pre-push
-    if ($LASTEXITCODE -or $hookPath -ne ("$repo/.git/hooks/pre-push" -replace '\\', '/')) {
-        throw 'Cannot install the push lock safely. Check core.hooksPath and use a regular clone.'
-    }
-    "Push lock:"
-    $lock = Join-Path $repo 'scripts\hooks\pre-push'
-    if ((Test-Path $hookPath) -and -not $Force -and (Get-FileHash $lock).Hash -ne (Get-FileHash $hookPath).Hash) {
-        throw 'Push lock differs. Review the existing hook before replacing it with -Force.'
-    }
-    Copy-One $lock $hookPath
+# Files installed earlier that no source provides any more (an override or extra file removed from
+# my/, a file dropped from the playbook): removed when still unchanged, otherwise only reported.
+foreach ($key in @($records.Keys)) {
+    if ($wanted.ContainsKey($key)) { continue }
+    if (-not (Test-Path $key)) { $records.Remove($key); continue }
+    if ((Get-FileHash $key).Hash -ne $records[$key]) { "  KEPT     $key (no longer provided, but changed by hand)"; continue }
+    if ($DryRun) { "  would remove $key"; continue }
+    Remove-Item $key -Force; $records.Remove($key)
+    "  removed  $key (no longer provided)"
+}
+if (-not $DryRun) {
+    New-Item -ItemType Directory -Force $stateDir | Out-Null
+    [IO.File]::WriteAllText($recordFile, ($records | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 }
 
 "Global instructions:"
-$deployArgs = @{ TargetHome = $TargetHome; Force = $Force }
-if ($MyDir) { $deployArgs.MyDir = $MyDir }
+$deployArgs = @{ TargetHome = $TargetHome; Force = $Force; ConfigDir = $ConfigDir }
 if ($StarterDir) { $deployArgs.StarterDir = $StarterDir }
 if ($DryRun) { $deployArgs.DryRun = $true }
 & (Join-Path $PSScriptRoot 'deploy-instructions.ps1') @deployArgs
 $deployStatus = $LASTEXITCODE
 
-$homeFwd = $homeDir -replace '\\', '/'
-$snippet = (Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw).Replace('<HOME>', $homeFwd)
+$snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
 ""
 "Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
 $snippet
-"Optional, Windows only: examples\hooks.cleanup-mcp.json stops leftover chrome-devtools MCP servers (replace <PLAYBOOK> with $($repo -replace '\\', '/'))."
+"Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>."
 if ($deployStatus -ne 0) { "Instructions were NOT deployed (see the message above). Fix it and run scripts\deploy-instructions.ps1."; exit $deployStatus }

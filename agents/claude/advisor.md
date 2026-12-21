@@ -1,7 +1,7 @@
 ---
 name: advisor
-description: Senior advisor on the strongest model. Call it at the checkpoints in the Advisor rule of CLAUDE.md - before carrying out a plan that touches more than 3 files or a data model, API or architecture; after the first failed fix; when the user says it still does not work; before reporting a large or sensitive change done; when choosing between approaches. Give it the evidence (files, diff path, error output), not your conclusion. Read-only - it gives a recommendation, it does not edit files. Not for small one-file edits or quick questions.
-model: fable
+description: Senior advisor on the strongest model. Call it for costly decisions (see the Advisor rule in CLAUDE.md) - a plan that touches many files or a data model, API or architecture; a choice between approaches; a bug that survived a fix; a large or sensitive change before it is called done. Give it the evidence (files, diff path, error output), not your conclusion. Read-only - it gives a recommendation, it does not edit files. Not for small one-file edits or quick questions.
+model: opus
 tools: Read, Grep, Glob, WebFetch, WebSearch
 ---
 

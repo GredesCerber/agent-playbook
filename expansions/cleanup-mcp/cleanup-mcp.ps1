@@ -41,7 +41,7 @@ $roots = foreach ($s in $servers) {
     if (-not ($parent -and $parent.CommandLine -match $pkg)) { $s }
 }
 
-$log = Join-Path (Split-Path -Parent $PSScriptRoot) '.cleanup.log'
+$log = Join-Path $HOME '.claude\cleanup-mcp.log'
 foreach ($r in $roots) {
     if (-not (Test-IsOrphan $r)) { continue }
     $line = "{0:s} orphan chrome-devtools-mcp tree PID {1} (started {2:s})" -f (Get-Date), $r.ProcessId, $r.CreationDate

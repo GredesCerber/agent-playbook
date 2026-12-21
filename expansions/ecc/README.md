@@ -1,0 +1,22 @@
+# Expansion: ECC plugin (Claude Code)
+
+Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugin with about 70 agents and 300+ skills: language reviewers (`ecc:typescript-reviewer`, `ecc:python-reviewer`, ...), build fixers (`ecc:*-build-resolver`), TDD, security and workflow skills. The playbook's executor role then has specialised agents to hand reviews and build fixes to.
+
+**Needs:** Claude Code 2.1.324 or later (`claude --version`; older versions cannot load a marketplace pinned to a commit). Update Claude Code first.
+
+**Adds** to `~/.claude/settings.json`:
+- `extraKnownMarketplaces.ecc`: the ECC repository, **pinned to one reviewed commit** (`ref` is a full commit SHA), so refreshes and auto-updates cannot pull in new code you have not looked at.
+- `enabledPlugins["ecc@ecc"]: true`: Claude Code downloads and turns on the plugin at the next start.
+- `env`: switches off ECC hooks that get in the way in daily work (they block the first edit until the agent states facts, suggest compaction, warn about docs files, record sessions, or run format and type checks on every stop), and ECC's cost warnings. ECC's other hooks stay on. To turn one back on, remove its id from `ECC_DISABLED_HOOKS`.
+
+**Adds** to the instructions (`rules.md`): prefer `ecc:*` reviewers and build fixers when they fit.
+
+**Costs:** every session lists ECC's skills and agents in its context, and ECC's hooks run on tool calls. On a plan with tight limits (Pro), weigh that before switching it on; `skillListingBudgetFraction` in settings caps the listing.
+
+**Trust:** ECC is code from someone else's repository that runs on your machine through its hooks. The pin keeps it at the commit named in `settings.json`. To move to a newer commit, read what changed in ECC since the pin, then put the new full SHA in `ref` (in your `~/.claude/settings.json`, or here if you maintain the playbook) and restart Claude Code.
+
+**Some ECC scripts** (for example its harness audit) need their Node dependencies. After an install or update, run `npm ci --omit=dev --ignore-scripts` in the plugin's folder under `~/.claude/plugins/cache/ecc/ecc/<version>`. Its hooks do not need this.
+
+**Switch on:** `pwsh -File scripts/expansion.ps1 enable ecc`, then run `scripts/deploy-instructions.ps1` for the rule and restart Claude Code. Off: `disable ecc`. It removes only the entries that still equal this expansion's, so an `ecc@ecc: true` you had before goes too, and the plugin's files stay: `claude plugin uninstall ecc@ecc` removes them.
+
+**If you already use ECC**, enable stops at the first entry that differs (usually your unpinned `extraKnownMarketplaces.ecc` or your own `ECC_DISABLED_HOOKS`) and names it. Run `enable ecc -DryRun` first; `-Force` replaces only the entries that differ.

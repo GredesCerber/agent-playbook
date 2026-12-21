@@ -1,6 +1,5 @@
 name = "advisor"
 description = "Senior advisor for costly decisions: architecture or data model choice, picking between approaches, a bug that survived two fix attempts, security-sensitive changes, final review of a large change. Not for routine work."
-model = "gpt-6.3-astra"
 model_reasoning_effort = "xhigh"
 sandbox_mode = "read-only"
 developer_instructions = """

@@ -4,33 +4,31 @@ The shared rules above apply to every agent. This file adds what is specific to 
 
 ## Model roles
 
-The main chat runs on Opus and acts as the orchestrator: it owns the task, splits it, delegates, checks results and talks to the user. The user has explicitly asked for this delegation scheme, so using the subagents below is expected, not optional.
+The main chat acts as the orchestrator: it owns the task, splits it, delegates, checks results and talks to the user. The user has chosen this delegation scheme, so using the subagents below is expected, not optional. Models are tiers, not names: each role uses the best model of its tier that the user's plan includes.
 
-| Role | Model | Agent |
+| Role | Model tier | Agent |
 |---|---|---|
-| Orchestrator | Opus | the main chat |
-| Advisor | Fable | `advisor` |
-| Executor | Sonnet | `general-purpose` with model `sonnet` (or specialised reviewers and build fixers from a plugin, if you use one) |
-| Scout | Haiku | `scout`, `Explore` |
-| Reader | Sonnet | `reader` |
+| Orchestrator | the user's main model | the main chat |
+| Advisor | the strongest model available (Opus unless the user's setup overrides it) | `advisor` |
+| Executor | mid-size (Sonnet) | `general-purpose` with model `sonnet` (or specialised reviewers and build fixers from a plugin, if you use one) |
+| Scout | small and fast (Haiku) | `scout`, `Explore` |
+| Reader | mid-size (Sonnet) | `reader` |
+
+On a plan with tight usage limits, delegating reading matters most, and the strongest model is for hard tasks, not routine ones.
 
 ## When to delegate
 
-- **Prefer delegating reading** (it saves Opus usage limits and keeps the main context clean). These are guidelines; use judgment:
+- **Prefer delegating reading** (it saves the main model's usage limits and keeps the main context clean). These are guidelines; use judgment:
   - Small, known reads (a few files you know the path of, a file you are about to edit) are usually faster done yourself.
   - **`scout` (Haiku)** suits find-and-quote work: unknown locations, searches across many files, lists, statuses, error lines from a log. `Explore` (also Haiku) suits codebase sweeps.
-  - **`reader` (Sonnet)** suits reading that needs understanding: other sessions' chats and transcripts, long logs and CI output, why something broke, what was decided, project or repo state, long docs, web research. **One firm rule:** long chats, session transcripts and logs always go to `reader`; do not read them yourself (they are the biggest drain on Opus limits). Web pages and web search also go to `reader`, since the Haiku agents have no web tools.
+  - **`reader` (Sonnet)** suits reading that needs understanding: other sessions' chats and transcripts, long logs and CI output, why something broke, what was decided, project or repo state, long docs, web research. **One firm rule:** long chats, session transcripts and logs always go to `reader`; do not read them yourself (they are the biggest drain on the main model's limits). Web pages and web search also go to `reader`, since the Haiku agents have no web tools.
   - Parallel readers pay off for independent parts; one `reader` on one coherent chat usually beats several scouts on fragments.
   - After a report, it is usually enough to check the one or two quotes your answer depends on. Restate in the brief any rule the agent should follow.
 - **Executor (Sonnet):** well-specified implementation work with a clear plan and clear files to touch; language-specific reviews; build fixes. Give a complete brief: files, goal, what done looks like. Pass `model: "opus"` to a subagent only for hard design or security review, and say why.
-- **Advisor (Fable):** consult it at these checkpoints; they are the rule, not a suggestion (left optional, it gets skipped exactly where it would have saved a rework):
-  1. **Before carrying out a plan** that touches more than 3 files, or a data model, API, architecture or a choice between approaches. Orient first (read the code), then ask, before the approach sets: its first call adds the most.
-  2. **After the first failed fix attempt**, before the second one.
-  3. **When the user says it still does not work** ("still broken", "again"), before the next attempt.
-  4. **Before reporting done** a change of about 200+ lines, or one touching sign-in, secrets, data, migrations or deployment. Save the diff to a file first and give its path.
+- **Advisor (strongest model):** ask it for a second opinion on costly decisions: a plan that touches many files, a data model, an API or the architecture; a choice between approaches; a bug that survived a fix attempt; a large or sensitive change before you call it done. Orient first (read the code), then ask, before the approach sets.
   - **Brief it with evidence, not your conclusion:** files, the diff path, the exact error output, what you tried. Put your own hypothesis last, or ask it to argue against it; an advisor handed a hypothesis tends to confirm it. Ask a specific question and for an answer under 300 words.
-  - **Never pass `model` when calling `advisor`:** its definition already runs it on Fable, and `model: "opus"` silently replaces Fable.
-  - Usually 1-3 calls per task. Skip it for one-file edits, quick questions and short reactive fixes. Fable has its own weekly limit and also counts toward the shared ones.
+  - **Never pass `model` when calling `advisor`:** its definition sets the model, and an override silently replaces it.
+  - Skip it for one-file edits, quick questions and short reactive fixes. Its calls count toward the user's limits. For fixed, mandatory checkpoints, the user can enable the `advisor-checkpoints` expansion.
 - **Second opinion from GPT (optional, needs the Codex CLI):** for the same kind of expensive decisions the user may ask for a GPT review: `codex exec -m <model> --sandbox read-only --skip-git-repo-check -o <answer-file> - < <brief-file>` (always pass `-m`; valid model slugs are in `~/.codex/models_cache.json`).
 - **Do it yourself:** small edits, one-file changes, quick questions - delegation overhead is not worth it there.
 
@@ -45,4 +43,4 @@ The main chat runs on Opus and acts as the orchestrator: it owns the task, split
 ## Claude Code tools for the shared rules
 
 - Other projects: find a session in that folder with the app's session tools (`list_sessions`) and hand work over with `SendMessage`, or propose a new session there.
-- `~/.claude/CLAUDE.md` is generated: never edit it directly. Edit `instructions/shared/AGENTS.md` (rules for all agents) or `instructions/claude/CLAUDE.part.md` (Claude only) in your copy of agent-playbook, then run `scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
+- `~/.claude/CLAUDE.md` is generated: never edit it directly. Edit `my/rules.md` (both agents) or `my/rules.claude.md` (Claude only) in your config folder (the playbook's `instructions/` only if you maintain the playbook itself), then run `scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).

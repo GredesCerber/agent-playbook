@@ -1,6 +1,5 @@
 name = "reader"
 description = "Reading that needs understanding: other sessions' transcripts, long logs and CI output, why something broke, what was decided, project or repo state, long docs, web research."
-model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 sandbox_mode = "read-only"
 developer_instructions = """

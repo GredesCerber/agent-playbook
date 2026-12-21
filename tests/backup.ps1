@@ -1,0 +1,221 @@
+# Checks expansions/backup (backup.ps1, make-private-repo.ps1's lock, pre-push) against a throwaway
+# home, throwaway config repos and local bare repos. Nothing touches the real home, the real config
+# folder or GitHub, and nothing is created inside the real playbook clone.
+# Run by CI and by hand: pwsh -File tests/backup.ps1
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$backup = Join-Path $repo 'expansions\backup\backup.ps1'
+$prePush = Join-Path $repo 'expansions\backup\pre-push'
+$root = Join-Path ([IO.Path]::GetTempPath()) "playbook-bk-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$homeDir = Join-Path $root 'home'
+$failures = [Collections.Generic.List[string]]::new()
+function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $failures.Add($what) } }
+function GitC([string]$dir, [string[]]$a) { $r = git -C $dir @a 2>&1; $script:gitCode = $LASTEXITCODE; $r }
+
+# Runs a backup.ps1 (default: the real one) in a child pwsh; returns the exit code, output in $script:out.
+function Run-Backup([string]$cfg, [string[]]$extra = @(), [string]$script = $backup) {
+    $script:out = (pwsh -NoProfile -NonInteractive -File $script -ConfigDir $cfg -TargetHome $homeDir @extra 2>&1 | Out-String)
+    $LASTEXITCODE
+}
+function Head([string]$dir) { (git -C $dir rev-parse HEAD 2>$null) -join '' }
+function Commits([string]$dir) { [int]((git -C $dir rev-list --count HEAD 2>$null) -join '') }
+
+# A config folder like the one init-config.ps1 makes, as a git repo with a local bare origin.
+function New-Config([string]$name, [string]$originUrl = $null, [bool]$withLock = $true) {
+    $cfg = Join-Path $root $name
+    & (Join-Path $repo 'scripts\init-config.ps1') -ConfigDir $cfg -TargetHome (Join-Path $root "home-$name") | Out-Null
+    git -C $cfg init -q
+    git -C $cfg config user.name tester
+    git -C $cfg config user.email tester@example.invalid
+    $bare = Join-Path $root "$name-origin.git"
+    git init -q --bare $bare
+    git -C $cfg remote add origin $(if ($originUrl) { $originUrl } else { $bare })
+    git -C $cfg config agentplaybook.allowLocalRemote true   # opt-in: the tests push to local bare repos
+    if ($withLock) {
+        $hp = Join-Path $cfg '.git\hooks\pre-push'
+        New-Item -ItemType Directory -Force (Split-Path $hp) | Out-Null
+        [IO.File]::WriteAllText($hp, ([IO.File]::ReadAllText($prePush) -replace "`r", ''), [Text.UTF8Encoding]::new($false))
+    }
+    [pscustomobject]@{ Cfg = $cfg; Bare = $bare }
+}
+
+# the real clone must come out of this test exactly as it went in
+$cloneBefore = (git -C $repo status --porcelain --untracked-files=all) -join "`n"
+
+try {
+    # throwaway home
+    New-Item -ItemType Directory -Force (Join-Path $homeDir '.claude\agents'), (Join-Path $homeDir '.codex') | Out-Null
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"dark"}'
+    Set-Content (Join-Path $homeDir '.claude\agents\x.md') 'agent x'
+    Set-Content (Join-Path $homeDir '.claude\.credentials.json') '{"note":"must never be copied"}'
+    Set-Content (Join-Path $homeDir '.codex\auth.json') '{"note":"must never be copied"}'
+    Set-Content (Join-Path $homeDir '.codex\config.toml') "model = `"m1`"`n[desktop]`nwindow = 1`n[mcp_servers.s.env]`nSOME = `"v`"`n[features]`nfast = true"
+
+    $t = New-Config 'cfg'; $cfg = $t.Cfg; $bare = $t.Bare
+    $claudeCopy = Join-Path $cfg 'backup\claude'
+
+    # --- main flow ---
+    Check ((Run-Backup $cfg) -eq 0) 'first run exits 0'
+    Check ((Test-Path (Join-Path $claudeCopy 'settings.json')) -and (Test-Path (Join-Path $claudeCopy 'agents\x.md'))) 'first run copies settings.json and agents/'
+    $toml = Join-Path $cfg 'backup\codex\config.filtered.toml'
+    Check ((Test-Path $toml) -and (Get-Content $toml -Raw) -match 'model' -and (Get-Content $toml -Raw) -match 'fast' -and (Get-Content $toml -Raw) -notmatch 'desktop|window|SOME') 'codex config.toml is filtered (app section and MCP env table dropped)'
+    Check (-not (Test-Path (Join-Path $cfg 'backup\claude\.credentials.json')) -and -not (Test-Path (Join-Path $cfg 'backup\codex\auth.json')) -and -not (Get-ChildItem (Join-Path $cfg 'backup') -Recurse -File | Where-Object { $_.Name -match 'credentials|auth' })) 'credentials are never copied'
+    Check ((Commits $cfg) -ge 1 -and (GitC $cfg @('log', '-1', '--format=%s')) -match '^backup:') 'first run commits'
+    Check ((Head $cfg) -eq (Head $bare) -and (Head $cfg)) 'first run pushes to the bare origin'
+    Check (-not (Test-Path (Join-Path $cfg '.sync-failed')) -and (Test-Path (Join-Path $cfg '.last-sync'))) 'success leaves no .sync-failed, but a stamp'
+    Check (-not ((git -C $cfg status --porcelain) -match 'sync')) 'marker files stay out of git status'
+
+    $h1 = Head $cfg
+    Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -eq $h1) 'second run, no change: no commit'
+
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"light"}'
+    Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -ne $h1) 'changed settings.json: new commit'
+    $devlog = Get-Content (Join-Path $cfg 'my\DEVLOG.md') -Raw
+    Check ($devlog -match '## \d{4}-\d\d-\d\d \d\d:\d\d - auto-sync' -and $devlog -match 'backup/claude/settings\.json') 'changed settings.json: DEVLOG gets an auto-sync entry'
+    Check ($devlog.IndexOf('auto-sync') -lt $devlog.IndexOf('Created from agent-playbook')) 'the entry goes above older entries (no marker in the file)'
+    Check ((Head $cfg) -eq (Head $bare)) 'the change is pushed'
+
+    # with an <!-- entries --> marker the entry goes right under it
+    $dl = Join-Path $cfg 'my\DEVLOG.md'
+    Set-Content $dl ("# Log`n`n<!-- entries -->`n`n## 2020-01-01 - old`n") -NoNewline
+    Check ((Run-Backup $cfg @('-Force')) -eq 0) 'marker variant: a hand-edited DEVLOG is committed as it is (no auto entry)'
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"blue"}'
+    Check ((Run-Backup $cfg) -eq 0) 'marker variant: run ok'
+    $devlog = Get-Content $dl -Raw
+    Check ($devlog -match '(?s)<!-- entries -->\s*## [\d-]+ [\d:]+ - auto-sync.*## 2020-01-01 - old') 'with <!-- entries -->: entry sits under the marker, above old entries'
+
+    # --- secret scan ---
+    $good = Head $cfg
+    Start-Sleep -Milliseconds 1200
+    $fake = 'ghp_' + ('a1B2c3D4e5' * 4).Substring(0, 36)
+    Set-Content (Join-Path $homeDir '.claude\settings.json') "{`"env`":{`"X`":`"$fake`"}}"
+    Check ((Run-Backup $cfg) -ne 0) 'fake token in settings.json: run fails'
+    Check ((Head $cfg) -eq $good -and (Head $bare) -eq $good) 'fake token: nothing committed, nothing pushed'
+    Check ((Test-Path (Join-Path $cfg '.sync-failed')) -and (Test-Path (Join-Path $cfg '.sync-blocked'))) 'fake token: .sync-failed and .sync-blocked written'
+    Check (-not ((git -C $cfg diff --cached --name-only) -join '')) 'fake token: nothing left staged'
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\settings.json') "{`"env`":{`"X`":`"$fake`"}} sync-allow-secret"
+    Check ((Run-Backup $cfg) -eq 0) 'a line with sync-allow-secret is skipped by the scan'
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"dark"}'
+    Check ((Run-Backup $cfg) -eq 0 -and -not (Test-Path (Join-Path $cfg '.sync-failed'))) 'after the fix: runs, .sync-failed cleared'
+
+    # --- restore in progress ---
+    $h = Head $cfg
+    Set-Content (Join-Path $cfg '.restore-in-progress') ''
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"during-restore"}'
+    Check ((Run-Backup $cfg @('-Force')) -eq 0 -and (Head $cfg) -eq $h -and (Get-Content (Join-Path $claudeCopy 'settings.json') -Raw) -notmatch 'during-restore') '.restore-in-progress: skips, copies nothing'
+    Remove-Item (Join-Path $cfg '.restore-in-progress')
+
+    # --- delete guards ---
+    Check ((Run-Backup $cfg) -eq 0) 'run after the restore marker is gone'
+    $agents = Join-Path $homeDir '.claude\agents'
+    Rename-Item $agents "$agents-away"
+    $h = Head $cfg
+    Check ((Run-Backup $cfg @('-Force')) -ne 0 -and (Head $cfg) -eq $h -and (Get-Content (Join-Path $cfg '.sync-failed') -Raw) -match 'missing') 'mirrored folder missing at home: refused'
+    Rename-Item "$agents-away" $agents
+    1..20 | ForEach-Object { Set-Content (Join-Path $agents "a$_.md") "agent $_" }
+    Check ((Run-Backup $cfg @('-Force')) -eq 0) 'twenty new agents are backed up'
+    $h = Head $cfg
+    2..20 | ForEach-Object { Remove-Item (Join-Path $agents "a$_.md") }
+    Check ((Run-Backup $cfg @('-Force')) -ne 0 -and (Head $cfg) -eq $h -and (Get-Content (Join-Path $cfg '.sync-failed') -Raw) -match 'refused') 'more than 15 deletions: refused, nothing committed'
+    Check (-not ((git -C $cfg diff --cached --name-only) -join '')) 'delete guard leaves nothing staged'
+    2..20 | ForEach-Object { Set-Content (Join-Path $agents "a$_.md") "agent $_" }
+    Check ((Run-Backup $cfg @('-Force')) -eq 0 -and -not (Test-Path (Join-Path $cfg '.sync-failed'))) 'files back: runs, failure cleared'
+
+    # --- -NoPush ---
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"nopush"}'
+    $hb = Head $bare
+    Check ((Run-Backup $cfg @('-NoPush')) -eq 0 -and (Head $cfg) -ne $hb -and (Head $bare) -eq $hb) '-NoPush commits but does not push'
+    Check ((Run-Backup $cfg @('-Force')) -eq 0 -and (Head $cfg) -eq (Head $bare)) 'the next normal run pushes what is ahead'
+
+    # --- root guards: refuse, and write nothing into a foreign folder ---
+    $pb = New-Config 'cfg-pb' 'https://example.invalid/someone/agent-playbook.git'
+    Check ((Run-Backup $pb.Cfg) -eq 1 -and $script:out -match 'public playbook' -and -not (Test-Path (Join-Path $pb.Cfg 'backup')) -and -not (Test-Path (Join-Path $pb.Cfg '.sync-failed'))) 'guard: origin is an agent-playbook URL -> refused, nothing written'
+    Check ((Commits $pb.Cfg) -eq 0) 'guard: origin playbook -> no commit'
+
+    $nl = New-Config 'cfg-nolock' $null $false
+    Check ((Run-Backup $nl.Cfg) -eq 1 -and $script:out -match 'pre-push lock' -and -not (Test-Path (Join-Path $nl.Cfg 'backup')) -and (Commits $nl.Cfg) -eq 0) 'guard: pre-push lock missing -> refused before copying'
+    $crlf = New-Config 'cfg-crlf'
+    [IO.File]::WriteAllText((Join-Path $crlf.Cfg '.git\hooks\pre-push'), ([IO.File]::ReadAllText($prePush) -replace "`n", "`r`n"), [Text.UTF8Encoding]::new($false))
+    Check ((Run-Backup $crlf.Cfg) -eq 1 -and -not (Test-Path (Join-Path $crlf.Cfg 'backup'))) 'guard: a CRLF copy of the lock counts as missing'
+    $edited = New-Config 'cfg-edited'
+    Add-Content (Join-Path $edited.Cfg '.git\hooks\pre-push') 'exit 0'
+    Check ((Run-Backup $edited.Cfg) -eq 1 -and -not (Test-Path (Join-Path $edited.Cfg 'backup'))) 'guard: an edited lock counts as missing'
+
+    $nomy = Join-Path $root 'cfg-nomy'; New-Item -ItemType Directory -Force $nomy | Out-Null; git -C $nomy init -q
+    Check ((Run-Backup $nomy) -eq 1 -and $script:out -match 'my/' -and -not (Test-Path (Join-Path $nomy 'backup'))) 'guard: no my/ -> refused'
+
+    $notrepo = Join-Path $root 'cfg-norepo'
+    & (Join-Path $repo 'scripts\init-config.ps1') -ConfigDir $notrepo -TargetHome (Join-Path $root 'home-norepo') | Out-Null
+    Check ((Run-Backup $notrepo) -eq 1 -and $script:out -match 'git repository' -and -not (Test-Path (Join-Path $notrepo 'backup'))) 'guard: not a git repo -> refused'
+    $sub = Join-Path $cfg 'nested'
+    New-Item -ItemType Directory -Force (Join-Path $sub 'my') | Out-Null
+    Check ((Run-Backup $sub) -eq 1 -and $script:out -match 'git repository' -and -not (Test-Path (Join-Path $sub 'backup'))) 'guard: a subfolder of another repo is not a repo root -> refused'
+
+    # config folder inside a playbook clone: run a copy of the expansion from a fake clone, so the
+    # real clone is never touched
+    $fake = Join-Path $root 'fake-playbook'
+    New-Item -ItemType Directory -Force (Join-Path $fake 'scripts'), (Join-Path $fake 'expansions') | Out-Null
+    Copy-Item (Join-Path $repo 'scripts\lib') (Join-Path $fake 'scripts\lib') -Recurse
+    Copy-Item (Join-Path $repo 'expansions\backup') (Join-Path $fake 'expansions\backup') -Recurse
+    $inside = Join-Path $fake 'my-config'
+    New-Item -ItemType Directory -Force (Join-Path $inside 'my') | Out-Null
+    git -C $inside init -q
+    Check ((Run-Backup $inside @() (Join-Path $fake 'expansions\backup\backup.ps1')) -eq 1 -and $script:out -match 'playbook' -and -not (Test-Path (Join-Path $inside 'backup'))) 'guard: config folder inside the playbook clone -> refused'
+
+    # --- a secret added and removed again in unpushed commits still blocks the push ---
+    $s = New-Config 'cfg-history'
+    Run-Backup $s.Cfg | Out-Null
+    $tok = 'ghp_' + ('a1B2' * 9)
+    Set-Content (Join-Path $s.Cfg 'my\notes.md') "token $tok"
+    git -C $s.Cfg add -A; git -C $s.Cfg commit -q -m 'oops'
+    Set-Content (Join-Path $s.Cfg 'my\notes.md') 'clean'
+    git -C $s.Cfg add -A; git -C $s.Cfg commit -q -m 'fix'
+    $pushedBefore = (git -C $s.Bare rev-parse HEAD 2>$null) -join ''
+    Check ((Run-Backup $s.Cfg @('-Force')) -ne 0 -and ((git -C $s.Bare rev-parse HEAD 2>$null) -join '') -eq $pushedBefore) 'a secret in an earlier unpushed commit blocks the push even after it was removed'
+
+    # --- the push lock ---
+    $o = New-Config 'cfg-lock'
+    Run-Backup $o.Cfg | Out-Null
+    $bare2 = Join-Path $root 'other.git'; git init -q --bare $bare2
+    git -C $o.Cfg remote add other $bare2
+    Start-Sleep -Milliseconds 300
+    $r = GitC $o.Cfg @('push', 'other', 'HEAD')
+    Check ($script:gitCode -ne 0 -and ($r -join ' ') -match 'only to origin' -and -not (git -C $bare2 for-each-ref)) 'lock: a push to a remote that is not origin is refused'
+    $r = GitC $o.Cfg @('push', 'origin', 'HEAD')
+    Check ($script:gitCode -eq 0) 'lock: a push to origin (a local path) is allowed'
+    # the hook itself, with a stand-in gh: PRIVATE passes; PUBLIC, an error and a missing gh fail closed
+    $fakeBin = Join-Path $root 'fakebin'; New-Item -ItemType Directory -Force $fakeBin | Out-Null
+    $savedPath = $env:PATH
+    function Run-Hook([string]$remote, [string]$url) {
+        $r = (git -C $o.Cfg hook run pre-push -- $remote $url 2>&1 | Out-String); $script:hookOut = $r; $LASTEXITCODE
+    }
+    try {
+        $env:PATH = "$fakeBin$([IO.Path]::PathSeparator)$savedPath"
+        [IO.File]::WriteAllText((Join-Path $fakeBin 'gh'), "#!/bin/sh`necho PRIVATE`n", [Text.UTF8Encoding]::new($false))
+        Check ((Run-Hook 'origin' 'https://example.invalid/me/cfg.git') -eq 0) 'lock: https origin reported PRIVATE -> allowed'
+        [IO.File]::WriteAllText((Join-Path $fakeBin 'gh'), "#!/bin/sh`necho PUBLIC`n", [Text.UTF8Encoding]::new($false))
+        Check ((Run-Hook 'origin' 'https://example.invalid/me/cfg.git') -ne 0 -and $script:hookOut -match 'not PRIVATE') 'lock: origin reported PUBLIC -> blocked'
+        [IO.File]::WriteAllText((Join-Path $fakeBin 'gh'), "#!/bin/sh`nexit 1`n", [Text.UTF8Encoding]::new($false))
+        Check ((Run-Hook 'origin' 'git@example.invalid:me/cfg.git') -ne 0 -and $script:hookOut -match 'unknown') 'lock: gh cannot answer -> blocked (fail closed)'
+        [IO.File]::WriteAllText((Join-Path $fakeBin 'gh'), "#!/bin/sh`necho PRIVATE`n", [Text.UTF8Encoding]::new($false))
+        Check ((Run-Hook 'origin' 'https://example.invalid/me/agent-playbook.git') -ne 0 -and $script:hookOut -match 'public playbook') 'lock: an origin URL naming agent-playbook -> blocked even if gh says PRIVATE'
+        Check ((Run-Hook 'playbook' 'https://example.invalid/me/cfg.git') -ne 0) 'lock: remote named playbook -> blocked'
+        [IO.File]::WriteAllText((Join-Path $fakeBin 'gh'), "#!/bin/sh`nexit 1`n", [Text.UTF8Encoding]::new($false))
+        Check ((Run-Hook 'origin' '\\server\share\cfg.git') -ne 0) 'lock: a network path never counts as local, even with the opt-in'
+        Check ((Run-Hook 'origin' 'file://server/share/cfg.git') -ne 0) 'lock: a file:// URL never counts as local'
+        git -C $o.Cfg config --unset agentplaybook.allowLocalRemote
+        Check ((Run-Hook 'origin' (Join-Path $root 'x.git')) -ne 0) 'lock: without the opt-in a local path is not trusted'
+        git -C $o.Cfg config agentplaybook.allowLocalRemote true
+    } finally { $env:PATH = $savedPath }
+} finally {
+    Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+}
+$cloneAfter = (git -C $repo status --porcelain --untracked-files=all) -join "`n"
+Check ($cloneAfter -eq $cloneBefore) 'the real playbook clone is untouched by this test'
+if ($failures.Count) { "$($failures.Count) check(s) failed."; exit 1 }
+'All checks passed.'

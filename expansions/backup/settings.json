@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "pwsh -NoProfile -NonInteractive -File \"<EXPANSION>/backup.ps1\"", "async": true, "timeout": 60, "statusMessage": "Backing up agent config" } ] }
+    ]
+  }
+}

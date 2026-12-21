@@ -1,6 +1,6 @@
 # Optional modules
 
-The core setup (README) works on its own. Everything a module adds that is personal (paths, project names, backups) belongs in `my/` of your **private** `agent-config`, never in the public playbook. The modules below are pieces of the same working setup that depend on your machine, your accounts or your habits, so they are not installed by default. Each one says what it gives, what it needs, and how to switch it on. Where there is no ready script, there is a brief to paste to your agent: it builds the module for your machine and shows it to you before anything runs on a schedule.
+The core setup (README) works on its own. Everything a module adds that is personal (paths, project names, backups) belongs in `my/` of your **private** config folder, never in the public playbook. The modules below are pieces of the same working setup that depend on your machine, your accounts or your habits, so they are not installed by default. Each one says what it gives, what it needs, and how to switch it on. Where there is no ready script, there is a brief to paste to your agent: it builds the module for your machine and shows it to you before anything runs on a schedule.
 
 | Module | Gives you | Needs |
 |---|---|---|
@@ -8,14 +8,14 @@ The core setup (README) works on its own. Everything a module adds that is perso
 | [Dispatcher and project chats](#dispatcher-and-project-chats) | talk to one chat (also from the phone) that routes work to the right project's chat | Claude desktop app, Remote Control |
 | [Read-only copy of the rules in the cloud](#read-only-copy-of-the-rules-in-the-cloud) | cloud chats and the dispatcher read the same map and rules as local chats | a synced cloud folder (Google Drive, OneDrive, Dropbox) or a private repository |
 | [Plan before code](#plan-before-code) | new projects start with a reviewed plan instead of code | the starter folder (already included) |
-| [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository |
-| [Weekly report](#weekly-report) | one file a week: old drafts to clean, GitHub Actions minutes, advisor use | Windows Task Scheduler (or cron) |
+| [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository (the backup expansion will bring it) |
+| [Weekly report](#weekly-report) | one file a week: old drafts to clean, big build folders, unpushed projects, GitHub Actions minutes (an expansion now) | Windows Task Scheduler |
 
 ## Projects map
 
 A single table of every project: repository, local folder, the chat that owns it, and the file to start from. Chats read it when you say "continue the coursework" or "where is the landing page?", and the starter folder checks it so a project is never created twice.
 
-**Switch on:** `new-config-repo.ps1` already created `my/projects.md` from [the template](../examples/projects.template.md). Put its full path into "Projects map" in `my/setup.md` and run `scripts/deploy-instructions.ps1`. From then on the rules tell agents to update the row whenever they create, move or close a project.
+**Switch on:** `init-config.ps1` already created `my/projects.md` from [the template](../examples/projects.template.md). Put its full path into "Projects map" in `my/setup.md` and run `scripts/deploy-instructions.ps1`. From then on the rules tell agents to update the row whenever they create, move or close a project.
 
 ## Dispatcher and project chats
 
@@ -42,22 +42,23 @@ Already in [`starter/AGENTS.md`](../starter/AGENTS.md), step 7: before any code,
 
 ## Config backup with auto-commit
 
-A Stop hook runs a script after every turn that copies your agent config (`~/.claude/settings.json`, `agents/`, the status line, `~/.codex/config.toml` and agents) into `my/backup/` of your private `agent-config`, commits and pushes (the pre-push lock still checks that the repository is private). Changes that nobody described get an automatic "auto-sync" entry in `my/DEVLOG.md`; agents add a written entry when they change the setup on purpose. The status line can show "backup failed" when a push did not go through.
+Now shipped as the [backup expansion](../expansions/backup/README.md): after every turn a Stop hook copies your Claude Code and Codex config (`settings.json`, `keybindings.json`, agents, a filtered `config.toml`, `hooks.json`) into `backup/` of your private config folder, commits and pushes. Credentials and session history are never read.
 
-Not shipped as a script on purpose: a hook that commits and pushes after every turn must be fitted to your machine, and a mistake in it repeats on every turn.
+- **Private only:** `make-private-repo.ps1` creates the GitHub repository as PRIVATE and installs a pre-push lock (pushes go only to `origin`, and only while GitHub reports it PRIVATE; it fails closed).
+- **Guards:** a secret scan on every added line, a stop when a run would delete more than 15 files or a mirrored folder is missing, a pause while `.restore-in-progress` exists, and root checks that refuse to run in the wrong folder.
+- **Log:** changes nobody described get an automatic "auto-sync" entry in `my/DEVLOG.md`; a failed run leaves a `.sync-failed` marker a status line can show.
 
-**Switch on:** paste to your agent:
-> Build a config backup for me: a PowerShell script in my private agent-config that copies my Claude Code and Codex user config into `my/backup/` by an allow-list (show me the list first; never copy `~/.codex/auth.json`, `~/.claude/.credentials.json`, tokens or `.env` files, skip the generated `CLAUDE.md`/`AGENTS.md`, and warn me if `settings.json` has secrets in `env`), writes a changelog entry for changes nobody logged, commits and pushes. It must exit fast when nothing changed, refuse to push if it would delete more than a handful of files (a half-restored machine must never wipe the backup), and leave a `.sync-failed` marker the status line can show. Run it with `-DryRun` first and show me the output. Then propose the Stop hook for Claude Code and Codex, but do not add it until I say yes.
-
+**Switch on:** `pwsh -File expansions/backup/make-private-repo.ps1`, then `pwsh -File scripts/expansion.ps1 enable backup`.
 ## Weekly report
 
-A scheduled script (report-only by default) writes one Markdown file a week. Sections that proved useful:
-- **Work folder:** drafts and logs older than N days that can go (with an `-Apply` switch that moves them to a trash folder, never deletes outright, and never touches folders with `.git` or a `.keep` file).
-- **Finished files left in chat scratch folders**, which are deleted together with the chat.
-- **Repositories with unpushed commits or no remote.**
-- **GitHub Actions minutes this month** in private repositories (free plan: 2000 a month; Windows counts double, macOS ten times), with the month-end pace and a warning above 70%.
-- **Advisor use per project** in the last 7 days, counted from the Claude Code transcripts. It shows whether the advisor checkpoints are actually followed: in practice they are skipped exactly in the projects with the most edits.
-- **Projects missing from the projects map.**
+Now shipped as the [weekly-report expansion](../expansions/weekly-report/README.md): one Markdown file a week, report-only unless `-Apply`. It covers:
+- old drafts in the work folder (`-Apply` moves them to a trash folder, never deletes; `.git` and `.keep` protect a folder);
+- big build folders;
+- projects with unpushed commits or no remote;
+- Codex instruction size;
+- GitHub Actions minutes.
 
-**Switch on:** paste to your agent:
-> Build a weekly report script for me (PowerShell, report-only unless `-Apply`) with these sections: <pick from the list above>. My work folder is <path>. For Actions minutes use `gh api` on runs and jobs of my private repositories this month, rounding each job up to a minute with the Windows x2 and macOS x10 multipliers. For advisor use, count `advisor` subagent calls per project folder in `~/.claude/projects/*/*.jsonl` from the last 7 days. Run it once and show me the report, then propose a Task Scheduler entry for Sunday noon, report-only, and add it only after I say yes.
+**Switch on:** `pwsh -File scripts/expansion.ps1 enable weekly-report`, then `pwsh -File expansions/weekly-report/register.ps1` for a Sunday task.
+
+**More sections you can add yourself** (paste to your agent):
+> Add a section to my weekly report: <finished files left in chat scratch folders, which are deleted with the chat | advisor subagent calls per project in the last 7 days, counted from `~/.claude/projects/*/*.jsonl` | projects missing from my projects map>. Keep it report-only.

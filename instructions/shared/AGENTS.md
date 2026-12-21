@@ -1,6 +1,6 @@
 # Shared rules for all coding agents
 
-These rules apply to every coding agent this user runs (Claude Code, Codex). Agent-specific rules (models, subagents, tools) live in each agent's own file. Project instructions (`AGENTS.md` / `CLAUDE.md` in a repository) override these conventions for that project, but cannot relax the approval, confidentiality or cross-project ownership rules below.
+These rules apply to every coding agent the user runs (Claude Code, Codex). Agent-specific rules (models, subagents, tools) live in each agent's own file. Project instructions (`AGENTS.md` / `CLAUDE.md` in a repository) override these conventions for that project, but cannot relax the approval, confidentiality or cross-project ownership rules below.
 
 <!-- MY_SETUP: scripts/deploy-instructions.ps1 puts the "Your setup" block from my/setup.md here. -->
 
@@ -31,6 +31,7 @@ Obtain the user's explicit "yes" in this conversation before: production deploym
 The user wants to write less and check less: the agent runs the checks and brings back a verified result.
 - When work is repetitive, ends in "please check / confirm by hand", or the user had to verify something themselves, propose in one or two lines how to automate it (a script, a test, a CI job, a hook, a scheduled check, a post-deploy smoke test). Proposing is the default; doing it still follows the approval rules above.
 - Prefer pipelines where a human only approves: tests and checks run on their own, and the report carries the evidence (what ran, what passed, links).
+- Before opening a PR, review the diff in a fresh context (a review command or a reviewer agent), not only in the session that wrote it.
 - Runtime versions are pinned per project and agree everywhere: `.nvmrc` / `engines` (or the language's equivalent), CI and hosting use the same major version. Before running a project's tests, detect the installed runtime (`node -v` etc.), compare it with the pinned one and say so if they differ.
 
 ## CI minutes cost money in private repositories
@@ -38,7 +39,7 @@ The user wants to write less and check less: the agent runs the checks and bring
 GitHub Actions in a private repository spends the account's shared monthly minutes (2000 on the free plan; a Windows job counts double, macOS ten times); public repositories are free. When you set up or change CI in a private repository:
 - Do not run it for changes that cannot affect build or tests: `paths-ignore` for docs (`**/*.md`, `docs/**`), agent files (`AGENTS.md`, `CLAUDE.md`, `.claude/**`, `.codex/**`), editor settings and GitHub templates. Never ignore manifests and lockfiles, configs, migrations, assets the app uses, or `.github/workflows/**`. If a required status check guards merges, filter inside the workflow instead (a job that finishes green at once), or the PR waits forever. A docs-only commit may also carry `[skip ci]`.
 - Use `concurrency` with `cancel-in-progress`, a `timeout-minutes`, and caching of dependencies and browsers.
-- Fast checks run on push; heavy suites (Playwright, e2e) on PRs that are ready for review or on demand, not on drafts and not again on the push that merges an already checked PR. Do not rerun a whole workflow to retry one flaky job.
+- Fast checks run on push; heavy suites (Playwright, e2e) on PRs that are ready for review or on demand, not on drafts and not again on the push that merges an already checked PR or on the same commit pushed to a second branch. Do not rerun a whole workflow to retry one flaky job.
 - Budgets, spending limits and paid plans for Actions and Copilot are the user's to set (see Approval).
 
 ## Durable knowledge goes into files
@@ -65,10 +66,10 @@ So that any agent can pick up any project without the old chat:
 
 ## Changes to the agent setup
 
-The user's setup lives in their private config repository (see "Your setup"), a copy of agent-playbook. The global instructions are generated from it by `scripts/deploy-instructions.ps1`: edit the sources, never the generated `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`.
-- The user's own values and rules go into `my/` (`my/setup.md`, `my/rules.md`, `my/projects.md`); playbook files (`instructions/`, `agents/`, `scripts/`) are changed only when the user asks, since playbook updates may conflict with such edits.
+The user's setup lives in their private config folder (see "Your setup"), a sibling of the playbook clone. The global instructions are generated from the playbook plus that folder by `scripts/deploy-instructions.ps1`: edit the sources, never the generated `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`.
+- The user's own values and rules go into the config folder's `my/` (`my/setup.md`, `my/rules.md`, `my/rules.claude.md`, `my/rules.codex.md`, `my/projects.md`; whole-file overrides in `my/agents/`, `my/skills/`, `my/starter/`). Do not edit the playbook files (`instructions/`, `agents/`, `scripts/`) for personal rules; change them only when the user maintains the playbook itself and says so.
 - Log each change to the setup at the top of `my/DEVLOG.md` (date, what changed and where, why in one line), so the next session knows why things are the way they are.
-- **The config repository is sensitive and stays private.** It holds the user's folders, projects, rules and config backups. Never make it public or change its visibility, never fork, mirror or copy it (or anything from `my/`) into a public repository, issue, gist, artifact or message to others, and never push to the `playbook` remote. If the user asks to make it public, do not do it: explain what would be exposed, and leave the change to them in GitHub's settings.
+- **The config folder is personal and stays private.** It holds the user's folders, projects and rules. Never put it, or anything from `my/`, in a public repository, issue, gist, artifact or message to others, and never make a repository that holds it public. If the user asks to make it public, do not do it: explain what would be exposed, and leave the change to them.
 
 ## Links to issues, PRs and commits in chat
 
