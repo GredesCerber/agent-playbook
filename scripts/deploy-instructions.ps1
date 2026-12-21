@@ -1,5 +1,5 @@
 # Builds each agent's global instructions from the playbook plus your config folder, and installs them.
-#   instructions/shared/AGENTS.md (my/setup.md in the MY_SETUP marker) + my/rules.md
+#   instructions/shared/AGENTS.md (my/setup.md in the MY_SETUP marker) + rules.md of each enabled expansion + my/rules.md
 #     + instructions/claude/CLAUDE.part.md + my/rules.claude.md -> ~/.claude/CLAUDE.md
 #     + instructions/codex/AGENTS.part.md  + my/rules.codex.md  -> ~/.codex/AGENTS.md
 #   starter/AGENTS.md, starter/CLAUDE.md (or your my/starter/<same name>) -> -StarterDir (only when given)
@@ -49,6 +49,16 @@ function Get-RulesText([string]$file) {
     if (-not (Test-Path $file)) { return '' }
     $text = ([IO.File]::ReadAllText($file, $utf8) -replace '(?s)<!--.*?-->', '').Trim()
     if (($text -split "`n" | Where-Object { $_ -notmatch '^\s*(#.*)?$' }).Count -gt 0) { $text } else { '' }
+}
+# Enabled expansions (<config>\expansions.txt, managed by expansion.ps1) add their rules.md here.
+$listFile = Join-Path $ConfigDir 'expansions.txt'
+if (Test-Path $listFile) {
+    foreach ($exp in Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' }) {
+        $expDir = Join-Path $repo "expansions\$exp"
+        if (-not (Test-Path $expDir)) { "STOP - expansion '$exp' is enabled in $listFile but missing from the playbook. Run scripts/expansion.ps1 disable $exp."; exit 1 }
+        $expRules = Get-RulesText (Join-Path $expDir 'rules.md')
+        if ($expRules) { $sharedText += "`n`n$expRules" }
+    }
 }
 $rulesText = Get-RulesText (Join-Path $MyDir 'rules.md')
 if ($rulesText) { $sharedText += "`n`n$rulesText" }

@@ -8,6 +8,6 @@ The core rules ask the agent to consult the advisor on costly decisions, and lea
 
 **What it adds:** `rules.md`, rules for both Claude Code and Codex.
 
-**Switch on by hand** (until `scripts/expansion.ps1` ships): paste `rules.md` at the end of your config folder's `my/rules.md` and run `scripts/deploy-instructions.ps1`.
+**Switch on:** `pwsh -File scripts/expansion.ps1 enable advisor-checkpoints`, then `pwsh -File scripts/deploy-instructions.ps1` (off: `disable`, then deploy again).
 
 **Variant for the strongest models.** If your plan includes a model above Opus, put your own `advisor.md` in `my/agents/claude/` with that model. The checkpoints stay the same.

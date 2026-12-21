@@ -106,5 +106,5 @@ $snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
 ""
 "Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
 $snippet
-"Optional expansions (status line, MCP cleanup and more): see expansions\; each README says how to switch it on."
+"Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>."
 if ($deployStatus -ne 0) { "Instructions were NOT deployed (see the message above). Fix it and run scripts\deploy-instructions.ps1."; exit $deployStatus }

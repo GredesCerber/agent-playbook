@@ -1,0 +1,130 @@
+# Switches expansions (expansions/<name>/) on and off, one at a time.
+#   pwsh -File scripts/expansion.ps1 list
+#   pwsh -File scripts/expansion.ps1 enable  <name> [-DryRun] [-Force]
+#   pwsh -File scripts/expansion.ps1 disable <name> [-DryRun]
+# An expansion folder may hold:
+#   settings.json - keys merged into ~/.claude/settings.json; "<EXPANSION>" is replaced with the
+#                   folder's full path (forward slashes). Hooks are appended per event and recognised
+#                   later by that path; other top-level keys are set only when absent or equal
+#                   (a different value stops the enable unless -Force).
+#   rules.md      - rules appended to both agents' instructions by deploy-instructions.ps1, after the
+#                   playbook rules and before my/rules.md.
+# The enabled list is <config>\expansions.txt. settings.json is backed up to settings.json.bak before
+# every write, and -DryRun only shows what would change.
+param(
+    [Parameter(Position = 0, Mandatory)] [ValidateSet('list', 'enable', 'disable')] [string]$Action,
+    [Parameter(Position = 1)] [string]$Name,
+    [switch]$DryRun,
+    [switch]$Force,
+    [string]$TargetHome = $HOME,
+    [string]$ConfigDir
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'lib\config.ps1')
+try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
+$utf8 = [Text.UTF8Encoding]::new($false)
+$expRoot = Join-Path $repo 'expansions'
+$listFile = Join-Path $ConfigDir 'expansions.txt'
+$settingsFile = Join-Path $TargetHome '.claude\settings.json'
+
+function Get-Enabled { if (Test-Path $listFile) { @(Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' }) } else { @() } }
+function Save-Enabled([string[]]$names) {
+    if ($DryRun) { return }
+    [IO.File]::WriteAllText($listFile, ("# Enabled agent-playbook expansions, one per line (managed by scripts/expansion.ps1)`n" + (($names | Sort-Object -Unique) -join "`n") + "`n"), $utf8)
+}
+
+if ($Action -eq 'list') {
+    $enabled = Get-Enabled
+    Get-ChildItem $expRoot -Directory | ForEach-Object {
+        $title = (Get-Content (Join-Path $_.FullName 'README.md') -TotalCount 1) -replace '^#\s*(Expansion:\s*)?', ''
+        '{0} {1,-22} {2}' -f $(if ($enabled -contains $_.Name) { '[on] ' } else { '[off]' }), $_.Name, $title
+    }
+    foreach ($n in $enabled) { if (-not (Test-Path (Join-Path $expRoot $n))) { "[on]  $n (MISSING: no such expansion in this playbook)" } }
+    exit 0
+}
+
+if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an expansion (see: expansion.ps1 list)."; exit 1 }
+$dir = Join-Path $expRoot $Name
+if (-not (Test-Path $dir)) { "STOP - no expansion '$Name' in $expRoot."; exit 1 }
+$dirFwd = (Get-FullPath $dir) -replace '\\', '/'
+
+# The expansion's settings fragment with the placeholder filled in, or $null.
+$fragment = $null
+$fragFile = Join-Path $dir 'settings.json'
+if (Test-Path $fragFile) {
+    $fragment = ([IO.File]::ReadAllText($fragFile, $utf8).Replace('<EXPANSION>', $dirFwd)) | ConvertFrom-Json -AsHashtable -DateKind String
+}
+function Read-Settings {
+    if (-not (Test-Path $settingsFile)) { return [ordered]@{} }
+    [IO.File]::ReadAllText($settingsFile, $utf8) | ConvertFrom-Json -AsHashtable -DateKind String
+}
+function Get-Json($value) { ConvertTo-Json -InputObject $value -Depth 100 -Compress }
+# A hook group belongs to this expansion when one of its commands names the expansion's folder.
+function Test-Ours($group) { foreach ($h in @($group.hooks)) { if ("$($h.command)".Replace('\', '/').Contains($dirFwd)) { return $true } }; $false }
+
+$settings = Read-Settings
+$changes = [Collections.Generic.List[string]]::new()
+
+if ($Action -eq 'enable' -and $fragment) {
+    foreach ($key in @($fragment.Keys)) {
+        if ($key -eq 'hooks') {
+            if (-not $settings.Contains('hooks')) { $settings['hooks'] = [ordered]@{} }
+            foreach ($event in @($fragment.hooks.Keys)) {
+                $existing = [Collections.Generic.List[object]]::new()
+                if ($settings.hooks.Contains($event)) { foreach ($g in @($settings.hooks[$event])) { $existing.Add($g) } }
+                foreach ($group in @($fragment.hooks[$event])) {
+                    $json = Get-Json $group
+                    if (@($existing | Where-Object { (Get-Json $_) -eq $json }).Count) { continue }
+                    $existing.Add($group); $changes.Add("add hook $event")
+                }
+                $settings.hooks[$event] = $existing.ToArray()
+            }
+        } elseif (-not $settings.Contains($key)) {
+            $settings[$key] = $fragment[$key]; $changes.Add("set $key")
+        } elseif ((Get-Json $settings[$key]) -ne (Get-Json $fragment[$key])) {
+            if (-not $Force) { "STOP - $settingsFile already has a different '$key'. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
+            $settings[$key] = $fragment[$key]; $changes.Add("replace $key")
+        }
+    }
+}
+if ($Action -eq 'disable' -and $fragment) {
+    foreach ($key in @($fragment.Keys)) {
+        if ($key -eq 'hooks') {
+            if (-not $settings.Contains('hooks')) { continue }
+            foreach ($event in @($settings.hooks.Keys)) {
+                $keep = @($settings.hooks[$event] | Where-Object { -not (Test-Ours $_) })
+                $removed = @($settings.hooks[$event]).Count - $keep.Count
+                if ($removed) {
+                    $changes.Add("remove $removed hook group(s) from $event")
+                    if ($keep.Count) { $settings.hooks[$event] = $keep } else { $settings.hooks.Remove($event) }
+                }
+            }
+            if ($settings.hooks.Count -eq 0) { $settings.Remove('hooks') }
+        } elseif ($settings.Contains($key) -and (Get-Json $settings[$key]) -eq (Get-Json $fragment[$key])) {
+            $settings.Remove($key); $changes.Add("remove $key")
+        } elseif ($settings.Contains($key)) {
+            "  kept $key (it differs from the expansion's value, so it is yours)"
+        }
+    }
+}
+
+if ($changes.Count) {
+    "settings.json: $($changes -join '; ')"
+    if (-not $DryRun) {
+        New-Item -ItemType Directory -Force (Split-Path $settingsFile) | Out-Null
+        if (Test-Path $settingsFile) { Copy-Item $settingsFile "$settingsFile.bak" -Force }
+        $tmp = "$settingsFile.tmp"
+        [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $settings -Depth 100), $utf8)
+        $null = [IO.File]::ReadAllText($tmp, $utf8) | ConvertFrom-Json -AsHashtable   # never leave a broken file
+        Move-Item $tmp $settingsFile -Force
+    }
+} else { 'settings.json: nothing to change' }
+
+$enabled = Get-Enabled
+if ($Action -eq 'enable') { Save-Enabled (@($enabled) + $Name) } else { Save-Enabled @($enabled | Where-Object { $_ -ne $Name }) }
+"$(if ($DryRun) { 'would be' } else { 'now' }) $(if ($Action -eq 'enable') { 'on' } else { 'off' }): $Name"
+if (Test-Path (Join-Path $dir 'rules.md')) {
+    "This expansion has rules: run scripts/deploy-instructions.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) them."
+}
+exit 0

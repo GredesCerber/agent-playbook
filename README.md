@@ -84,6 +84,7 @@ flowchart TD
 | `skills/project-handoff/` | Skill and templates for `AGENTS.md` (stable rules) and `docs/STATUS.md` (current state) in every project |
 | `starter/` | Instructions for a folder where a chat for a new project starts: it creates the project, plans before writing code, and moves into the project folder |
 | `expansions/` | Optional add-ons, each switched on by itself: status line, MCP cleanup, strict advisor checkpoints |
+| `scripts/expansion.ps1` | Lists, switches on and switches off expansions; merges their settings with a `.bak` and `-DryRun` |
 | `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
 | `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, prints the settings to merge |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`; refuses to overwrite hand edits |
@@ -114,7 +115,7 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status l
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project
    ```
    Omit `-StarterDir` to skip the starter folder. The installer skips differing copies and stops on untracked or hand-edited global instructions. Review them before using `-Force`, which replaces files and saves `.bak` copies.
-4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: switch on expansions from `expansions/`.
+4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: `pwsh -File scripts/expansion.ps1 list`, then `enable <name>` for the add-ons you want.
 5. **Open a new chat** and check it: asking "which subagents do you have?" lists advisor, reader and scout.
 
 **Later:**
@@ -124,7 +125,7 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status l
 
 ## Expansions
 
-Add-ons that switch on one at a time, each in its own folder under [expansions/](expansions/) with a README that says what it gives, what it needs and how to switch it on:
+Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enable <name>` (`list` shows them, `disable` turns one off). Each lives in its own folder under [expansions/](expansions/) with a README that says what it gives and what it needs. The script merges an expansion's settings into `~/.claude/settings.json` (a `.bak` is kept, `-DryRun` previews) and the deploy adds its rules:
 
 - **statusline:** model, context %, 5-hour and 7-day limits, folder and branch under the chat.
 - **cleanup-mcp** (Windows): stops chrome-devtools MCP servers left over from closed sessions.
