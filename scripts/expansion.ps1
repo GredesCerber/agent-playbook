@@ -5,8 +5,10 @@
 # An expansion folder may hold:
 #   settings.json - keys merged into ~/.claude/settings.json; "<EXPANSION>" is replaced with the
 #                   folder's full path (forward slashes). Hooks are appended per event and recognised
-#                   later by that path; other top-level keys are set only when absent or equal
-#                   (a different value stops the enable unless -Force).
+#                   later by that path; env, enabledPlugins and extraKnownMarketplaces are merged
+#                   entry by entry; other top-level keys are set only when absent or equal. A
+#                   different existing value (key or entry) stops the enable unless -Force, which
+#                   replaces only that key or entry. Disable removes only what equals the expansion's.
 #   rules.md      - rules appended to both agents' instructions by deploy-instructions.ps1, after the
 #                   playbook rules and before my/rules.md.
 # The enabled list is <config>\expansions.txt. settings.json is backed up to settings.json.bak before
@@ -63,6 +65,9 @@ function Get-Json($value) { ConvertTo-Json -InputObject $value -Depth 100 -Compr
 # A hook group belongs to this expansion when one of its commands names the expansion's folder.
 function Test-Ours($group) { foreach ($h in @($group.hooks)) { if ("$($h.command)".Replace('\', '/').Contains($dirFwd)) { return $true } }; $false }
 
+# Map-like keys whose entries are merged one by one; every other key is set or removed as a whole.
+$mapKeys = @('env', 'enabledPlugins', 'extraKnownMarketplaces')
+
 $settings = Read-Settings
 $changes = [Collections.Generic.List[string]]::new()
 
@@ -79,6 +84,15 @@ if ($Action -eq 'enable' -and $fragment) {
                     $existing.Add($group); $changes.Add("add hook $event")
                 }
                 $settings.hooks[$event] = $existing.ToArray()
+            }
+        } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
+            foreach ($sub in @($fragment[$key].Keys)) {
+                if (-not $settings[$key].Contains($sub)) {
+                    $settings[$key][$sub] = $fragment[$key][$sub]; $changes.Add("set $key.$sub")
+                } elseif ((Get-Json $settings[$key][$sub]) -ne (Get-Json $fragment[$key][$sub])) {
+                    if (-not $Force) { "STOP - $settingsFile already has a different '$key.$sub'. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
+                    $settings[$key][$sub] = $fragment[$key][$sub]; $changes.Add("replace $key.$sub")
+                }
             }
         } elseif (-not $settings.Contains($key)) {
             $settings[$key] = $fragment[$key]; $changes.Add("set $key")
@@ -101,6 +115,13 @@ if ($Action -eq 'disable' -and $fragment) {
                 }
             }
             if ($settings.hooks.Count -eq 0) { $settings.Remove('hooks') }
+        } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
+            foreach ($sub in @($fragment[$key].Keys)) {
+                if (-not $settings[$key].Contains($sub)) { continue }
+                if ((Get-Json $settings[$key][$sub]) -eq (Get-Json $fragment[$key][$sub])) { $settings[$key].Remove($sub); $changes.Add("remove $key.$sub") }
+                else { "  kept $key.$sub (it differs from the expansion's value, so it is yours)" }
+            }
+            if ($settings[$key].Count -eq 0) { $settings.Remove($key) }
         } elseif ($settings.Contains($key) -and (Get-Json $settings[$key]) -eq (Get-Json $fragment[$key])) {
             $settings.Remove($key); $changes.Add("remove $key")
         } elseif ($settings.Contains($key)) {

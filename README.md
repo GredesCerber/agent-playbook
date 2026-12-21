@@ -134,6 +134,7 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
 - **weekly-report:** a weekly Markdown report: old drafts to clean (moved to a trash folder only with -Apply), big build folders, unpushed projects, Codex instruction size, GitHub Actions minutes.
 - **backup:** after every turn, copies your Claude Code and Codex config into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
+- **ecc** (Claude Code): installs the third-party ECC plugin (language reviewers, build fixers, many skills), pinned to one reviewed commit, with its most intrusive hooks switched off. It costs context in every session; read its README first.
 
 ## Optional modules
 

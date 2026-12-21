@@ -1,0 +1,19 @@
+{
+  "extraKnownMarketplaces": {
+    "ecc": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/affaan-m/ECC.git",
+        "ref": "794513ac4b188d2bca645a9e44e258c89c8ba92e"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "ecc@ecc": true
+  },
+  "env": {
+    "ECC_DISABLED_HOOKS": "pre:edit-write:suggest-compact,pre:powershell:gateguard-fact-force,pre:edit-write:gateguard-fact-force,pre:write:doc-file-warning,pre:observe,pre:governance-capture,stop:format-typecheck,stop:check-console-log,stop:evaluate-session",
+    "GATEGUARD_DISABLED": "1",
+    "ECC_CONTEXT_MONITOR_COST_WARNINGS": "off"
+  }
+}

@@ -11,10 +11,11 @@ $homeDir = Join-Path $root 'home'; $cfg = Join-Path $root 'agent-config'
 $settings = Join-Path $homeDir '.claude\settings.json'
 $failures = [Collections.Generic.List[string]]::new()
 function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $failures.Add($what) } }
-function Exp([string]$Action, [string]$Name, [switch]$DryRun) {
-    $p = @{ Action = $Action; TargetHome = $homeDir }; if ($Name) { $p.Name = $Name }; if ($DryRun) { $p.DryRun = $true }
+function Exp([string]$Action, [string]$Name, [switch]$DryRun, [switch]$Force) {
+    $p = @{ Action = $Action; TargetHome = $homeDir }; if ($Name) { $p.Name = $Name }; if ($DryRun) { $p.DryRun = $true }; if ($Force) { $p.Force = $true }
     $o = & (Join-Path $repo 'scripts\expansion.ps1') @p *>&1 | Out-String; $script:code = $LASTEXITCODE; $o
 }
+function Get-Json($v) { ConvertTo-Json -InputObject $v -Depth 100 -Compress }
 function Canon([string]$file) { ConvertTo-Json -InputObject ([IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -DateKind String) -Depth 100 -Compress }
 
 try {
@@ -73,7 +74,42 @@ try {
         $out = Exp enable statusline
         Check ($script:code -ne 0 -and $out -match 'different') 'a different existing statusLine stops the enable'
         $out = Exp disable statusline
-        Check ((Canon $settings) -match 'mine\.js') 'disable keeps a statusLine that is not the expansion''s'
+        $sl = ([IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable).statusLine
+        Check ($sl.type -eq 'command' -and $sl.command -eq 'node mine.js' -and $sl.Count -eq 2) 'disable keeps a statusLine that is not the expansion''s, whole'
+
+        # ecc: env, enabledPlugins and extraKnownMarketplaces are merged entry by entry.
+        $plain = Canon $settings
+        $out = Exp enable ecc
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
+        Check ($script:code -eq 0 -and $s.enabledPlugins['ecc@ecc'] -eq $true -and $s.extraKnownMarketplaces.ecc.source.ref -match '^[0-9a-f]{40}$' -and $s.env.GATEGUARD_DISABLED -eq '1') "ecc on a file without those keys sets them, pinned to a full SHA (exit $script:code)"
+        $out = Exp disable ecc
+        Check ((Canon $settings) -eq $plain) 'ecc off removes the keys it created'
+
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
+        $s.env = [ordered]@{ MY_VAR = 'x' }; $s.enabledPlugins = [ordered]@{ 'other@market' = $true }
+        $s.extraKnownMarketplaces = [ordered]@{ market = [ordered]@{ source = [ordered]@{ source = 'github'; repo = 'a/b' } } }
+        [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
+        $mine = Canon $settings
+        $out = Exp enable ecc
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
+        Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.Count -eq 4 -and $s.enabledPlugins['other@market'] -and $s.enabledPlugins['ecc@ecc'] -and $s.extraKnownMarketplaces.Contains('market') -and $s.extraKnownMarketplaces.Contains('ecc')) 'ecc keeps the user''s own env, plugins and marketplaces'
+        $once = Canon $settings
+        $out = Exp enable ecc
+        Check ((Canon $settings) -eq $once -and $out -match 'nothing to change') 'ecc on twice is a no-op'
+        $out = Exp disable ecc
+        Check ((Canon $settings) -eq $mine) 'ecc off restores the user''s entries exactly'
+
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
+        $s.env.ECC_DISABLED_HOOKS = 'mine'
+        [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
+        $conflict = Canon $settings
+        $out = Exp enable ecc
+        Check ($script:code -ne 0 -and $out -match 'env\.ECC_DISABLED_HOOKS' -and (Canon $settings) -eq $conflict) 'a different entry stops ecc, names it and writes nothing'
+        $out = Exp enable ecc -Force
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
+        Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.ECC_DISABLED_HOOKS -ne 'mine') '-Force replaces only the differing entry'
+        $out = Exp disable ecc
+        Check ((Canon $settings) -eq $mine) 'ecc off after -Force leaves only the user''s entries'
     }
 
     $out = Exp enable advisor-checkpoints
