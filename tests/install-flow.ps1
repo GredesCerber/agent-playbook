@@ -74,6 +74,34 @@ try {
 
     $out = Run 'install.ps1' @{ TargetHome = $homeDir }
     Check ($script:code -eq 0 -and $out -notmatch 'copied|wrote |removed') 'a second install is a no-op'
+    Check (-not (Test-Path (& $installed '.gemini'))) 'no Antigravity folder is created where Antigravity is not installed'
+
+    # --- Antigravity: installed only where ~/.gemini exists ---
+    New-Item -ItemType Directory -Force (& $installed '.gemini') | Out-Null
+    Set-Content (Join-Path $my 'rules.antigravity.md') '- ANTIGRAVITY-ONLY-MARK'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    $agy = & $installed '.gemini\config\AGENTS.md'
+    $agyText = if (Test-Path $agy) { Get-Content $agy -Raw } else { '' }
+    Check ($script:code -eq 0 -and $agyText.Contains('SHARED-RULE-MARK') -and $agyText.Contains('ANTIGRAVITY-ONLY-MARK') -and -not $agyText.Contains('CLAUDE-ONLY-MARK') -and $agyText.Contains('# Antigravity only')) "Antigravity gets the shared rules, its part and my/rules.antigravity.md (exit $script:code)"
+    Check (-not (Get-Content (& $installed '.claude\CLAUDE.md') -Raw).Contains('ANTIGRAVITY-ONLY-MARK')) 'my/rules.antigravity.md reaches Antigravity only'
+    Check ((@('advisor.md', 'reader.md', 'scout.md') | Where-Object { Test-Path (& $installed ".gemini\config\agents\$_") }).Count -eq 3) 'Antigravity roles installed (advisor, reader, scout)'
+    Check (Test-Path (& $installed '.gemini\config\skills\project-handoff\SKILL.md')) 'skills reach Antigravity'
+    Check ([Text.Encoding]::UTF8.GetByteCount($agyText) -le 24000) 'the Antigravity rules file stays under its 24,000-byte cap'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -notmatch 'copied|wrote |removed') 'a second install with Antigravity is a no-op'
+    Set-Content (Join-Path $my 'rules.antigravity.md') ('- ' + ('x' * 25000))
+    $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'antigravity' }
+    Check ($script:code -ne 0 -and $out -match 'over the 24000-byte cap' -and (Get-Content $agy -Raw).Contains('ANTIGRAVITY-ONLY-MARK')) 'an Antigravity rules file over 24,000 bytes is not written'
+    Remove-Item (Join-Path $my 'rules.antigravity.md')
+    $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'antigravity'; Force = $true }
+
+    # every tool named by an Antigravity role is a known tool name (a misspelled one can hang the subagent)
+    $known = @(Get-Content (Join-Path $repo 'agents\antigravity\TOOLS.txt') | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { $_.Trim() })
+    $bad = foreach ($a in Get-ChildItem (Join-Path $repo 'agents\antigravity') -Filter *.md) {
+        $fm = ([regex]::Match((Get-Content $a.FullName -Raw), '(?s)^---\r?\n(.*?)\r?\n---')).Groups[1].Value
+        foreach ($m in [regex]::Matches($fm, '(?m)^\s+-\s+(\S+)\s*$')) { if ($known -notcontains $m.Groups[1].Value) { "$($a.Name): $($m.Groups[1].Value)" } }
+    }
+    Check (-not $bad) "Antigravity roles name only known tools$(if ($bad) { ": $($bad -join ', ')" })"
 
     # --- install records: edited override, deleted override, deleted extra, hand-edited file ---
     Set-Content (Join-Path $my 'agents\claude\advisor.md') ($advisor -replace '(?m)^model: .*$', 'model: edited-test')

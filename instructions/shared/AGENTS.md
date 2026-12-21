@@ -1,6 +1,6 @@
 # Shared rules for all coding agents
 
-These rules apply to every coding agent the user runs (Claude Code, Codex). Agent-specific rules (models, subagents, tools) live in each agent's own file. Project instructions (`AGENTS.md` / `CLAUDE.md` in a repository) override these conventions for that project, but cannot relax the approval, confidentiality or cross-project ownership rules below.
+These rules apply to every coding agent the user runs (Claude Code, Codex, Antigravity). Agent-specific rules (models, subagents, tools) live in each agent's own file. Project instructions (`AGENTS.md` / `CLAUDE.md` in a repository) override these conventions for that project, but cannot relax the approval, confidentiality or cross-project ownership rules below.
 
 <!-- MY_SETUP: scripts/deploy-instructions.ps1 puts the "Your setup" block from my/setup.md here. -->
 
@@ -67,7 +67,7 @@ So that any agent can pick up any project without the old chat:
 ## Changes to the agent setup
 
 The user's setup lives in their private config folder (see "Your setup"), a sibling of the playbook clone. The global instructions are generated from the playbook plus that folder by `scripts/deploy-instructions.ps1`: edit the sources, never the generated `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`.
-- The user's own values and rules go into the config folder's `my/` (`my/setup.md`, `my/rules.md`, `my/rules.claude.md`, `my/rules.codex.md`, `my/projects.md`; whole-file overrides in `my/agents/`, `my/skills/`, `my/starter/`). Do not edit the playbook files (`instructions/`, `agents/`, `scripts/`) for personal rules; change them only when the user maintains the playbook itself and says so.
+- The user's own values and rules go into the config folder's `my/` (`my/setup.md`, `my/rules.md`, `my/rules.claude.md`, `my/rules.codex.md`, `my/rules.antigravity.md`, `my/projects.md`; whole-file overrides in `my/agents/`, `my/skills/`, `my/starter/`). Do not edit the playbook files (`instructions/`, `agents/`, `scripts/`) for personal rules; change them only when the user maintains the playbook itself and says so.
 - Log each change to the setup at the top of `my/DEVLOG.md` (date, what changed and where, why in one line), so the next session knows why things are the way they are.
 - **The config folder is personal and stays private.** It holds the user's folders, projects and rules. Never put it, or anything from `my/`, in a public repository, issue, gist, artifact or message to others, and never make a repository that holds it public. If the user asks to make it public, do not do it: explain what would be exposed, and leave the change to them.
 

@@ -2,10 +2,13 @@
 #   instructions/shared/AGENTS.md (my/setup.md in the MY_SETUP marker) + rules.md of each enabled expansion + my/rules.md
 #     + instructions/claude/CLAUDE.part.md + my/rules.claude.md -> ~/.claude/CLAUDE.md
 #     + instructions/codex/AGENTS.part.md  + my/rules.codex.md  -> ~/.codex/AGENTS.md
+#     + instructions/antigravity/AGENTS.part.md + my/rules.antigravity.md -> ~/.gemini/config/AGENTS.md
+#       (Antigravity; with -Target all only when <home>\.gemini exists; stops for this target over
+#       24,000 bytes, Antigravity's per-file cap, rather than let it cut your rules off)
 #   starter/AGENTS.md, starter/CLAUDE.md (or your my/starter/<same name>) -> -StarterDir (only when given)
 # my/ is the my folder of your config folder (see scripts/init-config.ps1); only setup.md is required.
 # Usage (run by hand, never from a hook):
-#   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|starter|all] [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
+#   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|antigravity|starter|all] [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
 # Safety:
 # - Stops when my/setup.md is missing or still has a "<FILL:" value.
 # - If a target was edited by hand since the last deploy (its hash differs from the one recorded
@@ -13,7 +16,7 @@
 # - The previous copy of every file it overwrites is kept as <file>.bak.
 # - Records the playbook commit in <config>\.deployed\playbook\playbook.txt, so a restore knows the version.
 param(
-    [ValidateSet('claude', 'codex', 'starter', 'all')] [string]$Target = 'all',
+    [ValidateSet('claude', 'codex', 'antigravity', 'starter', 'all')] [string]$Target = 'all',
     [string]$StarterDir,
     [switch]$DryRun,
     [switch]$Force,
@@ -65,8 +68,15 @@ if ($rulesText) { $sharedText += "`n`n$rulesText" }
 
 $targets = @(
     @{ Name = 'claude'; Part = Join-Path $repo 'instructions\claude\CLAUDE.part.md'; Out = Join-Path $TargetHome '.claude\CLAUDE.md' },
-    @{ Name = 'codex';  Part = Join-Path $repo 'instructions\codex\AGENTS.part.md';  Out = Join-Path $TargetHome '.codex\AGENTS.md' }
+    @{ Name = 'codex';  Part = Join-Path $repo 'instructions\codex\AGENTS.part.md';  Out = Join-Path $TargetHome '.codex\AGENTS.md' },
+    @{ Name = 'antigravity'; Part = Join-Path $repo 'instructions\antigravity\AGENTS.part.md'; Out = Join-Path $TargetHome '.gemini\config\AGENTS.md'; MaxBytes = 24000 }
 ) | Where-Object { $Target -eq 'all' -or $_.Name -eq $Target }
+# Antigravity is optional: with -Target all its rules are written only where it is installed.
+$geminiHome = Join-Path $TargetHome '.gemini'
+if ($Target -eq 'all' -and -not (Test-Path $geminiHome)) {
+    $targets = @($targets | Where-Object { $_.Name -ne 'antigravity' })
+    "antigravity: skipped (no $geminiHome; install Antigravity, then rerun)"
+}
 
 function Get-Hash([string]$text) {
     $bytes = $utf8.GetBytes($text)
@@ -85,6 +95,10 @@ foreach ($t in $targets) {
     $new = "$header`n`n$sharedText`n`n$partText`n"
     $stateFile = Join-Path $stateDir "$($t.Name).sha256"
     $current = if (Test-Path $t.Out) { [IO.File]::ReadAllText($t.Out, $utf8) } else { $null }
+    if ($t.MaxBytes -and $utf8.GetByteCount($new) -gt $t.MaxBytes) {
+        "$($t.Name): STOP - $($utf8.GetByteCount($new)) bytes is over the $($t.MaxBytes)-byte cap of this agent's rule files; it would cut the end (your own rules) off. Shorten my/rules*.md, then rerun."
+        $status = 2; continue
+    }
 
     if ($current -ceq $new) {
         if (-not $DryRun) { Set-Content $stateFile (Get-Hash $new) -NoNewline }
@@ -121,6 +135,12 @@ foreach ($t in $targets) {
     Move-Item $tmp $t.Out -Force
     Set-Content $stateFile (Get-Hash $new) -NoNewline
     "$($t.Name): wrote $($t.Out) ($((($new -split '\s+') | Where-Object { $_ }).Count) words; previous copy, if any, in $($t.Out).bak)"
+}
+
+if ($targets | Where-Object { $_.Name -eq 'antigravity' }) {
+    foreach ($other in (Join-Path $geminiHome 'GEMINI.md'), (Join-Path $geminiHome 'config\GEMINI.md')) {
+        if ((Test-Path $other) -and (Get-Item $other).Length -gt 0) { "antigravity: note - $other also loads in Antigravity and shares its rules budget (Gemini CLI uses ~/.gemini/GEMINI.md); not touched" }
+    }
 }
 
 # Starter folder: plain copies (no generated header, nothing to merge).

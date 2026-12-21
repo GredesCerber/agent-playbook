@@ -5,7 +5,7 @@
 # C:\dev\agent-config). The playbook clone stays untouched: update it with scripts/update.ps1.
 # What it does:
 #   1. creates <ConfigDir>\my\ from the templates: setup.md (fill it in), rules.md, rules.claude.md,
-#      rules.codex.md, projects.md, DEVLOG.md, and empty agents\ and skills\ folders for whole-file overrides;
+#      rules.codex.md, rules.antigravity.md, projects.md, DEVLOG.md, and empty agents\ and skills\ folders for whole-file overrides;
 #   2. writes the pointer <home>\.agent-playbook\config.json, so every script finds the folder.
 # It never creates a GitHub repository. To back the folder up, see the config-backup expansion.
 param([string]$ConfigDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME)
@@ -32,9 +32,10 @@ $files = [ordered]@{
     'projects.md'     = @{ Template = 'examples\projects.template.md' }
     'rules.claude.md' = @{ Text = "<!-- Optional. Your rules for Claude Code only; appended after the playbook's Claude part. -->`n" }
     'rules.codex.md'  = @{ Text = "<!-- Optional. Your rules for Codex only; appended after the playbook's Codex part. -->`n" }
+    'rules.antigravity.md' = @{ Text = "<!-- Optional. Your rules for Antigravity only; appended after the playbook's Antigravity part. -->`n" }
     'DEVLOG.md'       = @{ Text = $devlog }
 }
-foreach ($dir in 'agents\claude', 'agents\codex', 'skills') {
+foreach ($dir in 'agents\claude', 'agents\codex', 'agents\antigravity', 'skills') {
     $d = Join-Path $my $dir
     if (-not (Test-Path $d)) { Step "create $d" { New-Item -ItemType Directory -Force $d | Out-Null } }
 }

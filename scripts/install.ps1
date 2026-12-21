@@ -4,8 +4,10 @@
 # What it does:
 #   agents/claude/*.md  (a same-named file in <config>/my/agents/claude/ wins; extra files there are added) -> ~/.claude/agents/
 #   agents/codex/*.toml (a same-named file in <config>/my/agents/codex/ wins; extra files there are added)  -> ~/.codex/agents/
+#   agents/antigravity/*.md (same layering with my/agents/antigravity/) -> ~/.gemini/config/agents/ (only when ~/.gemini exists)
 #   skills/<name>/      (a same-named folder in <config>/my/skills/ wins; extra skills there are added)
-#                       -> ~/.claude/skills/<name>/ and ~/.agents/skills/<name>/ (Codex)
+#                       -> ~/.claude/skills/<name>/ and ~/.agents/skills/<name>/ (Codex), and
+#                          ~/.gemini/config/skills/<name>/ (Antigravity, only when ~/.gemini exists)
 #   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, starter folder)
 #   and prints the settings to merge into ~/.claude/settings.json.
 # It never edits settings.json. It keeps records of what it installed (<config>\.deployed\playbook\installed.json):
@@ -56,8 +58,12 @@ function Get-Layered([string]$playbookDir, [string]$myDir, [string]$filter) {
     $set
 }
 
+# Antigravity is optional: its agents and skills are installed only where it is (<home>\.gemini).
+$hasAntigravity = Test-Path (Join-Path $homeDir '.gemini')
 "Agents:"
-foreach ($a in @(@{ Src = 'claude'; Filter = '*.md'; Dst = '.claude\agents' }, @{ Src = 'codex'; Filter = '*.toml'; Dst = '.codex\agents' })) {
+$agentSets = @(@{ Src = 'claude'; Filter = '*.md'; Dst = '.claude\agents' }, @{ Src = 'codex'; Filter = '*.toml'; Dst = '.codex\agents' })
+if ($hasAntigravity) { $agentSets += @{ Src = 'antigravity'; Filter = '*.md'; Dst = '.gemini\config\agents' } }
+foreach ($a in $agentSets) {
     $files = Get-Layered (Join-Path $repo "agents\$($a.Src)") (Join-Path $my "agents\$($a.Src)") $a.Filter
     foreach ($name in $files.Keys) {
         $tag = if (Test-Inside $files[$name] $my) { ' (yours)' } else { '' }
@@ -72,7 +78,8 @@ foreach ($d in (Join-Path $repo 'skills'), (Join-Path $my 'skills')) {
 }
 foreach ($skill in $skills.Keys) {
     $skillSrc = $skills[$skill]
-    foreach ($root in '.claude\skills', '.agents\skills') {
+    $skillRoots = @('.claude\skills', '.agents\skills'); if ($hasAntigravity) { $skillRoots += '.gemini\config\skills' }
+    foreach ($root in $skillRoots) {
         Get-ChildItem $skillSrc -Recurse -File | ForEach-Object {
             $rel = $_.FullName.Substring($skillSrc.Length + 1)
             Copy-One $_.FullName (Join-Path $homeDir "$root\$skill\$rel")

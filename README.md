@@ -6,6 +6,8 @@ A ready-to-use setup for running **Claude Code** and **Codex** as a small team i
 
 **How you use it:** you keep two sibling folders. The **playbook clone** (this repository) stays untouched and updates with one command. Your **private config folder** holds everything that is yours: your folders and language, your projects map, your own rules, a log of changes. The scripts read the playbook, add your files on top, and install the result into `~/.claude` and `~/.codex`. A playbook update never conflicts with your files, because they are not in the clone.
 
+**Agents:** Claude Code and Codex, and Google Antigravity where it is installed: its rules go to `~/.gemini/config/AGENTS.md` (Antigravity's own file; `~/.gemini/GEMINI.md` stays for Gemini CLI), its roles (advisor, reader, scout) to `~/.gemini/config/agents/`, your own Antigravity rules to `my/rules.antigravity.md`.
+
 > [!CAUTION]
 > **Your config folder is personal and must stay private.** It holds your folders, projects and rules. Never put it in a public repository, and never copy files from `my/` to public places (issues, gists, forks, chats with others). The core setup creates no GitHub repository. The locks for backing the folder up to GitHub (a private-only check and a pre-push hook) come with the config-backup expansion; until then, if you back it up to GitHub yourself, make that repository private. The agent rules also forbid copying `my/` to public places.
 
