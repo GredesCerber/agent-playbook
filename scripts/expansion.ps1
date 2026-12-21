@@ -145,6 +145,9 @@ if ($changes.Count) {
 $enabled = Get-Enabled
 if ($Action -eq 'enable') { Save-Enabled (@($enabled) + $Name) } else { Save-Enabled @($enabled | Where-Object { $_ -ne $Name }) }
 "$(if ($DryRun) { 'would be' } else { 'now' }) $(if ($Action -eq 'enable') { 'on' } else { 'off' }): $Name"
+if ($Action -eq 'enable' -and -not $DryRun) {
+    'It works almost out of the box. Use it in real work for a while and tune what gets in the way: settings in ~/.claude/settings.json (disable leaves values you changed alone), rules in my/rules.md or my/rules.claude.md (they come after and win). Its README lists the usual knobs.'
+}
 if (Test-Path (Join-Path $dir 'rules.md')) {
     "This expansion has rules: run scripts/deploy-instructions.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) them."
 }

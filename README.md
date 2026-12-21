@@ -125,7 +125,7 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status l
 
 ## Expansions
 
-Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enable <name>` (`list` shows them, `disable` turns one off). Each lives in its own folder under [expansions/](expansions/) with a README that says what it gives and what it needs. The script merges an expansion's settings into `~/.claude/settings.json` (a `.bak` is kept, `-DryRun` previews) and the deploy adds its rules:
+Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enable <name>` (`list` shows them, `disable` turns one off). Each lives in its own folder under [expansions/](expansions/) with a README that says what it gives and what it needs. The script merges an expansion's settings into `~/.claude/settings.json` (a `.bak` is kept, `-DryRun` previews) and the deploy adds its rules. Each works almost out of the box and is meant to be tuned as you work: change its values in your settings or add rules in `my/`. The list:
 
 - **statusline:** model, context %, 5-hour and 7-day limits, folder and branch under the chat.
 - **cleanup-mcp** (Windows): stops chrome-devtools MCP servers left over from closed sessions.

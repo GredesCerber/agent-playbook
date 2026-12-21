@@ -8,7 +8,7 @@ Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugi
 - `extraKnownMarketplaces.ecc`: the ECC repository, **pinned to one reviewed commit** (`ref` is a full commit SHA), so refreshes and auto-updates cannot pull in new code you have not looked at.
 - `enabledPlugins["ecc@ecc"]: true`: Claude Code downloads and turns on the plugin at the next start.
 - `env.ECC_HOOK_PROFILE`: which of ECC's hooks run at all. `standard` (ECC's default, set here explicitly) runs all 26 of its profiled hooks; `minimal` keeps 10 (session markers, the cost tracker, hookify rules) and is the better choice on a plan with tight limits; `strict` runs the same hooks as `standard` with stricter checks. Change the value in your `~/.claude/settings.json` to switch.
-- `env`: also switches off ECC hooks that get in the way in daily work (they block the first edit until the agent states facts, suggest compaction, warn about docs files, record sessions, or run format and type checks on every stop), and ECC's cost warnings. ECC's other hooks stay on. To turn one back on, remove its id from `ECC_DISABLED_HOOKS`.
+
 
 **Adds** to the instructions (`rules.md`): prefer `ecc:*` reviewers and build fixers when they fit.
 
@@ -20,4 +20,6 @@ Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugi
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable ecc`, then run `scripts/deploy-instructions.ps1` for the rule and restart Claude Code. Off: `disable ecc`. It removes only the entries that still equal this expansion's, so an `ecc@ecc: true` you had before goes too, and the plugin's files stay: `claude plugin uninstall ecc@ecc` removes them.
 
-**If you already use ECC**, enable stops at the first entry that differs (usually your unpinned `extraKnownMarketplaces.ecc` or your own `ECC_DISABLED_HOOKS`) and names it. Run `enable ecc -DryRun` first; `-Force` replaces only the entries that differ.
+**If you already use ECC**, enable stops at the first entry that differs (usually your unpinned `extraKnownMarketplaces.ecc` or your own `ECC_HOOK_PROFILE`) and names it. Run `enable ecc -DryRun` first; `-Force` replaces only the entries that differ.
+
+**Tune it as you go.** It works almost out of the box; use it in real work for a while and adjust what gets in the way, in your `~/.claude/settings.json` (disable leaves values you changed alone). The usual knobs are environment variables: `ECC_HOOK_PROFILE` (above); `ECC_DISABLED_HOOKS`, a comma-separated list of hook ids to skip (ids look like `pre:edit-write:suggest-compact`; each one stands before its script path in the plugin's `hooks/hooks.json`); `GATEGUARD_DISABLED=1` if its gate that blocks the first edit until the agent states facts annoys you; `ECC_CONTEXT_MONITOR_COST_WARNINGS=off` to silence cost warnings. Rules: add your own lines to `my/rules.claude.md`; they come after this expansion's and win.

@@ -82,7 +82,7 @@ try {
         $plain = Canon $settings
         $out = Exp enable ecc
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
-        Check ($script:code -eq 0 -and $s.enabledPlugins['ecc@ecc'] -eq $true -and $s.extraKnownMarketplaces.ecc.source.ref -match '^[0-9a-f]{40}$' -and $s.env.GATEGUARD_DISABLED -eq '1') "ecc on a file without those keys sets them, pinned to a full SHA (exit $script:code)"
+        Check ($script:code -eq 0 -and $s.enabledPlugins['ecc@ecc'] -eq $true -and $s.extraKnownMarketplaces.ecc.source.ref -match '^[0-9a-f]{40}$' -and $s.env.ECC_HOOK_PROFILE -eq 'standard') "ecc on a file without those keys sets them, pinned to a full SHA (exit $script:code)"
         $out = Exp disable ecc
         Check ((Canon $settings) -eq $plain) 'ecc off removes the keys it created'
 
@@ -93,7 +93,7 @@ try {
         $mine = Canon $settings
         $out = Exp enable ecc
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
-        Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.Count -eq 5 -and $s.enabledPlugins['other@market'] -and $s.enabledPlugins['ecc@ecc'] -and $s.extraKnownMarketplaces.Contains('market') -and $s.extraKnownMarketplaces.Contains('ecc')) 'ecc keeps the user''s own env, plugins and marketplaces'
+        Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.Count -eq 2 -and $s.enabledPlugins['other@market'] -and $s.enabledPlugins['ecc@ecc'] -and $s.extraKnownMarketplaces.Contains('market') -and $s.extraKnownMarketplaces.Contains('ecc')) 'ecc keeps the user''s own env, plugins and marketplaces'
         $once = Canon $settings
         $out = Exp enable ecc
         Check ((Canon $settings) -eq $once -and $out -match 'nothing to change') 'ecc on twice is a no-op'
@@ -101,14 +101,14 @@ try {
         Check ((Canon $settings) -eq $mine) 'ecc off restores the user''s entries exactly'
 
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
-        $s.env.ECC_DISABLED_HOOKS = 'mine'
+        $s.env.ECC_HOOK_PROFILE = 'minimal'
         [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
         $conflict = Canon $settings
         $out = Exp enable ecc
-        Check ($script:code -ne 0 -and $out -match 'env\.ECC_DISABLED_HOOKS' -and (Canon $settings) -eq $conflict) 'a different entry stops ecc, names it and writes nothing'
+        Check ($script:code -ne 0 -and $out -match 'env\.ECC_HOOK_PROFILE' -and (Canon $settings) -eq $conflict) 'a different entry stops ecc, names it and writes nothing'
         $out = Exp enable ecc -Force
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
-        Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.ECC_DISABLED_HOOKS -ne 'mine') '-Force replaces only the differing entry'
+        Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.ECC_HOOK_PROFILE -eq 'standard') '-Force replaces only the differing entry'
         $out = Exp disable ecc
         Check ((Canon $settings) -eq $mine) 'ecc off after -Force leaves only the user''s entries'
     }
