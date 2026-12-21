@@ -195,7 +195,24 @@ try {
     Check ($c -eq 0) "unchanged playbook path, new home: restore exits 0 (exit $c)"
     Check (-not $sF.Contains($broken)) "unchanged playbook path, new home: no playbook path rewritten into the new home ($broken)"
     Check ($sF.Contains((Fwd (Get-FullPath $repo)))) "unchanged playbook path, new home: the playbook path is still there ($(Fwd (Get-FullPath $repo)))"
-} finally {
+    # ---- -NoPull, your own steps (my/restore.extra.ps1), Codex tables appended ----
+    Set-Content (Join-Path $cfgF 'my\scratch-note.txt') 'uncommitted'            # dirty on purpose
+    Set-Content (Join-Path $cfgF 'my\restore.extra.ps1') 'param($ConfigDir, $TargetHome, $PlaybookDir, [switch]$DryRun); if (-not $DryRun) { Set-Content (Join-Path $TargetHome "extra-ran.txt") "$ConfigDir|$PlaybookDir" }; "extra says hello"'
+    $tomlF = Join-Path $homeF '.codex\config.toml'
+    $tomlText = Utf8 $tomlF
+    $firstTable = ([regex]::Match($tomlText, '(?m)^\[[^\]]+\]')).Value
+    if ($firstTable) { [IO.File]::WriteAllText($tomlF, ($tomlText -replace ('(?ms)^' + [regex]::Escape($firstTable) + '.*?(?=^\[|\z)'), ''), [Text.UTF8Encoding]::new($false)) }
+    $c = Run-Restore @('-ConfigDir', $cfgF, '-TargetHome', $homeF, '-NoPull')
+    Check ($c -eq 0) "-NoPull on a folder with uncommitted changes runs (exit $c)"
+    $ran = Join-Path $homeF 'extra-ran.txt'
+    Check ((Test-Path $ran) -and (Utf8 $ran) -match [regex]::Escape($cfgF) -and $out -match 'extra says hello') 'my/restore.extra.ps1 runs last with -ConfigDir/-PlaybookDir and its output is shown'
+    if ($firstTable) { Check ((Utf8 $tomlF).Contains($firstTable) -and (Test-Path "$tomlF.bak")) "a Codex table missing at home is appended ($firstTable), .bak kept" }
+    Set-Content (Join-Path $cfgF 'my\restore.extra.ps1') 'exit 3'
+    $c = Run-Restore @('-ConfigDir', $cfgF, '-TargetHome', $homeF, '-NoPull')
+    Check ($c -eq 1 -and $out -match 'restore\.extra\.ps1 exited 3') 'a failing my/restore.extra.ps1 makes the restore report a failure'
+    Set-Content (Join-Path $cfgF 'my\restore.extra.ps1') ('Set-Content (Join-Path "' + $homeF + '" "naive-ran.txt") "ran"')   # no param block, no -DryRun
+    $c = Run-Restore @('-ConfigDir', $cfgF, '-TargetHome', $homeF, '-NoPull', '-DryRun')
+    Check (-not (Test-Path (Join-Path $homeF 'naive-ran.txt')) -and $out -match 'would run') 'a dry run does not start a my/restore.extra.ps1 that has no -DryRun parameter'} finally {
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 }
 $cloneAfter = (git -C $repo status --porcelain --untracked-files=all) -join "`n"

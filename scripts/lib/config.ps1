@@ -56,3 +56,28 @@ function Get-PlaybookCommit([string]$PlaybookDir) {
     $dirty = git -C $PlaybookDir status --porcelain 2>$null
     if ($dirty) { "$sha (with local changes)" } else { $sha }
 }
+
+# The projects map of a config folder: the file named on the "Projects map" line of my/setup.md (a
+# backticked absolute path that exists; the word none means no map), else my/projects.md, else $null.
+function Get-ProjectsMap([string]$cfg) {
+    if (-not $cfg) { return $null }
+    $setup = Join-Path $cfg 'my\setup.md'
+    if (Test-Path -LiteralPath $setup) {
+        foreach ($line in Get-Content -LiteralPath $setup | Where-Object { $_ -match 'Projects map' }) {
+            foreach ($m in [regex]::Matches($line, '`([^`\r\n]+)`')) {
+                $p = $m.Groups[1].Value.Trim()
+                if ([IO.Path]::IsPathRooted($p) -and $p -notmatch '[<>*?|"]' -and (Test-Path -LiteralPath $p -PathType Leaf)) { return (Get-FullPath $p) }
+            }
+            if ($line -match '(?i)`none`' -and $line -notmatch '<FILL') { return $null }   # explicitly no map
+        }
+    }
+    $own = Join-Path $cfg 'my\projects.md'
+    if (Test-Path -LiteralPath $own -PathType Leaf) { return $own }
+    $null
+}
+
+# Expansions that were renamed: an old name in expansions.txt or on the command line means the new one.
+function Resolve-ExpansionName([string]$Name) {
+    $renamed = @{ 'backup' = 'config-backup' }
+    if ($renamed.ContainsKey($Name)) { $renamed[$Name] } else { $Name }
+}

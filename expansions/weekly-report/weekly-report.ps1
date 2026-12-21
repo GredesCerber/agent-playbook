@@ -12,7 +12,7 @@
 # Never touched, only reported: anything with a .git inside at any depth, anything holding a
 # .keep file, links and junctions, anything outside the work folder.
 # Also reported, read-only: free disk space, big Rust target and node_modules folders, projects from
-# my/projects.md with no remote, unpushed or uncommitted work and Codex instruction size, and this
+# the projects map with no remote, unpushed or uncommitted work and Codex instruction size, and this
 # month's GitHub Actions minutes (only when gh is installed and signed in; -ActionsQuota is the free
 # allowance), the Codex skills count, ECC plugin libraries, advisor calls and tokens per project from
 # local transcripts, the WSL local-CI folder, and the optional personal checks of
@@ -221,9 +221,9 @@ Section 'Disk and build folders' {
 }
 
 # --- Projects ------------------------------------------------------------------------------------
-$mapFile = if ($cfg) { Join-Path $cfg 'my\projects.md' } else { $null }
+$mapFile = if ($cfg) { Get-ProjectsMap $cfg } else { $null }
 if ($mapFile -and (Test-Path -LiteralPath $mapFile)) {
-    Section 'Projects (my/projects.md)' {
+    Section 'Projects (projects map)' {
         $limit = 32KB
         $toml = Join-Path $TargetHome '.codex\config.toml'
         if ((Test-Path $toml) -and ((Get-Content $toml -Raw) -match '(?m)^\s*project_doc_max_bytes\s*=\s*(\d+)')) { $limit = [int]$Matches[1] }
@@ -357,7 +357,7 @@ Section 'ECC plugin libraries' {
 
 # --- Claude Code transcripts: advisor calls and tokens -------------------------------------------
 # Both sections read local transcripts (<home>\.claude\projects\<project>\<session>.jsonl, plus
-# <session>\subagents\*.jsonl); no AI involved. Project names come from my/projects.md (the longest
+# <session>\subagents\*.jsonl); no AI involved. Project names come from the projects map (the longest
 # listed folder that contains the session's folder), else the work folder, else the folder name.
 $trRoot = Join-Path $TargetHome '.claude\projects'
 $mapFolders = @()

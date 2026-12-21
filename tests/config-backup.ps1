@@ -47,6 +47,8 @@ try {
     New-Item -ItemType Directory -Force (Join-Path $homeDir '.claude\agents'), (Join-Path $homeDir '.codex') | Out-Null
     Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"dark"}'
     Set-Content (Join-Path $homeDir '.claude\agents\x.md') 'agent x'
+    $linkTarget = Join-Path $root 'skill-repo-agents'; New-Item -ItemType Directory -Force $linkTarget | Out-Null; Set-Content (Join-Path $linkTarget 'y.md') 'agent y from a skill repo'
+    New-Item -ItemType Junction -Path (Join-Path $homeDir '.claude\agents\linked') -Target $linkTarget | Out-Null
     New-Item -ItemType Directory -Force (Join-Path $homeDir '.claude\projects\p1\memory') | Out-Null
     Set-Content (Join-Path $homeDir '.claude\projects\p1\memory\note.md') 'remember one'
     Set-Content (Join-Path $homeDir '.claude\.credentials.json') '{"note":"must never be copied"}'
@@ -67,6 +69,7 @@ try {
     Check (-not (Test-Path (Join-Path $cfg '.sync-failed')) -and (Test-Path (Join-Path $cfg '.last-sync'))) 'success leaves no .sync-failed, but a stamp'
     Check (-not ((git -C $cfg status --porcelain) -match 'sync')) 'marker files stay out of git status'
     Check ((Get-Content (Join-Path $cfg 'backup\memory\p1\note.md') -Raw) -match 'remember one') 'Claude memory is mirrored to backup/memory/<key>'
+    Check (-not (Test-Path (Join-Path $claudeCopy 'agents\linked'))) 'a linked folder inside agents/ (junction) is not backed up'
     $mj = Get-Content (Join-Path $cfg 'backup\machine.json') -Raw | ConvertFrom-Json
     Check ($mj.home -eq ($homeDir -replace '\\', '/') -and $mj.configDir -eq ($cfg -replace '\\', '/') -and $mj.playbookDir -eq ($repo -replace '\\', '/')) 'backup/machine.json records home, playbook clone and config folder (forward slashes)'
 

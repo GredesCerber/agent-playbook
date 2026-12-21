@@ -157,6 +157,16 @@ if ($missing) {
 }
 
 # Claude memory: ~/.claude/projects/<key>/memory/*.md -> backup/memory/<key>/.
+# Copies a folder tree but skips links (junctions, symlinks): a linked folder or file points into
+# another repository (for example a skill repo's agents) and is restored by whatever made the link.
+function Copy-TreeNoLinks([string]$from, [string]$to) {
+    New-Item -ItemType Directory -Force $to | Out-Null
+    foreach ($e in Get-ChildItem -LiteralPath $from -Force) {
+        if ($e.LinkType) { continue }   # junctions and symlinks; cloud placeholder files are real files
+        $dst = Join-Path $to $e.Name
+        if ($e.PSIsContainer) { Copy-TreeNoLinks $e.FullName $dst } else { Copy-Item -LiteralPath $e.FullName -Destination $dst -Force }
+    }
+}
 function Get-MemoryDirs {
     $p = Join-Path $src 'projects'
     if (-not (Test-Path $p)) { return @() }
@@ -202,7 +212,7 @@ try {
         foreach ($d in $dirs) {
             $from = Join-Path $src $d; $to = Join-Path $dst $d
             if (Test-Path $to) { Remove-Item $to -Recurse -Force }
-            if (Test-Path $from) { Copy-Item $from $to -Recurse -Force }
+            if (Test-Path $from) { Copy-TreeNoLinks $from $to }
         }
     }
 
@@ -216,7 +226,7 @@ try {
         foreach ($d in $cdirs) {
             $from = Join-Path $csrc $d; $to = Join-Path $cdst $d
             if (Test-Path $to) { Remove-Item $to -Recurse -Force }
-            if (Test-Path $from) { Copy-Item $from $to -Recurse -Force }
+            if (Test-Path $from) { Copy-TreeNoLinks $from $to }
         }
         $toml = Join-Path $csrc 'config.toml'
         if (Test-Path $toml) { [IO.File]::WriteAllText((Join-Path $cdst 'config.filtered.toml'), (Get-FilteredCodexConfig $toml), [Text.UTF8Encoding]::new($false)) }

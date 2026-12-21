@@ -42,6 +42,7 @@ foreach ($name in $files.Keys) {
     $dst = Join-Path $my $name
     if (Test-Path $dst) { "kept: $dst"; continue }
     if ($name -eq 'DEVLOG.md' -and (Test-Path (Join-Path $ConfigDir 'DEVLOG.md'))) { "kept: $ConfigDir\DEVLOG.md at the root is the log"; continue }
+    if ($name -eq 'projects.md' -and (Test-Path (Join-Path $ConfigDir 'projects.md'))) { "kept: $ConfigDir\projects.md at the root is the projects map"; continue }
     $f = $files[$name]
     Step "create $dst" {
         if ($f.Template) { Copy-Item (Join-Path $repo $f.Template) $dst } else { Set-Content $dst $f.Text -NoNewline }

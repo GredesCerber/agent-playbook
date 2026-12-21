@@ -100,6 +100,22 @@ try {
     Check ($text -match [regex]::Escape($clean) + ': .*Codex instructions' -and $text -notmatch [regex]::Escape($clean) + ': .*unpushed') 'a big AGENTS.md is flagged, a pushed clean repo is not'
     Check ($text -match '3 git project\(s\) checked, 3 need attention') 'missing folders and placeholders are skipped'
 
+    # the map named in my/setup.md can live outside my/
+    $extMap = Join-Path $root 'elsewhere-projects.md'
+    Set-Content $extMap "| ext | ``$ahead`` |"
+    Remove-Item (Join-Path $cfg 'my\projects.md')
+    Add-Content (Join-Path $cfg 'my\setup.md') "- **Projects map:** ``$extMap``."
+    Run
+    Check ($code -eq 0 -and $text -match '## Projects \(projects map\)' -and $text -match [regex]::Escape($ahead) + ': .*unpushed' -and $text -match '1 git project\(s\) checked') 'a map outside my/ named in setup.md gets a Projects section'
+    Add-Content (Join-Path $cfg 'my\setup.md') "- **Projects map:** ``none``."
+    Set-Content (Join-Path $cfg 'my\projects.md') "| ahead | ``$ahead`` |"
+    Remove-Item $extMap
+    Run
+    Check ($code -eq 0 -and $text -notmatch '## Projects') 'a dangling map path with my/projects.md present: map named but gone, setup says none -> skipped'
+    Set-Content (Join-Path $cfg 'my\setup.md') ((Get-Content (Join-Path $cfg 'my\setup.md')) | Where-Object { $_ -notmatch 'Projects map' })
+    Run
+    Check ($code -eq 0 -and $text -match '## Projects') 'no Projects map line: my/projects.md is used again'
+
     # the work folder default comes from my/setup.md
     $script:out = (& pwsh -NoProfile -NonInteractive -File $script -ConfigDir $cfg -TargetHome $homeDir -NoGitHub 2>&1 | Out-String)
     Check ($out -match [regex]::Escape((Join-Path $work '_report'))) 'without -WorkRoot the Work folder line of my/setup.md is used'

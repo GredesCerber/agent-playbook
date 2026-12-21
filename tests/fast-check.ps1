@@ -39,6 +39,7 @@ try {
     Set-Content (Join-Path $cfg 'my\projects.md') "| p | ``$viaMap`` |"
     $extMap = Join-Path $root 'elsewhere-projects.md'
     Set-Content $extMap "| q | ``$viaSetup`` |"
+    Check ((Hook $viaMap) -eq 0 -and (Test-Path (Join-Path $viaMap 'out.log'))) 'a folder in my/projects.md counts as listed'
     Add-Content (Join-Path $cfg 'my\setup.md') "- **Projects map:** ``$extMap``."
 
     Check ((Hook $none) -eq 0) 'no scripts/check.ps1: nothing runs'
@@ -46,7 +47,6 @@ try {
     Check ((Hook (Join-Path $listedRepo 'src')) -eq 0 -and (Test-Path (Join-Path $listedRepo 'out.log'))) 'listed, passing: runs (from a subfolder too) and exits 0'
     Remove-Item (Join-Path $listedRepo 'out.log')
     Check ((Hook $listedRepo) -eq 0 -and -not (Test-Path (Join-Path $listedRepo 'out.log'))) 'same tree again: cached, not rerun'
-    Check ((Hook $viaMap) -eq 0 -and (Test-Path (Join-Path $viaMap 'out.log'))) 'a folder in my/projects.md counts as listed'
     Check ((Hook $viaSetup) -eq 0 -and (Test-Path (Join-Path $viaSetup 'out.log'))) 'a folder in the map named in my/setup.md counts as listed'
 
     Set-Content (Join-Path $listedRepo 'src\a.txt') 'bad'

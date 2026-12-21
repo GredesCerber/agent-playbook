@@ -41,16 +41,8 @@ try {
     $allowFile = Join-Path $config 'fast-check-allow.txt'
     if (Test-Path $allowFile) { $listed += Get-Content $allowFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } }
     # Projects map: the one named in my/setup.md ("Projects map" line), else my/projects.md.
-    $maps = @(Join-Path $config 'my\projects.md')
-    $setup = Join-Path $config 'my\setup.md'
-    if (Test-Path $setup) {
-        foreach ($line in Get-Content $setup | Where-Object { $_ -match 'Projects map' }) {
-            if ($line -match '`([A-Za-z]:\\[^`]+)`') { $maps += $Matches[1]; break }
-        }
-    }
-    foreach ($map in $maps | Select-Object -Unique) {
-        if (Test-Path $map) { $listed += [regex]::Matches((Get-Content $map -Raw), '`([A-Za-z]:\\[^`]+)`') | ForEach-Object { $_.Groups[1].Value } }
-    }
+    $map = Get-ProjectsMap $config
+    if ($map) { $listed += [regex]::Matches((Get-Content $map -Raw), '`([A-Za-z]:\\[^`]+)`') | ForEach-Object { $_.Groups[1].Value } }
     $listed = $listed | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') }
     $common = (& git -C $root rev-parse --path-format=absolute --git-common-dir 2>$null).Trim()
     $mainRoot = [IO.Path]::GetFullPath((Split-Path $common -Parent))

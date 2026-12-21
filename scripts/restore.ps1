@@ -18,13 +18,16 @@
 #   9. Claude memory: only files missing at home are copied, never overwritten;
 #  10. enables every expansion in <config>/expansions.txt, one by one (a failure is reported and the
 #      rest goes on);
-#  11. installs the config repo's push lock when config-backup is enabled.
+#  11. installs the config repo's push lock when config-backup is enabled, registers the weekly report's task
+#      when weekly-report is enabled (Windows, real home), then runs your own <config>/my/restore.extra.ps1
+#      if you have one: the personal part of your restore (tools, plugins, MCP servers, skill repos...).
 # -Force: replaces differing settings files (with a .bak), repoints the pointer when it names another
 # config folder, and lets install.ps1 replace hand-edited agents and instructions (it keeps .bak copies).
 # -DryRun changes nothing: it prints what each step would do (on a fresh machine only the clone, since the
 # later steps read the cloned files). Exit 0 when all went well, 1 otherwise.
 # It never creates a GitHub repository and never reads credentials.
-param([string]$From, [string]$ConfigDir, [string]$TargetHome = $HOME, [switch]$DryRun, [switch]$Force)
+# -NoPull: use an existing config folder as it is (no pull, no clean-tree check); for wrappers that already have it.
+param([string]$From, [string]$ConfigDir, [string]$TargetHome = $HOME, [switch]$DryRun, [switch]$Force, [switch]$NoPull)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\config.ps1')
@@ -73,10 +76,11 @@ if (-not $exists) {
         exit 0
     }
     Say "git clone $From $cfg"
-    $out = git clone -q -- $From $cfg 2>&1
+    $out = git clone -q --recurse-submodules -- $From $cfg 2>&1
     if ($LASTEXITCODE -ne 0) { Stop-Restore "git clone failed: $($out -join ' ')" }
 } else {
     if ($From) { Say "note: $cfg exists, so -From is not used." }
+    if ($NoPull) { Say "-NoPull: $cfg is used as it is (no pull, no clean-tree check)" }
     $top = (git -C $cfg rev-parse --show-toplevel 2>$null) -join ''
     if ($LASTEXITCODE -ne 0 -or -not $top -or (Get-FullPath $top) -ine $cfg) { Stop-Restore "$cfg exists but is not the root of a git repository. Use another -ConfigDir, or clone into an empty folder." }
     # Content based, not `git status`: with core.autocrlf a file that only differs in line endings
@@ -86,12 +90,17 @@ if (-not $exists) {
     $dirty += @(git -C $cfg diff --cached --name-only 2>$null)
     $dirty += @(git -C $cfg ls-files --others --exclude-standard 2>$null | Where-Object { $p = $_; -not ($markerNames | Where-Object { $p -eq $_ -or $p.StartsWith($_) }) })
     $dirty = @($dirty | Where-Object { $_ })
-    if ($dirty) { Stop-Restore "$cfg has uncommitted changes ($($dirty[0]) ...). Commit or stash them first: a restore never touches unsaved work." }
-    if ($DryRun) { Say "would: git pull --ff-only in $cfg (a dry run does not fetch; it reads what is on disk)" }
+    if ($dirty -and -not $NoPull) { Stop-Restore "$cfg has uncommitted changes ($($dirty[0]) ...). Commit or stash them first: a restore never touches unsaved work." }
+    if ($NoPull) { }
+    elseif ($DryRun) { Say "would: git pull --ff-only in $cfg (a dry run does not fetch; it reads what is on disk)" }
     else {
         Say "git pull --ff-only in $cfg"
         $out = git -C $cfg pull -q --ff-only 2>&1
         if ($LASTEXITCODE -ne 0) { Stop-Restore "git pull --ff-only failed: $($out -join ' ')" }
+        if (Test-Path (Join-Path $cfg '.gitmodules')) {
+            $out = git -C $cfg submodule update -q --init --recursive 2>&1
+            if ($LASTEXITCODE -ne 0) { Say "note: git submodule update failed ($($out -join ' ')); private submodules need gh / git signed in" }
+        }
     }
 }
 if (-not (Test-Path (Join-Path $cfg 'my'))) { Stop-Restore "$cfg has no my/ folder: it is not a config repository made by this playbook." }
@@ -199,6 +208,17 @@ try {
     $a = @{ TargetHome = $TargetHome; ConfigDir = $cfg }
     if ($DryRun) { $a.DryRun = $true }
     if ($Force) { $a.Force = $true }
+    # The starter folder named in my/setup.md ("Starter folder" line); under a test home it goes to <home>\dev\<its name>.
+    $setupFile = Join-Path $cfg 'my\setup.md'
+    if (Test-Path $setupFile) {
+        $sl = Get-Content $setupFile | Where-Object { $_ -match 'Starter folder' } | Select-Object -First 1
+        if ($sl -and $sl -match '`([A-Za-z]:\\[^`]+)`') {
+            $starter = $Matches[1]
+            if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $starter = Join-Path $TargetHome ("dev\" + (Split-Path -Leaf $starter)) }
+            $a.StarterDir = $starter
+            Say "starter folder: $starter"
+        }
+    }
     $out = & (Join-Path $PSScriptRoot 'install.ps1') @a *>&1 | Out-String
     $code = $LASTEXITCODE
     ($out -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { "  $_" }) | ForEach-Object { Say $_ }
@@ -220,8 +240,22 @@ try {
         Say "${prefix}write $dstToml (from config.filtered.toml: app sections, machine paths and secrets are not in it)"
         if (-not $DryRun) { New-Item -ItemType Directory -Force $hx | Out-Null; Copy-Item $toml $dstToml }
         $restored.Add('~/.codex/config.toml')
-    } elseif ((Get-Norm ([IO.File]::ReadAllText($dstToml, $utf8))) -eq (Get-Norm ([IO.File]::ReadAllText($toml, $utf8)))) { Say "ok: $dstToml is the restored one" }
-    else { Say "merge by hand: $dstToml exists and was not touched (the backup copy is $toml)"; $byHand.Add("merge by hand: $dstToml with $toml") }
+    } else {
+        # Never overwritten: only tables ([name]) missing from the live file are appended; keys inside an
+        # existing table are left as they are (merge those by hand if they differ).
+        $liveText = [IO.File]::ReadAllText($dstToml, $utf8)
+        $add = @()
+        foreach ($b in [regex]::Split([IO.File]::ReadAllText($toml, $utf8), '(?m)^(?=\[)')) {
+            $hdr = ([regex]::Match($b, '^\[[^\]]+\]')).Value
+            if ($hdr -and $liveText -notmatch [regex]::Escape($hdr)) { $add += $b }
+        }
+        if (-not $add.Count) { Say "ok: $dstToml has every table of the backup" }
+        else {
+            Say "${prefix}append $($add.Count) missing table(s) to $dstToml (a .bak is kept)"
+            if (-not $DryRun) { Copy-Item $dstToml "$dstToml.bak" -Force; [IO.File]::WriteAllText($dstToml, ($liveText.TrimEnd() + "`n`n" + ($add -join '')), $utf8) }
+            $restored.Add("~/.codex/config.toml ($($add.Count) table(s) appended)")
+        }
+    }
 
     # ---- 9. memory ----
     Step '9. Claude memory'
@@ -280,6 +314,41 @@ try {
             $restored.Add('push lock')
         }
     } else { Say 'config-backup is not enabled: no push lock needed.' }
+
+    # ---- 11b. the weekly report's scheduled task (Windows, real home only) ----
+    if ($names -contains 'weekly-report') {
+        Step '11b. weekly report task'
+        $isRealHome = (Get-FullPath $TargetHome) -ieq (Get-FullPath $HOME)
+        if (-not $IsWindows -or -not $isRealHome) { Say 'skip: only on Windows and for your real home folder' }
+        elseif (Get-ScheduledTask -TaskName 'agent-playbook weekly report' -ErrorAction SilentlyContinue) { Say 'ok: task registered' }
+        else {
+            $a = @{}; if ($DryRun) { $a.DryRun = $true }
+            # register.ps1 returns without an exit code: judge it by exceptions, never by $LASTEXITCODE
+            try {
+                $out = & (Join-Path $repo 'expansions\weekly-report\register.ps1') @a *>&1 | Out-String
+                ($out -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { "  $_" }) | ForEach-Object { Say $_ }
+                $restored.Add('weekly report task')
+            } catch { Say "FAIL  weekly report task: $($_.Exception.Message)"; $failures.Add("weekly report task: $($_.Exception.Message)") }
+        }
+    }
+
+    # ---- 11c. your own steps: <config>/my/restore.extra.ps1 ----
+    # Everything personal that a restore should bring back and the playbook cannot know about: your
+    # tools, plugin marketplaces, MCP servers, skill repositories, environment variables. It gets
+    # -ConfigDir, -TargetHome, -PlaybookDir and -DryRun, and runs last, in its own pwsh.
+    $extra = Join-Path $cfg 'my\restore.extra.ps1'
+    if (Test-Path $extra) {
+        Step '11c. your own steps (my/restore.extra.ps1)'
+        $xa = @('-NoProfile', '-File', $extra, '-ConfigDir', $cfg, '-TargetHome', $TargetHome, '-PlaybookDir', $repoFull)
+        # A dry run must change nothing: run the file only when it declares -DryRun itself.
+        $declaresDryRun = [IO.File]::ReadAllText($extra) -match '(?i)\[switch\]\s*\$DryRun'
+        if ($DryRun -and -not $declaresDryRun) { Say "would run $extra (it has no [switch]`$DryRun parameter, so a dry run does not start it)" }
+        else {
+            if ($DryRun) { $xa += '-DryRun' }
+            & pwsh @xa 2>&1 | ForEach-Object { Say "  $_" }
+            if ($LASTEXITCODE -ne 0) { $failures.Add("my/restore.extra.ps1 exited $LASTEXITCODE (see its output above)") } else { $restored.Add('your own steps (my/restore.extra.ps1)') }
+        }
+    }
 }
 catch {
     Say "FAIL  unexpected error: $($_.Exception.Message)"

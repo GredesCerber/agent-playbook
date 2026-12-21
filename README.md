@@ -122,6 +122,7 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status l
 - **Your own rule:** add it to `my/rules.md` (both agents) or `my/rules.claude.md` / `my/rules.codex.md` (one agent), log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
 - **Playbook update:** `pwsh -File scripts/update.ps1`, look at the preview, then run `install.ps1`.
 - **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, memory, expansions and the push lock with machine paths rewritten, and runs the installer; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](expansions/config-backup/README.md).
+  Not sure where your config is? `pwsh -File scripts/find-config.ps1` looks on this machine and in your private GitHub repositories. Anything personal the playbook cannot know (your tools, plugins, MCP servers, skill repos) goes into `my/restore.extra.ps1` in your config: the restore runs it last, so your restore is complete, not partial.
 
 ## Expansions
 

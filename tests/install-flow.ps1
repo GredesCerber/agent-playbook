@@ -96,11 +96,31 @@ try {
     $clone = Join-Path $root 'clone'
     git clone -q $repo $clone 2>$null
     if ($LASTEXITCODE -eq 0) {
-        $out = & (Join-Path $clone 'scripts\update.ps1') *>&1 | Out-String
+        $out = & (Join-Path $clone 'scripts\update.ps1') -TargetHome $homeDir *>&1 | Out-String
         Check ($LASTEXITCODE -eq 0 -and $out -match 'Up to date') 'update.ps1 reports up to date'
+        # the clone is of the committed HEAD: bring this working tree's scripts into it as a local commit
+        foreach ($rel in 'scripts\update.ps1', 'scripts\lib\config.ps1', 'scripts\expansion.ps1', 'scripts\deploy-instructions.ps1') { Copy-Item (Join-Path $repo $rel) (Join-Path $clone $rel) -Force }
+        git -C $clone -c user.name=t -c user.email=t@example.invalid commit -q -am 'test: working-tree scripts' 2>&1 | Out-Null
+        # stale hooks of the renamed expansion (backup -> config-backup) are repaired
+        $stale = Join-Path $root 'stale-home'
+        New-Item -ItemType Directory -Force (Join-Path $stale '.claude'), (Join-Path $stale '.codex') | Out-Null
+        $sj = Join-Path $stale '.claude\settings.json'; $hj = Join-Path $stale '.codex\hooks.json'
+        $cmd1 = 'pwsh -File C:/x/agent-playbook/expansions/backup/backup.ps1'
+        $cmd2 = 'pwsh -File C:\x\agent-playbook\expansions\backup\backup.ps1'
+        @{ hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = $cmd1; async = $true }) }) } } | ConvertTo-Json -Depth 8 | Set-Content $sj
+        @{ hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = $cmd2 }) }) } } | ConvertTo-Json -Depth 8 | Set-Content $hj
+        $out = & (Join-Path $clone 'scripts\update.ps1') -DryRun -TargetHome $stale *>&1 | Out-String
+        Check ($out -match 'Would repair' -and (Get-Content $sj -Raw) -match 'expansions/backup/' -and -not (Test-Path "$sj.bak")) 'update.ps1 -DryRun reports the stale hook and changes nothing'
+        $out = & (Join-Path $clone 'scripts\update.ps1') -TargetHome $stale *>&1 | Out-String
+        $sText = Get-Content $sj -Raw; $hText = Get-Content $hj -Raw
+        Check ($LASTEXITCODE -eq 0 -and $out -match 'Repaired' -and $sText -match 'expansions/config-backup/backup\.ps1' -and $sText -notmatch 'expansions/backup/') 'update.ps1 repairs the stale Claude hook'
+        Check ($hText -match 'expansions\\\\config-backup\\\\backup\.ps1' -and $hText -notmatch 'expansions\\\\backup') 'update.ps1 repairs the stale Codex hook (escaped backslashes)'
+        Check ((Test-Path "$sj.bak") -and (Test-Path "$hj.bak") -and (Get-Content "$sj.bak" -Raw) -match 'expansions/backup/') 'the .bak files keep the old content'
+        Check ($null -ne ($sText | ConvertFrom-Json) -and $null -ne ($hText | ConvertFrom-Json)) 'the repaired files are still valid JSON'
         Set-Content (Join-Path $clone 'instructions\shared\AGENTS.md') 'local edit'
-        $out = & (Join-Path $clone 'scripts\update.ps1') *>&1 | Out-String
+        $out = & (Join-Path $clone 'scripts\update.ps1') -TargetHome $homeDir *>&1 | Out-String
         Check ($LASTEXITCODE -ne 0 -and $out -match 'local changes') 'update.ps1 refuses a clone with local changes'
+
     } else { Check $false 'could not clone the repo for the update test' }
 } finally {
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
