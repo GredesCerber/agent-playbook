@@ -31,6 +31,7 @@ Obtain the user's explicit "yes" in this conversation before: production deploym
 The user wants to write less and check less: the agent runs the checks and brings back a verified result.
 - When work is repetitive, ends in "please check / confirm by hand", or the user had to verify something themselves, propose in one or two lines how to automate it (a script, a test, a CI job, a hook, a scheduled check, a post-deploy smoke test). Proposing is the default; doing it still follows the approval rules above.
 - Prefer pipelines where a human only approves: tests and checks run on their own, and the report carries the evidence (what ran, what passed, links).
+- Before opening a PR, review the diff in a fresh context (a review command or a reviewer agent), not only in the session that wrote it.
 - Runtime versions are pinned per project and agree everywhere: `.nvmrc` / `engines` (or the language's equivalent), CI and hosting use the same major version. Before running a project's tests, detect the installed runtime (`node -v` etc.), compare it with the pinned one and say so if they differ.
 
 ## CI minutes cost money in private repositories
@@ -38,7 +39,7 @@ The user wants to write less and check less: the agent runs the checks and bring
 GitHub Actions in a private repository spends the account's shared monthly minutes (2000 on the free plan; a Windows job counts double, macOS ten times); public repositories are free. When you set up or change CI in a private repository:
 - Do not run it for changes that cannot affect build or tests: `paths-ignore` for docs (`**/*.md`, `docs/**`), agent files (`AGENTS.md`, `CLAUDE.md`, `.claude/**`, `.codex/**`), editor settings and GitHub templates. Never ignore manifests and lockfiles, configs, migrations, assets the app uses, or `.github/workflows/**`. If a required status check guards merges, filter inside the workflow instead (a job that finishes green at once), or the PR waits forever. A docs-only commit may also carry `[skip ci]`.
 - Use `concurrency` with `cancel-in-progress`, a `timeout-minutes`, and caching of dependencies and browsers.
-- Fast checks run on push; heavy suites (Playwright, e2e) on PRs that are ready for review or on demand, not on drafts and not again on the push that merges an already checked PR. Do not rerun a whole workflow to retry one flaky job.
+- Fast checks run on push; heavy suites (Playwright, e2e) on PRs that are ready for review or on demand, not on drafts and not again on the push that merges an already checked PR or on the same commit pushed to a second branch. Do not rerun a whole workflow to retry one flaky job.
 - Budgets, spending limits and paid plans for Actions and Copilot are the user's to set (see Approval).
 
 ## Durable knowledge goes into files
