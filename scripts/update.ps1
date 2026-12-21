@@ -1,32 +1,26 @@
-# Takes the latest agent-playbook into your private config repository and shows what the
-# deploy would change. Your own files in my/ never conflict: the playbook does not ship them.
+# Takes the latest agent-playbook into this clone and shows what the deploy would change.
+# Your files live in your config folder, outside this clone, so an update never touches them.
 #   pwsh -File scripts/update.ps1
-# Then, if the preview looks right: pwsh -File scripts/deploy-instructions.ps1 (and git push).
+# Then, if the preview looks right: pwsh -File scripts/install.ps1 (or deploy-instructions.ps1 for rules only).
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-Set-Location $repo
 
-if (-not (@(git remote) -contains 'playbook')) { "STOP - no 'playbook' remote. Run scripts/new-config-repo.ps1 first."; exit 1 }
-$changes = git status --porcelain
+$changes = git -C $repo status --porcelain
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-if ($changes) { "STOP - commit or stash your changes first (git status is not clean)."; exit 1 }
-
-git fetch -q playbook refs/heads/main
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$incoming = git log --oneline HEAD..FETCH_HEAD
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-if (-not $incoming) { "Up to date with the playbook."; exit 0 }
-"Playbook changes to take:"
-$incoming
-
-git merge --no-edit FETCH_HEAD
-if ($LASTEXITCODE -ne 0) {
-    "STOP - the merge has conflicts (in files you edited outside my/). Resolve them, commit, then run scripts/deploy-instructions.ps1 -DryRun."
-    "Tip: keep your additions in my/rules.md instead of editing instructions/, so this does not happen again."
+if ($changes) {
+    "STOP - this playbook clone has local changes. Your own rules and files belong in your config folder's my/;"
+    "move them there (or commit them on a branch if you maintain the playbook), then rerun."
     exit 1
 }
+$before = git -C $repo rev-parse HEAD
+git -C $repo pull -q --ff-only
+if ($LASTEXITCODE) { "STOP - git pull --ff-only failed (is this clone on a branch that diverged from origin?)."; exit 1 }
+$after = git -C $repo rev-parse HEAD
+if ($before -eq $after) { "Up to date with the playbook."; exit 0 }
+"Playbook changes taken:"
+git -C $repo log --oneline "$before..$after"
 ""
-"Merged. What the deploy would change:"
+"What the deploy would change:"
 & (Join-Path $PSScriptRoot 'deploy-instructions.ps1') -DryRun
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-"If that looks right: pwsh -File scripts/deploy-instructions.ps1, re-run scripts/install.ps1 if agents or skills changed, and git push."
+"If that looks right: pwsh -File scripts/install.ps1 (it deploys the rules and copies changed agents and skills)."
