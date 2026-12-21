@@ -17,7 +17,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: No personal folder in the public playbook
         run: if (Test-Path my) { Write-Error "my/ must never be committed to the public playbook"; exit 1 }
       - name: Example JSON parses

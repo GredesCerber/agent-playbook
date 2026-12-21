@@ -12,6 +12,7 @@
     "ecc@ecc": true
   },
   "env": {
+    "ECC_HOOK_PROFILE": "standard",
     "ECC_DISABLED_HOOKS": "pre:edit-write:suggest-compact,pre:powershell:gateguard-fact-force,pre:edit-write:gateguard-fact-force,pre:write:doc-file-warning,pre:observe,pre:governance-capture,stop:format-typecheck,stop:check-console-log,stop:evaluate-session",
     "GATEGUARD_DISABLED": "1",
     "ECC_CONTEXT_MONITOR_COST_WARNINGS": "off"

@@ -27,6 +27,7 @@ try {
     if ($SettingsCopyOf) {
         Copy-Item $SettingsCopyOf $settings
         "round trip on a copy of $SettingsCopyOf"
+        if ((Get-Content $settings -Raw) -match 'expansions/cleanup-mcp/') { $null = Exp disable cleanup-mcp; Remove-Item (Join-Path $cfg 'expansions.txt') -ErrorAction SilentlyContinue; '(cleanup-mcp was on in the copy: switched off first, so the round trip starts from off)' }
     } else {
         Set-Content $settings -Encoding utf8 -Value @'
 {
@@ -92,7 +93,7 @@ try {
         $mine = Canon $settings
         $out = Exp enable ecc
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
-        Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.Count -eq 4 -and $s.enabledPlugins['other@market'] -and $s.enabledPlugins['ecc@ecc'] -and $s.extraKnownMarketplaces.Contains('market') -and $s.extraKnownMarketplaces.Contains('ecc')) 'ecc keeps the user''s own env, plugins and marketplaces'
+        Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.Count -eq 5 -and $s.enabledPlugins['other@market'] -and $s.enabledPlugins['ecc@ecc'] -and $s.extraKnownMarketplaces.Contains('market') -and $s.extraKnownMarketplaces.Contains('ecc')) 'ecc keeps the user''s own env, plugins and marketplaces'
         $once = Canon $settings
         $out = Exp enable ecc
         Check ((Canon $settings) -eq $once -and $out -match 'nothing to change') 'ecc on twice is a no-op'
@@ -118,6 +119,27 @@ try {
     $out = Exp disable advisor-checkpoints
     & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude | Out-Null
     Check ((Get-Content (Join-Path $homeDir '.claude\CLAUDE.md') -Raw) -notmatch '## Advisor checkpoints') 'disabled expansion rules leave CLAUDE.md'
+
+    if (-not $SettingsCopyOf) {
+        # lean: haiku as the default subagent model; its rules come after advisor-checkpoints.
+        $base = Canon $settings
+        $out = Exp enable lean
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
+        Check ($script:code -eq 0 -and $s.env.CLAUDE_CODE_SUBAGENT_MODEL -eq 'haiku') "lean sets the default subagent model to haiku (exit $script:code)"
+        $out = Exp enable advisor-checkpoints
+        & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude | Out-Null
+        $md = Get-Content (Join-Path $homeDir '.claude\CLAUDE.md') -Raw
+        Check ($md.IndexOf('## Lean limits') -gt $md.IndexOf('## Advisor checkpoints') -and $md.IndexOf('## Advisor checkpoints') -ge 0) 'lean rules come after advisor-checkpoints, so they win'
+        $out = Exp disable advisor-checkpoints
+        $out = Exp disable lean
+        Check ((Canon $settings) -eq $base) 'lean off restores the file'
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
+        if (-not $s.Contains('env')) { $s.env = [ordered]@{} }
+        $s.env.CLAUDE_CODE_SUBAGENT_MODEL = 'sonnet'
+        [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
+        $out = Exp enable lean
+        Check ($script:code -ne 0 -and $out -match 'env\.CLAUDE_CODE_SUBAGENT_MODEL') 'an existing sonnet stops lean and names the entry'
+    }
 
     $out = Exp enable no-such-thing
     Check ($script:code -ne 0) 'an unknown expansion is refused'

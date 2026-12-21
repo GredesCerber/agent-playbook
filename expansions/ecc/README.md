@@ -7,7 +7,8 @@ Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugi
 **Adds** to `~/.claude/settings.json`:
 - `extraKnownMarketplaces.ecc`: the ECC repository, **pinned to one reviewed commit** (`ref` is a full commit SHA), so refreshes and auto-updates cannot pull in new code you have not looked at.
 - `enabledPlugins["ecc@ecc"]: true`: Claude Code downloads and turns on the plugin at the next start.
-- `env`: switches off ECC hooks that get in the way in daily work (they block the first edit until the agent states facts, suggest compaction, warn about docs files, record sessions, or run format and type checks on every stop), and ECC's cost warnings. ECC's other hooks stay on. To turn one back on, remove its id from `ECC_DISABLED_HOOKS`.
+- `env.ECC_HOOK_PROFILE`: which of ECC's hooks run at all. `standard` (ECC's default, set here explicitly) runs all 26 of its profiled hooks; `minimal` keeps 10 (session markers, the cost tracker, hookify rules) and is the better choice on a plan with tight limits; `strict` runs the same hooks as `standard` with stricter checks. Change the value in your `~/.claude/settings.json` to switch.
+- `env`: also switches off ECC hooks that get in the way in daily work (they block the first edit until the agent states facts, suggest compaction, warn about docs files, record sessions, or run format and type checks on every stop), and ECC's cost warnings. ECC's other hooks stay on. To turn one back on, remove its id from `ECC_DISABLED_HOOKS`.
 
 **Adds** to the instructions (`rules.md`): prefer `ecc:*` reviewers and build fixers when they fit.
 

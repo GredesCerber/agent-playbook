@@ -135,6 +135,7 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
 - **backup:** after every turn, copies your Claude Code and Codex config into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
 - **ecc** (Claude Code): installs the third-party ECC plugin (language reviewers, build fixers, many skills), pinned to one reviewed commit, with its most intrusive hooks switched off. It costs context in every session; read its README first.
+- **lean:** for Claude Pro and other tight plans: subagents default to Haiku and the rules keep the code in a Sonnet main chat, the advisor to once per task. Pair it with the ECC `minimal` hook profile.
 
 ## Optional modules
 
