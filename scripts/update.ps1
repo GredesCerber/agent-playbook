@@ -10,7 +10,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 
-$changes = git -C $repo status --porcelain
+# Content based, not `git status`: with core.autocrlf a file that differs only in line endings shows
+# as modified in status but has no diff.
+$changes = @(git -C $repo diff --name-only) + @(git -C $repo diff --cached --name-only) + @(git -C $repo ls-files --others --exclude-standard) | Where-Object { $_ }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($changes) {
     "STOP - this playbook clone has local changes. Your own rules and files belong in your config folder's my/;"

@@ -55,9 +55,14 @@ if ((Test-Path $pointer) -and -not $Force) {
         "STOP - $pointer already points at $old. Rerun with -Force to point it at $ConfigDir."; exit 1
     }
 }
-Step "write the pointer $pointer" {
-    New-Item -ItemType Directory -Force (Split-Path $pointer) | Out-Null
-    [IO.File]::WriteAllText($pointer, (@{ configDir = $ConfigDir; playbookDir = $repoFull } | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+# Fixed key order and no rewrite when nothing changed: a plain hashtable's order differs between runs.
+$ptrText = [ordered]@{ playbookDir = $repoFull; configDir = $ConfigDir } | ConvertTo-Json
+if ((Test-Path $pointer) -and ([IO.File]::ReadAllText($pointer)).Trim() -eq $ptrText.Trim()) { "kept: $pointer (already points here)" }
+else {
+    Step "write the pointer $pointer" {
+        New-Item -ItemType Directory -Force (Split-Path $pointer) | Out-Null
+        [IO.File]::WriteAllText($pointer, $ptrText, [Text.UTF8Encoding]::new($false))
+    }
 }
 
 if ($DryRun) { exit 0 }

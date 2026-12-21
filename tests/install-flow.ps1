@@ -100,7 +100,7 @@ try {
         Check ($LASTEXITCODE -eq 0 -and $out -match 'Up to date') 'update.ps1 reports up to date'
         # the clone is of the committed HEAD: bring this working tree's scripts into it as a local commit
         foreach ($rel in 'scripts\update.ps1', 'scripts\lib\config.ps1', 'scripts\expansion.ps1', 'scripts\deploy-instructions.ps1') { Copy-Item (Join-Path $repo $rel) (Join-Path $clone $rel) -Force }
-        git -C $clone -c user.name=t -c user.email=t@example.invalid commit -q -am 'test: working-tree scripts' 2>&1 | Out-Null
+        git -C $clone add -A; git -C $clone -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m 'test: working-tree scripts' 2>&1 | Out-Null
         # stale hooks of the renamed expansion (backup -> config-backup) are repaired
         $stale = Join-Path $root 'stale-home'
         New-Item -ItemType Directory -Force (Join-Path $stale '.claude'), (Join-Path $stale '.codex') | Out-Null
