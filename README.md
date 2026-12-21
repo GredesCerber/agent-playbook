@@ -83,7 +83,7 @@ flowchart TD
 | `agents/claude/`, `agents/codex/` | Subagent definitions: advisor, reader, scout, Explore |
 | `skills/project-handoff/` | Skill and templates for `AGENTS.md` (stable rules) and `docs/STATUS.md` (current state) in every project |
 | `starter/` | Instructions for a folder where a chat for a new project starts: it creates the project, plans before writing code, and moves into the project folder |
-| `expansions/` | Optional add-ons, each switched on by itself: status line, MCP cleanup, fast check on Stop, strict advisor checkpoints |
+| `expansions/` | Optional add-ons, each switched on by itself: status line, MCP cleanup, fast check on Stop, local CI in WSL, strict advisor checkpoints |
 | `scripts/expansion.ps1` | Lists, switches on and switches off expansions; merges their settings with a `.bak` and `-DryRun` |
 | `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
 | `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, prints the settings to merge |
@@ -130,6 +130,7 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
 - **statusline:** model, context %, 5-hour and 7-day limits, folder and branch under the chat.
 - **cleanup-mcp** (Windows): stops chrome-devtools MCP servers left over from closed sessions.
 - **fast-check:** before a turn ends, runs the project's `scripts/check.ps1` and sends a failure back to the agent (allow-listed projects only).
+- **wsl-ci:** runs a project's full CI on a clean copy of a commit inside WSL before you push, plus a WSL toolchain installer (`-Check`, `-Update`).
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
 
 ## Optional modules
