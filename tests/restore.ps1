@@ -190,7 +190,11 @@ try {
     git -C $cfgB add backup/machine.json; git -C $cfgB commit -q -m 'home above the playbook'
     $c = Run-Restore @('-From', $cfgB, '-ConfigDir', $cfgF, '-TargetHome', $homeF)
     $sF = Utf8 (Join-Path $homeF '.claude\settings.json')
-    Check ($c -eq 0 -and -not $sF.Contains((Fwd $homeB)) -and -not $sF.Contains((Fwd $homeF) + '/' + (Split-Path -Leaf $repo)) -and $sF.Contains((Fwd (Get-FullPath $repo)))) "unchanged playbook path, new home: playbook paths stay intact (exit $c)"
+    # (paths of home B are not checked here: this machine.json names the playbook's parent as the old home)
+    $broken = (Fwd $homeF) + '/' + (Split-Path -Leaf $repo)
+    Check ($c -eq 0) "unchanged playbook path, new home: restore exits 0 (exit $c)"
+    Check (-not $sF.Contains($broken)) "unchanged playbook path, new home: no playbook path rewritten into the new home ($broken)"
+    Check ($sF.Contains((Fwd (Get-FullPath $repo)))) "unchanged playbook path, new home: the playbook path is still there ($(Fwd (Get-FullPath $repo)))"
 } finally {
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 }
