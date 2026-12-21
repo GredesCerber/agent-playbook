@@ -123,3 +123,4 @@ try {
 }
 if ($failures.Count) { "$($failures.Count) check(s) failed."; exit 1 }
 'All checks passed.'
+exit 0

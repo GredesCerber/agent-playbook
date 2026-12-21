@@ -219,3 +219,4 @@ $cloneAfter = (git -C $repo status --porcelain --untracked-files=all) -join "`n"
 Check ($cloneAfter -eq $cloneBefore) 'the real playbook clone is untouched by this test'
 if ($failures.Count) { "$($failures.Count) check(s) failed."; exit 1 }
 'All checks passed.'
+exit 0

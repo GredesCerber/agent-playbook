@@ -5,17 +5,15 @@ Updated: 2026-12-21, Claude Code
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
 
-## In progress (branch `three-layers`)
-1. Done: core without premium-model assumptions. Roles are model tiers and the advisor defaults to `opus`. Codex roles inherit the session model. The soft advisor rule is in core; the strict checkpoints are an expansion.
-2. Done: the status line and MCP cleanup moved to `expansions/`. Each expansion is a folder with a README, an optional `rules.md`, and a `settings.json` fragment with an `<EXPANSION>` placeholder.
-3. Next: the user's config as a sibling folder (not a clone of the playbook), found through a pointer written by install:
-   - `my/` per-agent rules;
-   - whole-file overrides in `my/agents` and `my/skills`;
-   - the playbook commit recorded on deploy.
-4. Then: `scripts/expansion.ps1 enable|disable|list`, which merges settings fragments idempotently, with a `.bak` and `-DryRun`.
-5. Then: more expansions moved in from the maintainer's own setup, each with a script: fast check on Stop, local CI in WSL with a toolchain installer, the weekly report, the config backup.
-6. A cold-start test by a new user on Claude Pro without premium models.
+## Done (merged into main 2026-12-21)
+The three-layer work from branch `three-layers`:
+- core without premium-model assumptions: roles are model tiers, the advisor defaults to `opus`, Codex roles inherit the session model, and the advisor rule in core is soft;
+- the user's config is a sibling folder found through a pointer, with `my/` rules and whole-file overrides, and the playbook commit recorded on deploy;
+- `scripts/expansion.ps1` switches expansions on and off: statusline, cleanup-mcp, advisor-checkpoints, fast-check, wsl-ci, weekly-report, backup, ecc;
+- a cold start by a new user on Claude Pro passed. Its findings were fixed: SETUP keeps a settings value the user already has, and ECC became an expansion.
 
+## Next
+- Watch the next new users' setups; fix what they trip on.
 ## Decisions
 - 2026-12-21: **Three layers.** Core rulebook, expansions, homebrew; the D&D model.
   - Strict rules that come with variants (for example, advisor checkpoints) are expansions.
