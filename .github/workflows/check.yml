@@ -21,7 +21,7 @@ jobs:
       - name: No personal folder in the public playbook
         run: if (Test-Path my) { Write-Error "my/ must never be committed to the public playbook"; exit 1 }
       - name: Example JSON parses
-        run: Get-ChildItem examples -Filter *.json | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null }
+        run: Get-ChildItem examples, expansions -Recurse -Filter *.json | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null }
       - name: Install into a throwaway home
         run: |
           $tmp = Join-Path $env:RUNNER_TEMP 'home'
@@ -30,7 +30,7 @@ jobs:
           (Get-Content examples/my-setup.template.md -Raw) -replace '<FILL:[^>]*>', 'test' | Set-Content (Join-Path $my 'setup.md')
           ./scripts/install.ps1 -TargetHome $tmp -MyDir $my -StarterDir (Join-Path $tmp 'starter')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($f in '.claude/CLAUDE.md', '.codex/AGENTS.md', '.claude/agents/advisor.md', '.claude/statusline.js', 'starter/AGENTS.md') {
+          foreach ($f in '.claude/CLAUDE.md', '.codex/AGENTS.md', '.claude/agents/advisor.md', 'starter/AGENTS.md') {
             if (-not (Test-Path (Join-Path $tmp $f))) { Write-Error "missing $f"; exit 1 }
           }
           foreach ($file in '.claude/CLAUDE.md', '.codex/AGENTS.md') {

@@ -14,6 +14,6 @@ You are a coding agent (Claude Code or Codex). The user asked you to set them up
 4. **Fill in `my/setup.md`** with the answers (replace every `<FILL: ...>`; set the projects map to the full path of `my/projects.md` or `none`). Show the filled block to the user, then commit and push to `origin` (their private repository). Never push to the `playbook` remote.
 5. **Install:** `pwsh -File scripts/install.ps1 [-StarterDir <folder>] -DryRun`, show the user what it will copy, then run it without `-DryRun`. If files were skipped because they differ, ask before re-running with `-Force` (it keeps `.bak` copies).
 6. **Settings:** show the settings the installer printed and offer to merge them into `~/.claude/settings.json`. Merge only after the user's "yes", keep every existing key, and make sure the file still parses.
-7. **Check:** ask the user to open a new chat and confirm the status line and the subagents (advisor, reader, scout).
+7. **Check:** ask the user to open a new chat and confirm the subagents (advisor, reader, scout).
 8. **Offer the optional modules** from `docs/optional-modules.md` in one short list (what each gives, one line). Build only the ones the user picks, each with its own "yes".
 9. **Report:** where the private repository is (link), what was installed, what the user still has to do by hand (for example Remote Control per folder in the Claude app). Log the setup as the first entry in `my/DEVLOG.md`.

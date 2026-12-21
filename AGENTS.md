@@ -3,7 +3,7 @@
 A public, generic setup for Claude Code and Codex: shared rules, subagent roles, a hand-over format and install scripts. Users turn a clone into their own PRIVATE `agent-config` (scripts/new-config-repo.ps1); their personal files live in `my/` there. See README.md.
 
 ## Run and test
-- No build. The scripts are PowerShell 7 (`pwsh`); the status line needs Node.js.
+- No build. The scripts are PowerShell 7 (`pwsh`); the status line expansion needs Node.js.
 - Test the scripts against a throwaway home folder, never your real one:
   `pwsh -File scripts/install.ps1 -TargetHome <temp home> -MyDir <temp my> -StarterDir <temp home>\starter`, with `<temp my>\setup.md` made from `examples/my-setup.template.md` with the FILL values replaced. CI (`.github/workflows/check.yml`) does the same on windows-latest.
 - JSON in `examples/` must parse.
@@ -11,7 +11,7 @@ A public, generic setup for Claude Code and Codex: shared rules, subagent roles,
 ## Layout
 - `instructions/` - sources of the global instructions (shared + per agent).
 - `agents/` - subagent definitions; `skills/` - skills; `starter/` - starter-folder instructions.
-- `scripts/` - install, deploy, cleanup; `statusline/`; `examples/` - settings to merge.
+- `scripts/` - install, update, deploy; `expansions/` - optional add-ons, one folder each; `examples/` - settings to merge.
 
 ## Conventions
 - English everywhere except `README.ru.md`, which mirrors `README.md`: change both together.

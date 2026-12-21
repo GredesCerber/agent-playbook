@@ -85,18 +85,17 @@ flowchart TD
 | `agents/claude/`, `agents/codex/` | Subagent definitions: advisor, reader, scout, Explore |
 | `skills/project-handoff/` | Skill and templates for `AGENTS.md` (stable rules) and `docs/STATUS.md` (current state) in every project |
 | `starter/` | Instructions for a folder where a chat for a new project starts: it creates the project, plans before writing code, and moves into the project folder |
-| `statusline/statusline.js` | Status line: model · context % · 5-hour and 7-day limits · folder · branch, coloured by usage |
+| `expansions/` | Optional add-ons, each switched on by itself: status line, MCP cleanup, strict advisor checkpoints |
 | `scripts/new-config-repo.ps1` | Makes your private `<you>/agent-config` from a clone of the playbook and adds `my/` |
-| `scripts/install.ps1` | Copies agents, skill and status line into place, deploys the instructions, prints the settings to merge |
+| `scripts/install.ps1` | Copies agents and skill into place, deploys the instructions, prints the settings to merge |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`; refuses to overwrite hand edits |
 | `scripts/update.ps1` | Merges the latest playbook into your copy and previews what the deploy would change |
-| `scripts/cleanup-mcp.ps1` | Windows: stops leftover chrome-devtools MCP servers from closed sessions |
-| `examples/` | Templates for `my/`, settings to merge (Opus main model, Sonnet subagents, the status line, "ask first" for force-push / prod deploy / DB reset, a deny list for `.env` files) |
+| `examples/` | Templates for `my/`, settings to merge (Sonnet subagents, "ask first" for force-push / prod deploy / DB reset, a deny list for `.env` files) |
 | `docs/optional-modules.md` | Optional modules, see below |
 
 ## Set up in 15 minutes
 
-Requirements: Windows with PowerShell 7 (`pwsh`), Git, the GitHub CLI (`gh`, signed in), Node.js (for the status line), Claude Code and/or Codex CLI. On macOS or Linux, follow the same steps by hand (the scripts are PowerShell).
+Requirements: Windows with PowerShell 7 (`pwsh`), Git, the GitHub CLI (`gh`, signed in), Node.js (for the status line expansion), Claude Code and/or Codex CLI. On macOS or Linux, follow the same steps by hand (the scripts are PowerShell).
 
 **Fastest:** open Claude Code or Codex in an empty folder and say *"Set me up from https://github.com/GredesCerber/agent-playbook, following its docs/SETUP-FOR-AGENTS.md"*. The agent asks a few questions and does the steps below, asking before it creates anything on GitHub.
 
@@ -116,8 +115,8 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, the GitHub CLI (`gh`, sig
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project
    ```
    Omit `-StarterDir` to skip the starter folder. The installer skips differing copies and stops on untracked or hand-edited global instructions. Review them before using `-Force`, which replaces files and saves `.bak` copies.
-4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: the hooks in `examples/hooks.cleanup-mcp.json`.
-5. **Open a new chat** and check it: the status line shows up, and asking "which subagents do you have?" lists advisor, reader and scout.
+4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: switch on expansions from `expansions/`.
+5. **Open a new chat** and check it: asking "which subagents do you have?" lists advisor, reader and scout.
 
 **Later:**
 - **Your own rule:** add it to `my/rules.md`, log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).

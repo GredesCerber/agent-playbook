@@ -4,7 +4,6 @@
 #   agents/claude/*.md          -> ~/.claude/agents/
 #   agents/codex/*.toml         -> ~/.codex/agents/
 #   skills/project-handoff/     -> ~/.claude/skills/project-handoff/ and ~/.agents/skills/project-handoff/ (Codex)
-#   statusline/statusline.js    -> ~/.claude/statusline.js
 #   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md from instructions/ + my/setup.md, starter folder)
 #   and prints the settings to merge into ~/.claude/settings.json.
 # It never edits settings.json. A file that exists and differs is left alone unless -Force
@@ -37,9 +36,6 @@ foreach ($root in '.claude\skills', '.agents\skills') {
     }
 }
 
-"Status line:"
-Copy-One (Join-Path $repo 'statusline\statusline.js') (Join-Path $homeDir '.claude\statusline.js')
-
 # Lock 2: in a private config repository (it has my/), install the pre-push check.
 $gitDir = Join-Path $repo '.git'
 if ((Test-Path (Join-Path $repo 'my')) -and (Test-Path $gitDir)) {
@@ -68,5 +64,5 @@ $snippet = (Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw)
 ""
 "Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
 $snippet
-"Optional, Windows only: examples\hooks.cleanup-mcp.json stops leftover chrome-devtools MCP servers (replace <PLAYBOOK> with $($repo -replace '\\', '/'))."
+"Optional expansions (status line, MCP cleanup and more): see expansions\; each README says how to switch it on."
 if ($deployStatus -ne 0) { "Instructions were NOT deployed (see the message above). Fix it and run scripts\deploy-instructions.ps1."; exit $deployStatus }
