@@ -77,8 +77,16 @@ if (-not $exists) {
     }
     Say "git clone $From $cfg"
     # Claude memory folders are named after long project paths: allow paths over 260 characters.
-    $out = git -c core.longpaths=true clone -q --recurse-submodules -c core.longpaths=true -- $From $cfg 2>&1
+    $out = git -c core.longpaths=true clone -q -c core.longpaths=true -- $From $cfg 2>&1
     if ($LASTEXITCODE -ne 0) { Stop-Restore "git clone failed: $($out -join ' ')" }
+    # Submodules (often private repositories) are a soft step: a machine not signed in to GitHub yet still restores the rest.
+    if (Test-Path (Join-Path $cfg '.gitmodules')) {
+        $out = git -C $cfg -c core.longpaths=true submodule update -q --init --recursive 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            Say "note: git submodule update failed ($($out -join ' ')); sign in (gh auth login), then run: git -C `"$cfg`" submodule update --init --recursive"
+            $byHand.Add("submodules: git -C `"$cfg`" submodule update --init --recursive (after signing in to GitHub)")
+        }
+    }
 } else {
     if ($From) { Say "note: $cfg exists, so -From is not used." }
     if ($NoPull) { Say "-NoPull: $cfg is used as it is (no pull, no clean-tree check)" }

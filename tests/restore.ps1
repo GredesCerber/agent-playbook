@@ -212,7 +212,15 @@ try {
     Check ($c -eq 1 -and $out -match 'restore\.extra\.ps1 exited 3') 'a failing my/restore.extra.ps1 makes the restore report a failure'
     Set-Content (Join-Path $cfgF 'my\restore.extra.ps1') ('Set-Content (Join-Path "' + $homeF + '" "naive-ran.txt") "ran"')   # no param block, no -DryRun
     $c = Run-Restore @('-ConfigDir', $cfgF, '-TargetHome', $homeF, '-NoPull', '-DryRun')
-    Check (-not (Test-Path (Join-Path $homeF 'naive-ran.txt')) -and $out -match 'would run') 'a dry run does not start a my/restore.extra.ps1 that has no -DryRun parameter'} finally {
+    Check (-not (Test-Path (Join-Path $homeF 'naive-ran.txt')) -and $out -match 'would run') 'a dry run does not start a my/restore.extra.ps1 that has no -DryRun parameter'    # ---- a submodule that cannot be fetched (private, not signed in) does not stop the restore ----
+    $subSrc = Join-Path $root 'sub-src'; git init -q $subSrc; git -C $subSrc config user.name t; git -C $subSrc config user.email t@example.invalid
+    Set-Content (Join-Path $subSrc 'a.txt') 'a'; git -C $subSrc add a.txt; git -C $subSrc commit -q -m a
+    git -C $cfgB -c protocol.file.allow=always submodule add -q $subSrc skills/sub 2>$null; git -C $cfgB commit -q -m 'add a submodule'
+    Remove-Item -Recurse -Force $subSrc
+    $homeH = Join-Path $root 'homeH'; New-Item -ItemType Directory -Force $homeH | Out-Null
+    $c = Run-Restore @('-From', $cfgB, '-ConfigDir', (Join-Path $root 'cfgH'), '-TargetHome', $homeH)
+    Check ($c -eq 0 -and $out -match 'submodule update failed' -and (Test-Path (Join-Path $homeH '.claude\settings.json'))) "an unreachable submodule is reported, the rest is restored (exit $c)"
+} finally {
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 }
 $cloneAfter = (git -C $repo status --porcelain --untracked-files=all) -join "`n"
