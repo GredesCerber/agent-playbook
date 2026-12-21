@@ -3,8 +3,9 @@
 #
 # - Opt-in twice: runs only when the git repo of the session's folder has scripts/check.ps1 AND that
 #   repo is on your allow-list, so a cloned foreign repo never gets its script run. The allow-list is
-#   <config>\fast-check-allow.txt (one repo folder per line) plus the folders in backticks in
-#   <config>\my\projects.md, if you keep a projects map. Kill switch: create ~/.claude/stop-check.off.
+#   <config>\fast-check-allow.txt (one repo folder per line) plus the folders in backticks in your
+#   projects map, if you keep one: the file named on the "Projects map" line of my\setup.md, or
+#   <config>\my\projects.md. Kill switch: create ~/.claude/stop-check.off.
 # - Verdicts are cached per repo by a tree key (HEAD + diff + untracked files, taken after the run,
 #   since a formatter in the check may change files). The same tree is never checked twice.
 # - Fail: exit 2 with the output tail on stderr; Claude Code feeds it back and the agent continues.
@@ -39,8 +40,17 @@ try {
     $listed = @()
     $allowFile = Join-Path $config 'fast-check-allow.txt'
     if (Test-Path $allowFile) { $listed += Get-Content $allowFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } }
-    $map = Join-Path $config 'my\projects.md'
-    if (Test-Path $map) { $listed += [regex]::Matches((Get-Content $map -Raw), '`([A-Za-z]:\\[^`]+)`') | ForEach-Object { $_.Groups[1].Value } }
+    # Projects map: the one named in my/setup.md ("Projects map" line), else my/projects.md.
+    $maps = @(Join-Path $config 'my\projects.md')
+    $setup = Join-Path $config 'my\setup.md'
+    if (Test-Path $setup) {
+        foreach ($line in Get-Content $setup | Where-Object { $_ -match 'Projects map' }) {
+            if ($line -match '`([A-Za-z]:\\[^`]+)`') { $maps += $Matches[1]; break }
+        }
+    }
+    foreach ($map in $maps | Select-Object -Unique) {
+        if (Test-Path $map) { $listed += [regex]::Matches((Get-Content $map -Raw), '`([A-Za-z]:\\[^`]+)`') | ForEach-Object { $_.Groups[1].Value } }
+    }
     $listed = $listed | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') }
     $common = (& git -C $root rev-parse --path-format=absolute --git-common-dir 2>$null).Trim()
     $mainRoot = [IO.Path]::GetFullPath((Split-Path $common -Parent))

@@ -33,9 +33,13 @@ try {
     $listedRepo = New-Repo 'listed' $body
     $unlisted = New-Repo 'unlisted' $body
     $viaMap = New-Repo 'via-map' $body
+    $viaSetup = New-Repo 'via-setup' $body
     Set-Content (Join-Path $root 'listed\.gitignore') 'out.log'
     Set-Content (Join-Path $cfg 'fast-check-allow.txt') "# test`n$listedRepo`n$none"
     Set-Content (Join-Path $cfg 'my\projects.md') "| p | ``$viaMap`` |"
+    $extMap = Join-Path $root 'elsewhere-projects.md'
+    Set-Content $extMap "| q | ``$viaSetup`` |"
+    Add-Content (Join-Path $cfg 'my\setup.md') "- **Projects map:** ``$extMap``."
 
     Check ((Hook $none) -eq 0) 'no scripts/check.ps1: nothing runs'
     Check ((Hook $unlisted) -eq 0 -and -not (Test-Path (Join-Path $unlisted 'out.log'))) 'not on the allow-list: the check never runs'
@@ -43,6 +47,7 @@ try {
     Remove-Item (Join-Path $listedRepo 'out.log')
     Check ((Hook $listedRepo) -eq 0 -and -not (Test-Path (Join-Path $listedRepo 'out.log'))) 'same tree again: cached, not rerun'
     Check ((Hook $viaMap) -eq 0 -and (Test-Path (Join-Path $viaMap 'out.log'))) 'a folder in my/projects.md counts as listed'
+    Check ((Hook $viaSetup) -eq 0 -and (Test-Path (Join-Path $viaSetup 'out.log'))) 'a folder in the map named in my/setup.md counts as listed'
 
     Set-Content (Join-Path $listedRepo 'src\a.txt') 'bad'
     $c = Hook $listedRepo
