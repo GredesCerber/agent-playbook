@@ -31,4 +31,4 @@ jobs:
       - name: Weekly report
         run: ./tests/weekly-report.ps1
       - name: Backup guards
-        run: ./tests/backup.ps1
+        run: ./tests/config-backup.ps1

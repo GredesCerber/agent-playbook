@@ -30,7 +30,7 @@ $expRoot = Join-Path $repo 'expansions'
 $listFile = Join-Path $ConfigDir 'expansions.txt'
 $settingsFile = Join-Path $TargetHome '.claude\settings.json'
 
-function Get-Enabled { if (Test-Path $listFile) { @(Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' }) } else { @() } }
+function Get-Enabled { if (Test-Path $listFile) { @(Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { if ($_ -eq 'backup') { 'config-backup' } else { $_ } }) } else { @() } }
 function Save-Enabled([string[]]$names) {
     if ($DryRun) { return }
     [IO.File]::WriteAllText($listFile, ("# Enabled agent-playbook expansions, one per line (managed by scripts/expansion.ps1)`n" + (($names | Sort-Object -Unique) -join "`n") + "`n"), $utf8)
@@ -47,6 +47,9 @@ if ($Action -eq 'list') {
 }
 
 if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an expansion (see: expansion.ps1 list)."; exit 1 }
+# Renamed expansions: the old name still works, and the enabled list is moved to the new one.
+$renamed = @{ 'backup' = 'config-backup' }
+if ($renamed.ContainsKey($Name)) { "note: '$Name' is now '$($renamed[$Name])'"; $Name = $renamed[$Name] }
 $dir = Join-Path $expRoot $Name
 if (-not (Test-Path $dir)) { "STOP - no expansion '$Name' in $expRoot."; exit 1 }
 $dirFwd = (Get-FullPath $dir) -replace '\\', '/'

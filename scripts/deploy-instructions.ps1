@@ -53,7 +53,7 @@ function Get-RulesText([string]$file) {
 # Enabled expansions (<config>\expansions.txt, managed by expansion.ps1) add their rules.md here.
 $listFile = Join-Path $ConfigDir 'expansions.txt'
 if (Test-Path $listFile) {
-    foreach ($exp in Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' }) {
+    foreach ($exp in Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { if ($_ -eq 'backup') { 'config-backup' } else { $_ } }) {   # backup was renamed to config-backup
         $expDir = Join-Path $repo "expansions\$exp"
         if (-not (Test-Path $expDir)) { "STOP - expansion '$exp' is enabled in $listFile but missing from the playbook. Run scripts/expansion.ps1 disable $exp."; exit 1 }
         $expRules = Get-RulesText (Join-Path $expDir 'rules.md')

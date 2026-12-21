@@ -7,7 +7,7 @@
 #   1. creates <ConfigDir>\my\ from the templates: setup.md (fill it in), rules.md, rules.claude.md,
 #      rules.codex.md, projects.md, DEVLOG.md, and empty agents\ and skills\ folders for whole-file overrides;
 #   2. writes the pointer <home>\.agent-playbook\config.json, so every script finds the folder.
-# It never creates a GitHub repository. To back the folder up, see the backup expansion.
+# It never creates a GitHub repository. To back the folder up, see the config-backup expansion.
 param([string]$ConfigDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot

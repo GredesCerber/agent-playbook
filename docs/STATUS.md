@@ -23,7 +23,7 @@ The three-layer work from branch `three-layers`:
   - Reviewed by two models from different vendors.
 - 2026-12-21: **No pinned premium models in core.** Defaults must work on the cheapest Claude plan; stronger models are a user override.
 - 2026-12-19: Fresh history, not a filtered copy of a private repo, so nothing personal can survive in old commits.
-- 2026-12-19: A visibility check and a pre-push lock guard the private config. Under the sibling model they move into the backup expansion; the agent rules against making the config public stay in core.
+- 2026-12-19: A visibility check and a pre-push lock guard the private config. Under the sibling model they move into the config-backup expansion; the agent rules against making the config public stay in core.
 
 ## Superseded
 - 2026-12-19 private copy by clone plus a `update.ps1` merge: replaced by sibling folders (step 3).

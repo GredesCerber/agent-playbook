@@ -8,7 +8,7 @@ The core setup (README) works on its own. Everything a module adds that is perso
 | [Dispatcher and project chats](#dispatcher-and-project-chats) | talk to one chat (also from the phone) that routes work to the right project's chat | Claude desktop app, Remote Control |
 | [Read-only copy of the rules in the cloud](#read-only-copy-of-the-rules-in-the-cloud) | cloud chats and the dispatcher read the same map and rules as local chats | a synced cloud folder (Google Drive, OneDrive, Dropbox) or a private repository |
 | [Plan before code](#plan-before-code) | new projects start with a reviewed plan instead of code | the starter folder (already included) |
-| [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository (the backup expansion will bring it) |
+| [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository (the config-backup expansion will bring it) |
 | [Weekly report](#weekly-report) | one file a week: old drafts to clean, big build folders, unpushed projects, GitHub Actions minutes (an expansion now) | Windows Task Scheduler |
 
 ## Projects map
@@ -42,13 +42,13 @@ Already in [`starter/AGENTS.md`](../starter/AGENTS.md), step 7: before any code,
 
 ## Config backup with auto-commit
 
-Now shipped as the [backup expansion](../expansions/backup/README.md): after every turn a Stop hook copies your Claude Code and Codex config (`settings.json`, `keybindings.json`, agents, a filtered `config.toml`, `hooks.json`) into `backup/` of your private config folder, commits and pushes. Credentials and session history are never read.
+Now shipped as the [config-backup expansion](../expansions/config-backup/README.md): after every turn a Stop hook copies your Claude Code and Codex config (`settings.json`, `keybindings.json`, agents, a filtered `config.toml`, `hooks.json`) into `backup/` of your private config folder, commits and pushes. Credentials and session history are never read.
 
 - **Private only:** `make-private-repo.ps1` creates the GitHub repository as PRIVATE and installs a pre-push lock (pushes go only to `origin`, and only while GitHub reports it PRIVATE; it fails closed).
 - **Guards:** a secret scan on every added line, a stop when a run would delete more than 15 files or a mirrored folder is missing, a pause while `.restore-in-progress` exists, and root checks that refuse to run in the wrong folder.
 - **Log:** changes nobody described get an automatic "auto-sync" entry in `my/DEVLOG.md`; a failed run leaves a `.sync-failed` marker a status line can show.
 
-**Switch on:** `pwsh -File expansions/backup/make-private-repo.ps1`, then `pwsh -File scripts/expansion.ps1 enable backup`.
+**Switch on:** `pwsh -File expansions/config-backup/make-private-repo.ps1`, then `pwsh -File scripts/expansion.ps1 enable config-backup`.
 ## Weekly report
 
 Now shipped as the [weekly-report expansion](../expansions/weekly-report/README.md): one Markdown file a week, report-only unless `-Apply`. It covers:

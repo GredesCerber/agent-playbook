@@ -11,7 +11,7 @@
 # - Root guards, checked before anything is copied or staged (fail closed, exit 1, nothing written
 #   into a foreign folder): the config folder has my/, is outside the playbook clone, is the root of
 #   its own git repository, its origin is not an agent-playbook URL, and the pre-push lock
-#   (expansions/backup/pre-push) is installed. Whether GitHub says the repo is PRIVATE is checked by
+#   (expansions/config-backup/pre-push) is installed. Whether GitHub says the repo is PRIVATE is checked by
 #   that lock at push time, not on every turn.
 # - While <config>/.restore-in-progress exists the script does nothing.
 # - It copies only the allow-list below. Credentials (auth.json, .credentials.json) and sessions
@@ -44,18 +44,18 @@ if (Test-Path (Join-Path $cfg '.restore-in-progress')) { exit 0 }
 
 $top = (git -C $cfg rev-parse --show-toplevel 2>$null) -join ''
 if ($LASTEXITCODE -ne 0 -or -not $top -or (Get-FullPath $top) -ine $cfg) {
-    Stop-Guard "$cfg is not the root of a git repository. Run expansions/backup/make-private-repo.ps1 first."
+    Stop-Guard "$cfg is not the root of a git repository. Run expansions/config-backup/make-private-repo.ps1 first."
 }
 $origin = (git -C $cfg remote get-url origin 2>$null) -join ''
 if ($origin -match 'agent-playbook') { Stop-Guard "origin of the config repo is the public playbook ($origin)." }
-if (-not $origin -and -not $NoPush) { Stop-Guard "the config repo has no origin. Run expansions/backup/make-private-repo.ps1 first." }
+if (-not $origin -and -not $NoPush) { Stop-Guard "the config repo has no origin. Run expansions/config-backup/make-private-repo.ps1 first." }
 
 $failed  = Join-Path $cfg '.sync-failed'
 $blocked = Join-Path $cfg '.sync-blocked'
 $stamp   = Join-Path $cfg '.last-sync'
 $lock    = Join-Path $cfg '.sync.lock'
 
-# The push lock must be the one git really runs (same content as expansions/backup/pre-push; line
+# The push lock must be the one git really runs (same content as expansions/config-backup/pre-push; line
 # endings do not count, a CRLF copy would break the shell script, so it is treated as missing).
 function Get-LfHash([string]$path) {
     $bytes = [IO.File]::ReadAllBytes($path)
@@ -65,8 +65,8 @@ function Get-LfHash([string]$path) {
 $lockSrc = Join-Path $here 'pre-push'
 $hook = (git -C $cfg rev-parse --path-format=absolute --git-path hooks/pre-push 2>$null) -join ''
 if (-not $hook -or -not (Test-Path $hook) -or (Get-LfHash $hook) -ne (Get-LfHash $lockSrc) -or ([IO.File]::ReadAllBytes($hook) -contains 13)) {
-    "$(Get-Date -Format s) push lock missing or changed ($hook): run expansions/backup/make-private-repo.ps1" | Set-Content $failed
-    Stop-Guard "the pre-push lock is not installed in the config repo ($hook). Run expansions/backup/make-private-repo.ps1."
+    "$(Get-Date -Format s) push lock missing or changed ($hook): run expansions/config-backup/make-private-repo.ps1" | Set-Content $failed
+    Stop-Guard "the pre-push lock is not installed in the config repo ($hook). Run expansions/config-backup/make-private-repo.ps1."
 }
 
 # ---- allow-list ----

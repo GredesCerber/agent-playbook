@@ -141,6 +141,12 @@ try {
         Check ($script:code -ne 0 -and $out -match 'env\.CLAUDE_CODE_SUBAGENT_MODEL') 'an existing sonnet stops lean and names the entry'
     }
 
+    Add-Content (Join-Path $cfg 'expansions.txt') 'backup'
+    $out = Exp list
+    Check ($out -match 'config-backup' -and $out -notmatch 'MISSING') 'an old ''backup'' entry is read as config-backup'
+    & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude | Out-Null
+    Check ($LASTEXITCODE -eq 0) 'deploy accepts the old name backup'
+
     $out = Exp enable no-such-thing
     Check ($script:code -ne 0) 'an unknown expansion is refused'
 } finally {

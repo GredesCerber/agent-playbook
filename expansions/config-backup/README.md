@@ -21,10 +21,10 @@ After every turn, copies your Claude Code and Codex configuration into your priv
 **Adds:** `settings.json`, an async `Stop` hook running `backup.ps1` (timeout 60 s); `make-private-repo.ps1`; the `pre-push` lock.
 
 **Switch on:**
-1. `pwsh -File expansions/backup/make-private-repo.ps1` (try `-DryRun` first; `-Name` sets the repository name, default `agent-config`). It creates the private repository, installs the lock and makes the first backup.
-2. `pwsh -File scripts/expansion.ps1 enable backup`
+1. `pwsh -File expansions/config-backup/make-private-repo.ps1` (try `-DryRun` first; `-Name` sets the repository name, default `agent-config`). It creates the private repository, installs the lock and makes the first backup.
+2. `pwsh -File scripts/expansion.ps1 enable config-backup`
 
-Run a backup by hand: `pwsh -File expansions/backup/backup.ps1 -Force`. `-NoPush` commits only.
+Run a backup by hand: `pwsh -File expansions/config-backup/backup.ps1 -Force`. `-NoPush` commits only.
 
 **Restore on a new machine:**
 1. Clone the playbook, then clone your config repository next to it (never inside it).

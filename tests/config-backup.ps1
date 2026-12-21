@@ -1,11 +1,11 @@
-# Checks expansions/backup (backup.ps1, make-private-repo.ps1's lock, pre-push) against a throwaway
+# Checks expansions/config-backup (backup.ps1, make-private-repo.ps1's lock, pre-push) against a throwaway
 # home, throwaway config repos and local bare repos. Nothing touches the real home, the real config
 # folder or GitHub, and nothing is created inside the real playbook clone.
-# Run by CI and by hand: pwsh -File tests/backup.ps1
+# Run by CI and by hand: pwsh -File tests/config-backup.ps1
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$backup = Join-Path $repo 'expansions\backup\backup.ps1'
-$prePush = Join-Path $repo 'expansions\backup\pre-push'
+$backup = Join-Path $repo 'expansions\config-backup\backup.ps1'
+$prePush = Join-Path $repo 'expansions\config-backup\pre-push'
 $root = Join-Path ([IO.Path]::GetTempPath()) "playbook-bk-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $homeDir = Join-Path $root 'home'
 $failures = [Collections.Generic.List[string]]::new()
@@ -180,11 +180,11 @@ try {
     $fake = Join-Path $root 'fake-playbook'
     New-Item -ItemType Directory -Force (Join-Path $fake 'scripts'), (Join-Path $fake 'expansions') | Out-Null
     Copy-Item (Join-Path $repo 'scripts\lib') (Join-Path $fake 'scripts\lib') -Recurse
-    Copy-Item (Join-Path $repo 'expansions\backup') (Join-Path $fake 'expansions\backup') -Recurse
+    Copy-Item (Join-Path $repo 'expansions\config-backup') (Join-Path $fake 'expansions\config-backup') -Recurse
     $inside = Join-Path $fake 'my-config'
     New-Item -ItemType Directory -Force (Join-Path $inside 'my') | Out-Null
     git -C $inside init -q
-    Check ((Run-Backup $inside @() (Join-Path $fake 'expansions\backup\backup.ps1')) -eq 1 -and $script:out -match 'playbook' -and -not (Test-Path (Join-Path $inside 'backup'))) 'guard: config folder inside the playbook clone -> refused'
+    Check ((Run-Backup $inside @() (Join-Path $fake 'expansions\config-backup\backup.ps1')) -eq 1 -and $script:out -match 'playbook' -and -not (Test-Path (Join-Path $inside 'backup'))) 'guard: config folder inside the playbook clone -> refused'
 
     # --- a secret added and removed again in unpushed commits still blocks the push ---
     $s = New-Config 'cfg-history'

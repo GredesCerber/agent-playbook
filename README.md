@@ -7,7 +7,7 @@ A ready-to-use setup for running **Claude Code** and **Codex** as a small team i
 **How you use it:** you keep two sibling folders. The **playbook clone** (this repository) stays untouched and updates with one command. Your **private config folder** holds everything that is yours: your folders and language, your projects map, your own rules, a log of changes. The scripts read the playbook, add your files on top, and install the result into `~/.claude` and `~/.codex`. A playbook update never conflicts with your files, because they are not in the clone.
 
 > [!CAUTION]
-> **Your config folder is personal and must stay private.** It holds your folders, projects and rules. Never put it in a public repository, and never copy files from `my/` to public places (issues, gists, forks, chats with others). The core setup creates no GitHub repository. The locks for backing the folder up to GitHub (a private-only check and a pre-push hook) come with the backup expansion; until then, if you back it up to GitHub yourself, make that repository private. The agent rules also forbid copying `my/` to public places.
+> **Your config folder is personal and must stay private.** It holds your folders, projects and rules. Never put it in a public repository, and never copy files from `my/` to public places (issues, gists, forks, chats with others). The core setup creates no GitHub repository. The locks for backing the folder up to GitHub (a private-only check and a pre-push hook) come with the config-backup expansion; until then, if you back it up to GitHub yourself, make that repository private. The agent rules also forbid copying `my/` to public places.
 
 ## 1. From playbook to your machine
 
@@ -132,7 +132,7 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
 - **fast-check:** before a turn ends, runs the project's `scripts/check.ps1` and sends a failure back to the agent (allow-listed projects only).
 - **wsl-ci:** runs a project's full CI on a clean copy of a commit inside WSL before you push, plus a WSL toolchain installer (`-Check`, `-Update`).
 - **weekly-report:** a weekly Markdown report: old drafts to clean (moved to a trash folder only with -Apply), big build folders, unpushed projects, Codex instruction size, GitHub Actions minutes.
-- **backup:** after every turn, copies your Claude Code and Codex config into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
+- **config-backup:** after every turn, copies your Claude Code and Codex config into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
 - **ecc** (Claude Code): installs the third-party ECC plugin (language reviewers, build fixers, many skills), pinned to one reviewed commit, with its most intrusive hooks switched off. It costs context in every session; read its README first.
 - **lean:** for Claude Pro and other tight plans: subagents default to Haiku and the rules keep the code in a Sonnet main chat, the advisor to once per task. Pair it with the ECC `minimal` hook profile.
@@ -145,7 +145,7 @@ Parts of the same working setup that depend on your machine or accounts, so they
 - **Dispatcher and project chats:** one chat (also from the phone, via the Claude app's Remote Control) routes requests to each project's own chat.
 - **Read-only copy of the rules in the cloud:** cloud chats read the same map and notes as local ones.
 - **Plan before code:** new projects start with an advisor-reviewed plan (already in `starter/`).
-- **Config backup with auto-commit:** every change to your `~/.claude` and `~/.codex` config is versioned in your private config folder (to be shipped as the backup expansion).
+- **Config backup with auto-commit:** every change to your `~/.claude` and `~/.codex` config is versioned in your private config folder (to be shipped as the config-backup expansion).
 - **Weekly report:** old drafts to clean, unpushed repositories, GitHub Actions minutes with a month-end forecast, advisor use per project.
 
 ## Customising

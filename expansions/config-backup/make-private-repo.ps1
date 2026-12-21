@@ -1,12 +1,12 @@
 # Turns your config folder into a git repository with a PRIVATE GitHub remote, so the backup
 # expansion has somewhere safe to push.
-#   pwsh -File expansions/backup/make-private-repo.ps1 [-Name agent-config] [-DryRun] [-ConfigDir <folder>]
+#   pwsh -File expansions/config-backup/make-private-repo.ps1 [-Name agent-config] [-DryRun] [-ConfigDir <folder>]
 # What it does:
 #   1. git init in the config folder, if it is not a repository yet;
 #   2. creates <you>/<Name> on GitHub as a PRIVATE repository and adds it as "origin"
 #      (when origin already exists it must be PRIVATE, or this stops);
 #   3. checks that GitHub reports it as PRIVATE, and stops if not;
-#   4. installs the pre-push lock (expansions/backup/pre-push) into the config repo's .git/hooks:
+#   4. installs the pre-push lock (expansions/config-backup/pre-push) into the config repo's .git/hooks:
 #      pushes go only to origin, and only while GitHub reports it PRIVATE;
 #   5. only then makes the first backup (backup.ps1 -Force): secret scan, commit, push.
 # Refuses when the config folder is inside the playbook clone (the playbook is public).
@@ -102,4 +102,4 @@ Invoke-Step 'first backup: secret scan, commit, push' {
 if ($DryRun) { exit 0 }
 ""
 "Your config repository is PRIVATE and holds personal data. Never make it public, never fork or mirror it publicly."
-"Next: pwsh -File scripts/expansion.ps1 enable backup"
+"Next: pwsh -File scripts/expansion.ps1 enable config-backup"

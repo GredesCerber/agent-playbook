@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
-// The backup expansion leaves <config>/.sync-failed when a commit or push failed; the config
+// The config-backup expansion leaves <config>/.sync-failed when a commit or push failed; the config
 // folder comes from the playbook pointer. Read once per call; any error just hides the warning.
 function backupFailed() {
   try {
