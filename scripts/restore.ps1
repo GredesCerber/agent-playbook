@@ -76,7 +76,8 @@ if (-not $exists) {
         exit 0
     }
     Say "git clone $From $cfg"
-    $out = git clone -q --recurse-submodules -- $From $cfg 2>&1
+    # Claude memory folders are named after long project paths: allow paths over 260 characters.
+    $out = git -c core.longpaths=true clone -q --recurse-submodules -c core.longpaths=true -- $From $cfg 2>&1
     if ($LASTEXITCODE -ne 0) { Stop-Restore "git clone failed: $($out -join ' ')" }
 } else {
     if ($From) { Say "note: $cfg exists, so -From is not used." }
