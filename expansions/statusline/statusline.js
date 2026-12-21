@@ -1,6 +1,17 @@
 // Claude Code status line: model · context used · 5h / 7d plan limits · folder · branch
 // Claude Code pipes a JSON object to stdin; see https://code.claude.com/docs/en/statusline
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+// The backup expansion leaves <config>/.sync-failed when a commit or push failed; the config
+// folder comes from the playbook pointer. Read once per call; any error just hides the warning.
+function backupFailed() {
+  try {
+    const ptr = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.agent-playbook', 'config.json'), 'utf8'));
+    return Boolean(ptr.configDir) && fs.existsSync(path.join(ptr.configDir, '.sync-failed'));
+  } catch { return false; }
+}
 
 let input = '';
 process.stdin.on('data', (d) => (input += d)).on('end', () => {
@@ -23,6 +34,7 @@ process.stdin.on('data', (d) => (input += d)).on('end', () => {
     pctPart('7d', j.rate_limits?.seven_day?.used_percentage),
     dir && path.basename(dir),
     j.worktree?.branch,
+    backupFailed() && '\x1b[31mbackup failed\x1b[0m',
   ].filter(Boolean);
 
   process.stdout.write(parts.join(' · '));
