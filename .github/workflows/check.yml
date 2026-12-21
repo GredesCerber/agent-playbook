@@ -28,3 +28,5 @@ jobs:
         run: ./tests/expansions.ps1
       - name: Fast-check hook
         run: ./tests/fast-check.ps1
+      - name: Weekly report
+        run: ./tests/weekly-report.ps1

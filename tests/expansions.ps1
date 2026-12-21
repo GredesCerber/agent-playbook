@@ -31,7 +31,7 @@ try {
 {
   "model": "sonnet",
   "note": "2026-12-21T10:00:00Z",
-  "text": "Привет / <tag> & \"quotes\"",
+  "text": "Grüße € 日本 / <tag> & \"quotes\"",
   "permissions": { "allow": ["Read"], "deny": [] },
   "hooks": {
     "Stop": [ { "hooks": [ { "type": "command", "command": "echo mine", "timeout": 5 } ] } ],

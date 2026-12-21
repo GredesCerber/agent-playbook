@@ -9,7 +9,7 @@ The core setup (README) works on its own. Everything a module adds that is perso
 | [Read-only copy of the rules in the cloud](#read-only-copy-of-the-rules-in-the-cloud) | cloud chats and the dispatcher read the same map and rules as local chats | a synced cloud folder (Google Drive, OneDrive, Dropbox) or a private repository |
 | [Plan before code](#plan-before-code) | new projects start with a reviewed plan instead of code | the starter folder (already included) |
 | [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository (the backup expansion will bring it) |
-| [Weekly report](#weekly-report) | one file a week: old drafts to clean, GitHub Actions minutes, advisor use | Windows Task Scheduler (or cron) |
+| [Weekly report](#weekly-report) | one file a week: old drafts to clean, big build folders, unpushed projects, GitHub Actions minutes (an expansion now) | Windows Task Scheduler |
 
 ## Projects map
 
@@ -51,13 +51,14 @@ Not shipped as a script on purpose: a hook that commits and pushes after every t
 
 ## Weekly report
 
-A scheduled script (report-only by default) writes one Markdown file a week. Sections that proved useful:
-- **Work folder:** drafts and logs older than N days that can go (with an `-Apply` switch that moves them to a trash folder, never deletes outright, and never touches folders with `.git` or a `.keep` file).
-- **Finished files left in chat scratch folders**, which are deleted together with the chat.
-- **Repositories with unpushed commits or no remote.**
-- **GitHub Actions minutes this month** in private repositories (free plan: 2000 a month; Windows counts double, macOS ten times), with the month-end pace and a warning above 70%.
-- **Advisor use per project** in the last 7 days, counted from the Claude Code transcripts. It shows whether the advisor checkpoints are actually followed: in practice they are skipped exactly in the projects with the most edits.
-- **Projects missing from the projects map.**
+Now shipped as the [weekly-report expansion](../expansions/weekly-report/README.md): one Markdown file a week, report-only unless `-Apply`. It covers:
+- old drafts in the work folder (`-Apply` moves them to a trash folder, never deletes; `.git` and `.keep` protect a folder);
+- big build folders;
+- projects with unpushed commits or no remote;
+- Codex instruction size;
+- GitHub Actions minutes.
 
-**Switch on:** paste to your agent:
-> Build a weekly report script for me (PowerShell, report-only unless `-Apply`) with these sections: <pick from the list above>. My work folder is <path>. For Actions minutes use `gh api` on runs and jobs of my private repositories this month, rounding each job up to a minute with the Windows x2 and macOS x10 multipliers. For advisor use, count `advisor` subagent calls per project folder in `~/.claude/projects/*/*.jsonl` from the last 7 days. Run it once and show me the report, then propose a Task Scheduler entry for Sunday noon, report-only, and add it only after I say yes.
+**Switch on:** `pwsh -File scripts/expansion.ps1 enable weekly-report`, then `pwsh -File expansions/weekly-report/register.ps1` for a Sunday task.
+
+**More sections you can add yourself** (paste to your agent):
+> Add a section to my weekly report: <finished files left in chat scratch folders, which are deleted with the chat | advisor subagent calls per project in the last 7 days, counted from `~/.claude/projects/*/*.jsonl` | projects missing from my projects map>. Keep it report-only.
