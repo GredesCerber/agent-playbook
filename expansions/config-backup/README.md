@@ -11,9 +11,10 @@ After every turn, copies your Claude Code and Codex configuration into your priv
 - **Delete guard.** If a run would delete more than 15 tracked files, or a mirrored folder is missing at home (a half-restored machine), it stops instead of wiping the backup.
 - **Allow-list.** Only these are read: `~/.claude/settings.json`, `keybindings.json`, `agents/`; `~/.codex/config.toml` (filtered: app-managed sections, machine paths, MCP `env` and header tables and any key named like a token or password are dropped), `hooks.json`, `agents/`. Credentials (`auth.json`, `.credentials.json`) and session history are never read. Generated `CLAUDE.md` and `AGENTS.md` are not backed up: they are rebuilt from the playbook.
 - **Cheap.** When nothing changed it exits after a few file checks and git calls.
-- **Restore-safe.** While `<config>/.restore-in-progress` exists it does nothing.
+- **Restore-safe.** While `<config>/.restore-in-progress` exists it does nothing (when the marker is an hour old or older it writes `.sync-failed` and stops: a restore crashed).
 
 **What you get:**
+- `backup/machine.json`: this machine's home, playbook clone and config folder, so a restore can rewrite paths;
 - the copy in `<config>/backup/claude` and `<config>/backup/codex`, and Claude's per-project memory in `<config>/backup/memory/<project key>/` (a key that is gone at home is kept), one commit per change, pushed;
 - an "auto-sync" entry in `my/DEVLOG.md` (or `DEVLOG.md` at the config folder's root if `my/` has none) when a backup commit has changes nobody logged (an agent that changes the setup on purpose writes its own entry);
 - `<config>/.sync-failed` when a run failed (guard, secret, commit or push). A status line can show it; the next run retries and clears it on success.
@@ -26,8 +27,4 @@ After every turn, copies your Claude Code and Codex configuration into your priv
 
 Run a backup by hand: `pwsh -File expansions/config-backup/backup.ps1 -Force`. `-NoPush` commits only.
 
-**Restore on a new machine:**
-1. Clone the playbook, then clone your config repository next to it (never inside it).
-2. `pwsh -File scripts/init-config.ps1 -ConfigDir <your cloned config folder>`, then `pwsh -File scripts/install.ps1`.
-3. Look at `backup/claude/settings.json`, and copy it back to `~/.claude/settings.json` by hand after reviewing it (it has paths and permissions of the old machine). Do the same for `backup/codex/config.filtered.toml` if you use Codex. Copy each `backup/memory/<key>/` folder to `~/.claude/projects/<key>/memory/` to bring Claude's memory back.
-4. Run `make-private-repo.ps1` again to put the push lock into the fresh clone; it reuses the existing private `origin`.
+**Restore on a new machine:** clone the playbook, then run `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (try `-DryRun` first; for a private repo `git` must be able to clone it, for example after `gh auth login`). It clones the config repo (or fast-forwards an existing, clean one), writes the pointer, rewrites the old machine's paths in `settings.json`, `keybindings.json` and Codex `hooks.json` to this machine's (from `backup/machine.json`, which every backup writes), restores agents and Claude memory (only files that are missing, never overwritten), writes `~/.codex/config.toml` when it is absent, runs `install.ps1`, enables every expansion in `expansions.txt` and installs the push lock. A settings file that already exists and differs is kept (rerun with `-Force` to replace it; a `.bak` stays). While it runs, `<config>/.restore-in-progress` keeps the backup idle; a marker older than an hour makes the backup write `.sync-failed` (a restore crashed). Stays manual: sign-ins (Claude Code, Codex, `gh`), Remote Control per folder, `.env` files, connectors, and merging `~/.codex/config.toml` when one already exists. Memory keys encode the old machine's folder paths, so they match only where a project sits in the same folder.

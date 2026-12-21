@@ -1,0 +1,301 @@
+# Restores your setup on a new or reinstalled machine from your private config repository.
+#   pwsh -File scripts/restore.ps1 -From <your private config repo URL> [-ConfigDir <folder>] [-DryRun] [-Force]
+# Run it from a fresh clone of the playbook. Needs git, and gh / git signed in when the repo is private.
+# It is the reverse of the config-backup expansion and runs by hand, never from a hook. Steps:
+#   1. clones the config repo into -ConfigDir (default: agent-config next to the playbook clone), or,
+#      when that folder exists, checks it is a clean git repository and fast-forwards it;
+#   2. keeps the marker files out of git status and creates <config>/.restore-in-progress, so the
+#      backup does nothing until the restore is over (removed at the end; left in place when the
+#      restore had to stop half way);
+#   3. runs scripts/init-config.ps1 (the pointer ~/.agent-playbook/config.json; existing my/ files are kept,
+#      missing template files are added);
+#   4. rewrites machine paths of the old machine (backup/machine.json) to this machine's;
+#   5. ~/.claude/settings.json, keybindings.json and ~/.codex/hooks.json: written when missing,
+#      kept when they differ (the report lists them; -Force replaces them and keeps a .bak);
+#   6. runs scripts/install.ps1 (agents, skills, global instructions);
+#   7. agents of Claude and Codex that install.ps1 does not provide: only missing files are copied;
+#   8. ~/.codex/config.toml: written from the filtered copy when missing, otherwise left for you to merge;
+#   9. Claude memory: only files missing at home are copied, never overwritten;
+#  10. enables every expansion in <config>/expansions.txt, one by one (a failure is reported and the
+#      rest goes on);
+#  11. installs the config repo's push lock when config-backup is enabled.
+# -Force: replaces differing settings files (with a .bak), repoints the pointer when it names another
+# config folder, and lets install.ps1 replace hand-edited agents and instructions (it keeps .bak copies).
+# -DryRun changes nothing: it prints what each step would do (on a fresh machine only the clone, since the
+# later steps read the cloned files). Exit 0 when all went well, 1 otherwise.
+# It never creates a GitHub repository and never reads credentials.
+param([string]$From, [string]$ConfigDir, [string]$TargetHome = $HOME, [switch]$DryRun, [switch]$Force)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'lib\config.ps1')
+$utf8 = [Text.UTF8Encoding]::new($false)
+$repoFull = Get-FullPath $repo
+$TargetHome = Get-FullPath $TargetHome
+$prefix = if ($DryRun) { 'would: ' } else { '' }
+
+$failures = [Collections.Generic.List[string]]::new()
+$kept = [Collections.Generic.List[string]]::new()
+$byHand = [Collections.Generic.List[string]]::new()
+$restored = [Collections.Generic.List[string]]::new()
+$marker = $null; $markerMade = $false
+
+function Say([string]$m) { Write-Host $m }
+function Step([string]$title) { Write-Host ''; Write-Host "== $title" }
+function Finish([int]$code) {
+    if ($script:markerMade) {
+        if ($script:aborted) {
+            Say "The restore stopped half way: $($script:marker) was left in place, so the backup stays idle (after an hour it reports it). Fix the cause and run restore.ps1 again, or delete the marker after checking."
+        } else {
+            Remove-Item $script:marker -Force -ErrorAction SilentlyContinue
+            Say "removed the marker $($script:marker)"
+        }
+    }
+    exit $code
+}
+function Stop-Restore([string]$why) { Say "STOP - $why"; $script:aborted = $true; Finish 1 }
+$script:aborted = $false
+
+# ---- 1. the config folder ----
+Step '1. config folder'
+if (-not $ConfigDir) { $ConfigDir = Join-Path (Split-Path -Parent $repoFull) 'agent-config' }
+$cfg = Get-FullPath $ConfigDir
+if (Test-Inside $cfg $repoFull) { Stop-Restore "the config folder must be outside the playbook clone ($repoFull): the playbook is public." }
+if ($From -match '[/\\:]agent-playbook(\.git)?/?$') { Stop-Restore "-From names the public playbook ($From). Give your private config repository." }
+$exists = (Test-Path $cfg) -and (@(Get-ChildItem $cfg -Force).Count -gt 0)
+$markerNames = '.sync-failed', '.sync-blocked', '.sync.lock', '.last-sync', '.restore-in-progress', '.deployed/'
+
+if (-not $exists) {
+    if (-not $From) { Stop-Restore "$cfg does not exist: pass -From <your private config repository URL> to clone it." }
+    if ($DryRun) {
+        Say "would: git clone $From $cfg"
+        Say 'would: ...then every step below, which reads the cloned repository (a dry run stops here when the folder is missing).'
+        Say 'Nothing was changed.'
+        exit 0
+    }
+    Say "git clone $From $cfg"
+    $out = git clone -q -- $From $cfg 2>&1
+    if ($LASTEXITCODE -ne 0) { Stop-Restore "git clone failed: $($out -join ' ')" }
+} else {
+    if ($From) { Say "note: $cfg exists, so -From is not used." }
+    $top = (git -C $cfg rev-parse --show-toplevel 2>$null) -join ''
+    if ($LASTEXITCODE -ne 0 -or -not $top -or (Get-FullPath $top) -ine $cfg) { Stop-Restore "$cfg exists but is not the root of a git repository. Use another -ConfigDir, or clone into an empty folder." }
+    # Content based, not `git status`: with core.autocrlf a file that only differs in line endings
+    # (an expansion rewriting expansions.txt) shows as modified in status but has no diff.
+    $dirty = @()
+    $dirty += @(git -C $cfg diff --name-only 2>$null)
+    $dirty += @(git -C $cfg diff --cached --name-only 2>$null)
+    $dirty += @(git -C $cfg ls-files --others --exclude-standard 2>$null | Where-Object { $p = $_; -not ($markerNames | Where-Object { $p -eq $_ -or $p.StartsWith($_) }) })
+    $dirty = @($dirty | Where-Object { $_ })
+    if ($dirty) { Stop-Restore "$cfg has uncommitted changes ($($dirty[0]) ...). Commit or stash them first: a restore never touches unsaved work." }
+    if ($DryRun) { Say "would: git pull --ff-only in $cfg (a dry run does not fetch; it reads what is on disk)" }
+    else {
+        Say "git pull --ff-only in $cfg"
+        $out = git -C $cfg pull -q --ff-only 2>&1
+        if ($LASTEXITCODE -ne 0) { Stop-Restore "git pull --ff-only failed: $($out -join ' ')" }
+    }
+}
+if (-not (Test-Path (Join-Path $cfg 'my'))) { Stop-Restore "$cfg has no my/ folder: it is not a config repository made by this playbook." }
+
+# ---- 2. marker names out of git status, restore marker on ----
+Step '2. markers'
+$exclude = (git -C $cfg rev-parse --path-format=absolute --git-path info/exclude) -join ''
+$have = if (Test-Path $exclude) { @(Get-Content $exclude) } else { @() }
+$missing = @($markerNames | Where-Object { $have -notcontains $_ })
+if ($missing) {
+    Say "${prefix}add to $exclude : $($missing -join ' ')"
+    if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $exclude) | Out-Null; Add-Content $exclude $missing }
+} else { Say 'ok: marker names already excluded from git status' }
+$marker = Join-Path $cfg '.restore-in-progress'
+Say "${prefix}create $marker (the backup stays idle until the end)"
+if (-not $DryRun) { New-Item -ItemType File -Force $marker | Out-Null; $markerMade = $true }
+
+try {
+    # ---- 3. pointer and my/ ----
+    Step '3. pointer and my/'
+    $a = @{ ConfigDir = $cfg; TargetHome = $TargetHome }
+    if ($DryRun) { $a.DryRun = $true }
+    if ($Force) { $a.Force = $true }
+    $out = & (Join-Path $PSScriptRoot 'init-config.ps1') @a *>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { Stop-Restore ("init-config.ps1 refused:`n" + $out.Trim()) }
+    Say (($out -split "`r?`n" | Where-Object { $_ -match '^(done|would|kept):' }) -join "`n")
+
+    # ---- 4. path rewrite map ----
+    Step '4. path rewrite'
+    $machineFile = Join-Path $cfg 'backup\machine.json'
+    $script:rules = [ordered]@{}      # lowercase old text -> new text, over every spelling
+    function Add-Rule([string]$old, [string]$new) {
+        if (-not $old) { return }
+        $o = ($old -replace '\\', '/').TrimEnd('/'); $n = ($new -replace '\\', '/').TrimEnd('/')
+        # a path that stays the same is kept as a rule too: as the longest match it shields itself from a shorter rule (e.g. the home folder)
+        foreach ($form in @(@($o, $n), @($o.Replace('/', '\'), $n.Replace('/', '\')), @($o.Replace('/', '\\'), $n.Replace('/', '\\')))) {
+            $script:rules[$form[0].ToLowerInvariant()] = $form[1]
+        }
+    }
+    if (Test-Path $machineFile) {
+        $m = [IO.File]::ReadAllText($machineFile, $utf8) | ConvertFrom-Json
+        Add-Rule $m.home $TargetHome
+        Add-Rule $m.playbookDir $repoFull
+        Add-Rule $m.configDir $cfg
+        Say "old machine: home $($m.home); this machine: home $($TargetHome -replace '\\', '/')"
+    } else {
+        Say 'no backup/machine.json: no path rewrite (the old machine never recorded its paths).'
+    }
+    $script:pathRegex = $null
+    if ($script:rules.Count) {
+        $alts = $script:rules.Keys | Sort-Object { $_.Length } -Descending | ForEach-Object { [regex]::Escape($_) }
+        $script:pathRegex = [regex]::new('(?:' + ($alts -join '|') + ')(?![\w.-])', 'IgnoreCase')
+    }
+    function Convert-Paths([string]$text) {
+        if ($script:pathRegex) {
+            $text = $script:pathRegex.Replace($text, [Text.RegularExpressions.MatchEvaluator]{ param($mm) $script:rules[$mm.Value.ToLowerInvariant()] })
+        }
+        # the expansion folder was renamed
+        [regex]::Replace($text, 'expansions([/\\]{1,2})backup([/\\]{1,2})', 'expansions$1config-backup$2')
+    }
+    function Get-Norm([string]$t) { $t -replace "`r`n", "`n" }
+
+    # A JSON file from the backup, rewritten, to its place at home.
+    function Restore-Json([string]$srcFile, [string]$dst, [string]$label) {
+        if (-not (Test-Path $srcFile)) { Say "skip: no $label in the backup"; return }
+        $text = Convert-Paths ([IO.File]::ReadAllText($srcFile, $utf8))
+        try { $null = $text | ConvertFrom-Json } catch { $script:failures.Add("$label : the rewritten backup is not valid JSON ($($_.Exception.Message))"); Say "FAIL  $label (not valid JSON after the rewrite)"; return }
+        if (-not (Test-Path $dst)) {
+            Say "${prefix}write $dst"
+            if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null; [IO.File]::WriteAllText($dst, $text, $utf8) }
+            $script:restored.Add($label); return
+        }
+        if ((Get-Norm ([IO.File]::ReadAllText($dst, $utf8))) -eq (Get-Norm $text)) { Say "ok: $dst is already the restored one"; return }
+        if (-not $Force) {
+            Say "differs, kept: $dst (rerun with -Force to replace; a .bak is kept)"
+            $script:kept.Add("$dst (differs from the backup; rerun with -Force to replace it, a .bak is kept)"); return
+        }
+        Say "${prefix}replace $dst (old copy kept as .bak)"
+        if (-not $DryRun) { Copy-Item $dst "$dst.bak" -Force; [IO.File]::WriteAllText($dst, $text, $utf8) }
+        $script:restored.Add("$label (replaced, .bak kept)")
+    }
+    # Files missing at the destination only; never overwrites. Returns how many.
+    function Copy-Missing([string]$srcDir, [string]$dstDir) {
+        $n = 0
+        if (-not (Test-Path $srcDir)) { return 0 }
+        foreach ($f in Get-ChildItem $srcDir -Recurse -File) {
+            $rel = $f.FullName.Substring($srcDir.Length).TrimStart('\', '/')
+            $to = Join-Path $dstDir $rel
+            if (Test-Path -LiteralPath $to) { continue }
+            if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null; Copy-Item -LiteralPath $f.FullName -Destination $to }
+            $n++
+        }
+        $n
+    }
+
+    # ---- 5. Claude settings ----
+    Step '5. Claude settings and keybindings'
+    $bc = Join-Path $cfg 'backup\claude'; $bx = Join-Path $cfg 'backup\codex'
+    $hc = Join-Path $TargetHome '.claude'; $hx = Join-Path $TargetHome '.codex'
+    Restore-Json (Join-Path $bc 'settings.json') (Join-Path $hc 'settings.json') '~/.claude/settings.json'
+    Restore-Json (Join-Path $bc 'keybindings.json') (Join-Path $hc 'keybindings.json') '~/.claude/keybindings.json'
+
+    # ---- 6. install ----
+    Step '6. install.ps1 (agents, skills, global instructions)'
+    $a = @{ TargetHome = $TargetHome; ConfigDir = $cfg }
+    if ($DryRun) { $a.DryRun = $true }
+    if ($Force) { $a.Force = $true }
+    $out = & (Join-Path $PSScriptRoot 'install.ps1') @a *>&1 | Out-String
+    $code = $LASTEXITCODE
+    ($out -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { "  $_" }) | ForEach-Object { Say $_ }
+    if ($code -ne 0) { $failures.Add("install.ps1 exited $code (see its output above)") } else { $restored.Add('install.ps1 (agents, skills, global instructions)') }
+
+    # ---- 7. agents ----
+    Step '7. agents left over (not provided by the playbook or my/)'
+    $n = Copy-Missing (Join-Path $bc 'agents') (Join-Path $hc 'agents'); Say "$prefix$n Claude agent file(s) missing at home, copied (existing ones are never overwritten)"
+    if ($n) { $restored.Add("$n Claude agent file(s)") }
+    $n = Copy-Missing (Join-Path $bx 'agents') (Join-Path $hx 'agents'); Say "$prefix$n Codex agent file(s) missing at home, copied"
+    if ($n) { $restored.Add("$n Codex agent file(s)") }
+
+    # ---- 8. Codex ----
+    Step '8. Codex'
+    Restore-Json (Join-Path $bx 'hooks.json') (Join-Path $hx 'hooks.json') '~/.codex/hooks.json'
+    $toml = Join-Path $bx 'config.filtered.toml'; $dstToml = Join-Path $hx 'config.toml'
+    if (-not (Test-Path $toml)) { Say 'skip: no Codex config in the backup' }
+    elseif (-not (Test-Path $dstToml)) {
+        Say "${prefix}write $dstToml (from config.filtered.toml: app sections, machine paths and secrets are not in it)"
+        if (-not $DryRun) { New-Item -ItemType Directory -Force $hx | Out-Null; Copy-Item $toml $dstToml }
+        $restored.Add('~/.codex/config.toml')
+    } elseif ((Get-Norm ([IO.File]::ReadAllText($dstToml, $utf8))) -eq (Get-Norm ([IO.File]::ReadAllText($toml, $utf8)))) { Say "ok: $dstToml is the restored one" }
+    else { Say "merge by hand: $dstToml exists and was not touched (the backup copy is $toml)"; $byHand.Add("merge by hand: $dstToml with $toml") }
+
+    # ---- 9. memory ----
+    Step '9. Claude memory'
+    $mem = Join-Path $cfg 'backup\memory'; $count = 0; $keys = 0
+    if (Test-Path $mem) {
+        foreach ($k in Get-ChildItem $mem -Directory) {
+            $c = Copy-Missing $k.FullName (Join-Path $hc "projects\$($k.Name)\memory")
+            if ($c) { $keys++ }; $count += $c
+        }
+    }
+    Say "$prefix$count memory file(s) in $keys project key(s) missing at home, copied (existing ones are never overwritten)"
+    if ($count) { $restored.Add("$count memory file(s)") }
+    Say 'note: a memory key encodes the folder path of the project on the OLD machine; it is used only when a project sits in the same folder here.'
+
+    # ---- 10. expansions ----
+    Step '10. expansions'
+    $list = Join-Path $cfg 'expansions.txt'
+    $names = @()
+    if (Test-Path $list) {
+        $names = @(Get-Content $list | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { if ($_ -eq 'backup') { 'config-backup' } else { $_ } } | Select-Object -Unique)
+    }
+    if (-not $names) { Say 'no expansions.txt (or it is empty): nothing to enable.' }
+    foreach ($name in $names) {
+        $a = @{ TargetHome = $TargetHome; ConfigDir = $cfg }
+        if ($DryRun) { $a.DryRun = $true }
+        $out = & (Join-Path $PSScriptRoot 'expansion.ps1') enable $name @a *>&1 | Out-String
+        $code = $LASTEXITCODE
+        $lines = @($out -split "`r?`n" | Where-Object { $_.Trim() })
+        if ($code -eq 0) {
+            Say "ok: $prefix$name enabled ($(($lines | Where-Object { $_ -match '^settings\.json:' }) -join ' '))"
+            $restored.Add("expansion $name")
+        } else {
+            $why = ($lines | Where-Object { $_ -match 'STOP' } | Select-Object -First 1)
+            if (-not $why) { $why = $lines | Select-Object -Last 1 }
+            Say "FAIL  expansion ${name}: $why"
+            $failures.Add("expansion $name : $why")
+        }
+    }
+
+    # ---- 11. push lock ----
+    Step '11. push lock'
+    if ($names -contains 'config-backup') {
+        $lockSrc = Join-Path $repo 'expansions\config-backup\pre-push'
+        $lockText = ([IO.File]::ReadAllText($lockSrc)) -replace "`r", ''
+        $hp = (git -C $cfg rev-parse --path-format=absolute --git-path hooks/pre-push) -join ''
+        if ($hp -ne ("$cfg/.git/hooks/pre-push" -replace '\\', '/')) {
+            $failures.Add("push lock not installed: unusual hooks path $hp (check core.hooksPath); run expansions/config-backup/make-private-repo.ps1")
+            Say "FAIL  unusual hooks path $hp"
+        } elseif ((Test-Path -LiteralPath $hp) -and (([IO.File]::ReadAllText($hp) -replace "`r", '') -ne $lockText)) {
+            $failures.Add("push lock not installed: a different pre-push hook exists at $hp; review it, remove it, rerun")
+            Say "FAIL  a different pre-push hook exists at $hp"
+        } elseif ((Test-Path -LiteralPath $hp) -and -not ([IO.File]::ReadAllBytes($hp) -contains 13)) { Say 'ok: push lock already installed' }
+        else {
+            Say "${prefix}install the push lock into $hp"
+            if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $hp) | Out-Null; [IO.File]::WriteAllText($hp, $lockText, $utf8) }
+            $restored.Add('push lock')
+        }
+    } else { Say 'config-backup is not enabled: no push lock needed.' }
+}
+catch {
+    Say "FAIL  unexpected error: $($_.Exception.Message)"
+    $failures.Add("unexpected error: $($_.Exception.Message)")
+    $script:aborted = $true
+}
+
+# ---- 12. report ----
+Step '12. report'
+if ($DryRun) { Say 'Dry run: nothing was changed.' }
+Say "Config folder: $cfg"
+if ($restored.Count) { Say 'Restored / checked:'; $restored | ForEach-Object { Say "  - $_" } }
+if ($kept.Count) { Say 'Differs, kept as it was:'; $kept | ForEach-Object { Say "  - $_" } }
+if ($byHand.Count) { Say 'For you to merge:'; $byHand | ForEach-Object { Say "  - $_" } }
+if ($failures.Count) { Say 'FAILURES:'; $failures | ForEach-Object { Say "  - $_" } }
+Say 'Still by hand: sign in to Claude Code, Codex and gh; turn Remote Control on per folder in the Claude app; copy your .env files and project secrets; reconnect connectors / MCP servers that need a login.'
+if ($failures.Count) { Finish 1 }
+if (-not $DryRun) { Say 'Restore finished.' }
+Finish 0

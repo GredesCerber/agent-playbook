@@ -2,6 +2,7 @@
 
 You are a coding agent (Claude Code or Codex). The user asked you to set them up from agent-playbook. Follow these steps in order. Talk to the user in their language. Ask before anything that writes into their home folder, and show what you will do first. Core setup creates no GitHub repository; never create one, and never put the user's config folder in a public place.
 
+0. **Already have a private config repo?** If the user says they already have a private config repository (a reinstall or a new machine), do this instead of steps 4-7: check the tools (step 1), clone the playbook (step 3), then run `pwsh -File scripts/restore.ps1 -From <their repo URL> -DryRun`, show the user what it would do, and after their yes run it without `-DryRun`. It restores settings, agents, memory, expansions and the push lock, runs the installer and rewrites the old machine's paths. Tell the user what stays manual (sign-ins, Remote Control, `.env` files, connectors), then skip to step 8 (check).
 1. **Check the tools:** `git --version`, `pwsh -v`, `node -v`, and which of Claude Code / Codex is installed.
 2. **Ask at most five questions**, one message:
    - the language for answers;

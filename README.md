@@ -121,7 +121,7 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status l
 **Later:**
 - **Your own rule:** add it to `my/rules.md` (both agents) or `my/rules.claude.md` / `my/rules.codex.md` (one agent), log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
 - **Playbook update:** `pwsh -File scripts/update.ps1`, look at the preview, then run `install.ps1`.
-- **New machine:** clone the playbook, copy your config folder over (from your own backup), and run `init-config.ps1 -ConfigDir <that folder>`, then steps 3–5.
+- **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, memory, expansions and the push lock with machine paths rewritten, and runs the installer; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](expansions/config-backup/README.md).
 
 ## Expansions
 

@@ -67,9 +67,12 @@ try {
     Check (-not (Test-Path (Join-Path $cfg '.sync-failed')) -and (Test-Path (Join-Path $cfg '.last-sync'))) 'success leaves no .sync-failed, but a stamp'
     Check (-not ((git -C $cfg status --porcelain) -match 'sync')) 'marker files stay out of git status'
     Check ((Get-Content (Join-Path $cfg 'backup\memory\p1\note.md') -Raw) -match 'remember one') 'Claude memory is mirrored to backup/memory/<key>'
+    $mj = Get-Content (Join-Path $cfg 'backup\machine.json') -Raw | ConvertFrom-Json
+    Check ($mj.home -eq ($homeDir -replace '\\', '/') -and $mj.configDir -eq ($cfg -replace '\\', '/') -and $mj.playbookDir -eq ($repo -replace '\\', '/')) 'backup/machine.json records home, playbook clone and config folder (forward slashes)'
 
     $h1 = Head $cfg
     Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -eq $h1) 'second run, no change: no commit'
+    Check ((Run-Backup $cfg @('-Force')) -eq 0 -and (Head $cfg) -eq $h1) 'forced run, no change: machine.json is not rewritten, no empty commit'
 
     Start-Sleep -Milliseconds 1200
     Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"light"}'
@@ -110,6 +113,11 @@ try {
     Start-Sleep -Milliseconds 1200
     Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"during-restore"}'
     Check ((Run-Backup $cfg @('-Force')) -eq 0 -and (Head $cfg) -eq $h -and (Get-Content (Join-Path $claudeCopy 'settings.json') -Raw) -notmatch 'during-restore') '.restore-in-progress: skips, copies nothing'
+    Remove-Item (Join-Path $cfg '.restore-in-progress')
+    # a marker older than an hour: a restore crashed -> .sync-failed and exit 1, nothing committed
+    Set-Content (Join-Path $cfg '.restore-in-progress') ''
+    (Get-Item (Join-Path $cfg '.restore-in-progress')).LastWriteTime = (Get-Date).AddHours(-2)
+    Check ((Run-Backup $cfg @('-Force')) -eq 1 -and (Head $cfg) -eq $h -and (Get-Content (Join-Path $cfg '.sync-failed') -Raw) -match 'older than an hour') 'stale .restore-in-progress (2 h): .sync-failed written, exit 1, nothing committed'
     Remove-Item (Join-Path $cfg '.restore-in-progress')
 
     # --- delete guards ---

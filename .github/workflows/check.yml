@@ -32,3 +32,5 @@ jobs:
         run: ./tests/weekly-report.ps1
       - name: Backup guards
         run: ./tests/config-backup.ps1
+      - name: Restore on a new machine
+        run: ./tests/restore.ps1

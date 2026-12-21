@@ -13,7 +13,10 @@
 #   its own git repository, its origin is not an agent-playbook URL, and the pre-push lock
 #   (expansions/config-backup/pre-push) is installed. Whether GitHub says the repo is PRIVATE is checked by
 #   that lock at push time, not on every turn.
-# - While <config>/.restore-in-progress exists the script does nothing.
+# - While <config>/.restore-in-progress exists the script does nothing; when that marker is older than
+#   an hour it writes .sync-failed and exits 1 (a restore crashed).
+# - It writes backup/machine.json (home, playbook clone and config folder of this machine) so
+#   scripts/restore.ps1 can rewrite machine paths on another machine.
 # - It copies only the allow-list below. Credentials (auth.json, .credentials.json) and sessions
 #   are never read.
 # - Every added line is scanned for secrets before the commit and again before the push. A line
@@ -39,8 +42,17 @@ try { $cfg = Resolve-ConfigDir $ConfigDir $TargetHome } catch { Stop-Guard $_.Ex
 $playbook = Get-FullPath (Split-Path -Parent (Split-Path -Parent $here))
 if (Test-Inside $cfg $playbook) { Stop-Guard "the config folder $cfg is inside the playbook clone ($playbook): the playbook is public." }
 
-# While a restore runs (install.ps1 sets it) the machine is half-built: do nothing.
-if (Test-Path (Join-Path $cfg '.restore-in-progress')) { exit 0 }
+# While a restore runs (scripts/restore.ps1 sets the marker) the machine is half-built: do nothing.
+$restoreMarker = Join-Path $cfg '.restore-in-progress'
+if (Test-Path $restoreMarker) {
+    # a marker older than an hour means a restore crashed: say so instead of staying silent forever
+    if (((Get-Date).ToUniversalTime() - (Get-Item $restoreMarker).LastWriteTimeUtc) -gt [TimeSpan]::FromHours(1)) {
+        "$(Get-Date -Format s) restore marker older than an hour: a restore crashed? delete $restoreMarker after checking" | Set-Content (Join-Path $cfg '.sync-failed')
+        [Console]::Error.WriteLine("backup.ps1: the restore marker $restoreMarker is older than an hour: a restore crashed? Delete it after checking.")
+        exit 1
+    }
+    exit 0
+}
 
 $top = (git -C $cfg rev-parse --show-toplevel 2>$null) -join ''
 if ($LASTEXITCODE -ne 0 -or -not $top -or (Get-FullPath $top) -ine $cfg) {
@@ -219,6 +231,21 @@ try {
         Get-ChildItem $m.Path -File | Copy-Item -Destination $to -Force
     }
 
+    # 5c. Where this backup came from, so a restore can rewrite machine paths. Rewritten only when
+    #     the content differs (no empty commits).
+    $machineJson = ([ordered]@{
+        home        = ((Get-FullPath $TargetHome) -replace '\\', '/')
+        playbookDir = ($playbook -replace '\\', '/')
+        configDir   = ($cfg -replace '\\', '/')
+    } | ConvertTo-Json) -replace "`r`n", "`n"
+    $machineJson = $machineJson.TrimEnd() + "`n"
+    $machineFile = Join-Path $cfg 'backup\machine.json'
+    $machineOld = if (Test-Path $machineFile) { ([IO.File]::ReadAllText($machineFile) -replace "`r`n", "`n") } else { $null }
+    if ($machineOld -ne $machineJson) {
+        New-Item -ItemType Directory -Force (Split-Path $machineFile) | Out-Null
+        [IO.File]::WriteAllText($machineFile, $machineJson, [Text.UTF8Encoding]::new($false))
+    }
+
     # 6. Stage everything not ignored, then never commit a secret: scan every added line of the
     #    staged change, in any file.
     git add -A
@@ -242,8 +269,9 @@ try {
     if ($changed.Count -gt 0) {
         $backupChanged = @($changed | Where-Object { $_ -like 'backup/*' })
         $devlogEdited  = $changed -contains $devlogRel
-        if ($backupChanged.Count -gt 0 -and -not $devlogEdited -and (Test-Path $devlog)) {
-            $entry = "## $(Get-Date -Format 'yyyy-MM-dd HH:mm') - auto-sync`n`nChanged: $(($backupChanged | ForEach-Object { '`' + $_ + '`' }) -join ', ').`nNo description was written for this change (made outside a Claude session, or Claude did not log it).`n"
+        $logWorthy = @($backupChanged | Where-Object { $_ -ne 'backup/machine.json' })   # the machine record alone is not worth a log entry
+        if ($logWorthy.Count -gt 0 -and -not $devlogEdited -and (Test-Path $devlog)) {
+            $entry = "## $(Get-Date -Format 'yyyy-MM-dd HH:mm') - auto-sync`n`nChanged: $(($logWorthy | ForEach-Object { '`' + $_ + '`' }) -join ', ').`nNo description was written for this change (made outside a Claude session, or Claude did not log it).`n"
             $text = [IO.File]::ReadAllText($devlog)
             if ($text -match '<!-- entries -->') {
                 $text = $text -replace '(<!-- entries -->\r?\n)', "`$1`n$entry"
