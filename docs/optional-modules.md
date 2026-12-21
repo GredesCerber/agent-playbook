@@ -1,6 +1,6 @@
 # Optional modules
 
-The core setup (README) works on its own. Everything a module adds that is personal (paths, project names, backups) belongs in `my/` of your **private** `agent-config`, never in the public playbook. The modules below are pieces of the same working setup that depend on your machine, your accounts or your habits, so they are not installed by default. Each one says what it gives, what it needs, and how to switch it on. Where there is no ready script, there is a brief to paste to your agent: it builds the module for your machine and shows it to you before anything runs on a schedule.
+The core setup (README) works on its own. Everything a module adds that is personal (paths, project names, backups) belongs in `my/` of your **private** config folder, never in the public playbook. The modules below are pieces of the same working setup that depend on your machine, your accounts or your habits, so they are not installed by default. Each one says what it gives, what it needs, and how to switch it on. Where there is no ready script, there is a brief to paste to your agent: it builds the module for your machine and shows it to you before anything runs on a schedule.
 
 | Module | Gives you | Needs |
 |---|---|---|
@@ -8,14 +8,14 @@ The core setup (README) works on its own. Everything a module adds that is perso
 | [Dispatcher and project chats](#dispatcher-and-project-chats) | talk to one chat (also from the phone) that routes work to the right project's chat | Claude desktop app, Remote Control |
 | [Read-only copy of the rules in the cloud](#read-only-copy-of-the-rules-in-the-cloud) | cloud chats and the dispatcher read the same map and rules as local chats | a synced cloud folder (Google Drive, OneDrive, Dropbox) or a private repository |
 | [Plan before code](#plan-before-code) | new projects start with a reviewed plan instead of code | the starter folder (already included) |
-| [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository |
+| [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository (the backup expansion will bring it) |
 | [Weekly report](#weekly-report) | one file a week: old drafts to clean, GitHub Actions minutes, advisor use | Windows Task Scheduler (or cron) |
 
 ## Projects map
 
 A single table of every project: repository, local folder, the chat that owns it, and the file to start from. Chats read it when you say "continue the coursework" or "where is the landing page?", and the starter folder checks it so a project is never created twice.
 
-**Switch on:** `new-config-repo.ps1` already created `my/projects.md` from [the template](../examples/projects.template.md). Put its full path into "Projects map" in `my/setup.md` and run `scripts/deploy-instructions.ps1`. From then on the rules tell agents to update the row whenever they create, move or close a project.
+**Switch on:** `init-config.ps1` already created `my/projects.md` from [the template](../examples/projects.template.md). Put its full path into "Projects map" in `my/setup.md` and run `scripts/deploy-instructions.ps1`. From then on the rules tell agents to update the row whenever they create, move or close a project.
 
 ## Dispatcher and project chats
 
@@ -42,12 +42,12 @@ Already in [`starter/AGENTS.md`](../starter/AGENTS.md), step 7: before any code,
 
 ## Config backup with auto-commit
 
-A Stop hook runs a script after every turn that copies your agent config (`~/.claude/settings.json`, `agents/`, the status line, `~/.codex/config.toml` and agents) into `my/backup/` of your private `agent-config`, commits and pushes (the pre-push lock still checks that the repository is private). Changes that nobody described get an automatic "auto-sync" entry in `my/DEVLOG.md`; agents add a written entry when they change the setup on purpose. The status line can show "backup failed" when a push did not go through.
+A Stop hook runs a script after every turn that copies your agent config (`~/.claude/settings.json`, `agents/`, the status line, `~/.codex/config.toml` and agents) into `my/backup/` of your private config folder, commits and pushes. Pushing needs a private GitHub repository: make sure it is private before the first push (the planned backup expansion will check this and add a pre-push lock). Changes that nobody described get an automatic "auto-sync" entry in `my/DEVLOG.md`; agents add a written entry when they change the setup on purpose. The status line can show "backup failed" when a push did not go through.
 
 Not shipped as a script on purpose: a hook that commits and pushes after every turn must be fitted to your machine, and a mistake in it repeats on every turn.
 
 **Switch on:** paste to your agent:
-> Build a config backup for me: a PowerShell script in my private agent-config that copies my Claude Code and Codex user config into `my/backup/` by an allow-list (show me the list first; never copy `~/.codex/auth.json`, `~/.claude/.credentials.json`, tokens or `.env` files, skip the generated `CLAUDE.md`/`AGENTS.md`, and warn me if `settings.json` has secrets in `env`), writes a changelog entry for changes nobody logged, commits and pushes. It must exit fast when nothing changed, refuse to push if it would delete more than a handful of files (a half-restored machine must never wipe the backup), and leave a `.sync-failed` marker the status line can show. Run it with `-DryRun` first and show me the output. Then propose the Stop hook for Claude Code and Codex, but do not add it until I say yes.
+> Build a config backup for me: a PowerShell script in my private config folder that copies my Claude Code and Codex user config into `my/backup/` by an allow-list (show me the list first; never copy `~/.codex/auth.json`, `~/.claude/.credentials.json`, tokens or `.env` files, skip the generated `CLAUDE.md`/`AGENTS.md`, and warn me if `settings.json` has secrets in `env`), writes a changelog entry for changes nobody logged, commits and pushes. It must exit fast when nothing changed, refuse to push if it would delete more than a handful of files (a half-restored machine must never wipe the backup), and leave a `.sync-failed` marker the status line can show. Run it with `-DryRun` first and show me the output. Then propose the Stop hook for Claude Code and Codex, but do not add it until I say yes.
 
 ## Weekly report
 

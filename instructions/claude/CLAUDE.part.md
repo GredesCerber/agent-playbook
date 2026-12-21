@@ -43,4 +43,4 @@ On a plan with tight usage limits, delegating reading matters most, and the stro
 ## Claude Code tools for the shared rules
 
 - Other projects: find a session in that folder with the app's session tools (`list_sessions`) and hand work over with `SendMessage`, or propose a new session there.
-- `~/.claude/CLAUDE.md` is generated: never edit it directly. Edit `instructions/shared/AGENTS.md` (rules for all agents) or `instructions/claude/CLAUDE.part.md` (Claude only) in your copy of agent-playbook, then run `scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
+- `~/.claude/CLAUDE.md` is generated: never edit it directly. Edit `my/rules.md` (both agents) or `my/rules.claude.md` (Claude only) in your config folder (the playbook's `instructions/` only if you maintain the playbook itself), then run `scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).

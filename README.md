@@ -4,30 +4,28 @@
 
 A ready-to-use setup for running **Claude Code** and **Codex** as a small team instead of a single chat. One strong model plans and checks the work, cheaper models search and read, and a senior advisor reviews the decisions that are expensive to get wrong. On top of that come a shared rulebook for both agents, a hand-over format so any session can continue another's work, and a starter folder for projects that do not exist yet.
 
-**How you use it:** this public repository is a starting point. You make your own **private** copy of it on your GitHub profile (`<you>/agent-config`). That copy holds all your settings: your folders and language, your projects map, your own rules, a log of changes and, if you want, backups of your config. Updates from the playbook merge into your copy, and your personal files never conflict with them.
+**How you use it:** you keep two sibling folders. The **playbook clone** (this repository) stays untouched and updates with one command. Your **private config folder** holds everything that is yours: your folders and language, your projects map, your own rules, a log of changes. The scripts read the playbook, add your files on top, and install the result into `~/.claude` and `~/.codex`. A playbook update never conflicts with your files, because they are not in the clone.
 
 > [!CAUTION]
-> **Your `agent-config` is sensitive and must stay private.** It holds your folders, projects, rules and config backups. Never make it public, never fork or mirror it publicly. Three locks guard it:
-> 1. 🔒 **On creation:** `new-config-repo.ps1` creates the repository as private, checks that GitHub reports it `PRIVATE`, and only then adds your `my/` folder.
-> 2. 🔒 **On every push:** a git pre-push hook lets pushes go only to your private `origin`, and only while GitHub reports it `PRIVATE`; pushing to the public playbook is disabled. If GitHub cannot be asked, the push is blocked.
-> 3. 🔒 **For the agents:** the shared rules forbid making the config repository public or copying anything from `my/` into public places, and the settings deny `gh repo edit --visibility` and ask before `gh repo create --public`.
+> **Your config folder is personal and must stay private.** It holds your folders, projects and rules. Never put it in a public repository, and never copy files from `my/` to public places (issues, gists, forks, chats with others). The core setup creates no GitHub repository. The locks for backing the folder up to GitHub (a private-only check and a pre-push hook) come with the backup expansion; until then, if you back it up to GitHub yourself, make that repository private. The agent rules also forbid copying `my/` to public places.
 
 ## 1. From playbook to your machine
 
 ```mermaid
 flowchart LR
-    P["agent-playbook<br/>(public, generic)"] -->|new-config-repo.ps1<br/>once| C["&lt;you&gt;/agent-config<br/>(private, yours)"]
-    P -.->|update.ps1<br/>new versions| C
+    P["agent-playbook clone<br/>(public, stays pristine)"] -->|init-config.ps1<br/>once| C["config folder<br/>(private, yours)"]
     subgraph C2 [" "]
-        C --- M["my/<br/>setup.md · rules.md<br/>projects.md · DEVLOG.md"]
+        C --- M["my/<br/>setup.md · rules*.md<br/>projects.md · DEVLOG.md"]
     end
-    C -->|install.ps1<br/>deploy-instructions.ps1| H["~/.claude<br/>~/.codex<br/>starter folder"]
+    P -->|install.ps1| H["~/.claude<br/>~/.codex<br/>starter folder"]
+    C -->|install.ps1| H
     H --> A1[Claude Code]
     H --> A2[Codex]
 ```
 
-- Everything personal lives in `my/` in your private copy; the public playbook never ships it, so updates merge cleanly.
-- `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` are generated from the playbook rules plus `my/setup.md` and `my/rules.md`. You edit the sources, never the generated files.
+- Everything personal lives in `my/` in your config folder, next to the clone. The clone is never edited, so `update.ps1` is a plain `git pull --ff-only` plus a preview of what the deploy would change.
+- `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` are generated from the playbook rules plus your `my/setup.md` and `my/rules*.md`. You edit the sources, never the generated files.
+- `my/agents/`, `my/skills/` and `my/starter/` replace a same-named playbook file as a whole, or add a new one.
 
 ## 2. Who does what
 
@@ -86,30 +84,31 @@ flowchart TD
 | `skills/project-handoff/` | Skill and templates for `AGENTS.md` (stable rules) and `docs/STATUS.md` (current state) in every project |
 | `starter/` | Instructions for a folder where a chat for a new project starts: it creates the project, plans before writing code, and moves into the project folder |
 | `expansions/` | Optional add-ons, each switched on by itself: status line, MCP cleanup, strict advisor checkpoints |
-| `scripts/new-config-repo.ps1` | Makes your private `<you>/agent-config` from a clone of the playbook and adds `my/` |
-| `scripts/install.ps1` | Copies agents and skill into place, deploys the instructions, prints the settings to merge |
+| `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
+| `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, prints the settings to merge |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`; refuses to overwrite hand edits |
-| `scripts/update.ps1` | Merges the latest playbook into your copy and previews what the deploy would change |
+| `scripts/update.ps1` | `git pull --ff-only` in the playbook clone, then previews what the deploy would change |
+| `tests/install-flow.ps1` | End-to-end check of the init, install and update flow (CI runs it) |
 | `examples/` | Templates for `my/`, settings to merge (Sonnet subagents, "ask first" for force-push / prod deploy / DB reset, a deny list for `.env` files) |
 | `docs/optional-modules.md` | Optional modules, see below |
 
 ## Set up in 15 minutes
 
-Requirements: Windows with PowerShell 7 (`pwsh`), Git, the GitHub CLI (`gh`, signed in), Node.js (for the status line expansion), Claude Code and/or Codex CLI. On macOS or Linux, follow the same steps by hand (the scripts are PowerShell).
+Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status line expansion), Claude Code and/or Codex CLI. On macOS or Linux, follow the same steps by hand (the scripts are PowerShell).
 
-**Fastest:** open Claude Code or Codex in an empty folder and say *"Set me up from https://github.com/GredesCerber/agent-playbook, following its docs/SETUP-FOR-AGENTS.md"*. The agent asks a few questions and does the steps below, asking before it creates anything on GitHub.
+**Fastest:** open Claude Code or Codex in an empty folder and say *"Set me up from https://github.com/GredesCerber/agent-playbook, following its docs/SETUP-FOR-AGENTS.md"*. The agent asks a few questions and does the steps below, showing what it will write before it does.
 
 **By hand:**
 
-1. **Clone and make your private copy:**
+1. **Clone the playbook** to a folder of your choice and create your config folder next to it:
    ```powershell
-   git clone https://github.com/GredesCerber/agent-playbook.git agent-config
-   cd agent-config
-   pwsh -File scripts/new-config-repo.ps1
+   git clone https://github.com/GredesCerber/agent-playbook.git C:\dev\agent-playbook
+   cd C:\dev\agent-playbook
+   pwsh -File scripts/init-config.ps1
    ```
-   It creates `<you>/agent-config` as a private repository, checks that GitHub really reports it as private, and only then adds your `my/` folder.
-2. **Fill in all six fields in `my/setup.md`**, including the private repository path and GitHub name. Use an absolute path for the projects map. The starter folder and map each accept `none`. Commit and push to `origin`.
-3. **Preview, then install:**
+   It creates `agent-config\my\` next to the clone (`-ConfigDir <folder>` picks another place) and writes the pointer `~/.agent-playbook/config.json`. It creates no GitHub repository.
+2. **Fill in all six fields in `my/setup.md`** in the config folder, including the config folder path. Use an absolute path for the projects map. The starter folder and map each accept `none`.
+3. **Preview, then install** (run from the clone):
    ```powershell
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project -DryRun
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project
@@ -119,13 +118,9 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, the GitHub CLI (`gh`, sig
 5. **Open a new chat** and check it: asking "which subagents do you have?" lists advisor, reader and scout.
 
 **Later:**
-- **Your own rule:** add it to `my/rules.md`, log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
-- **Playbook update:** `pwsh -File scripts/update.ps1`, look at the preview, then deploy.
-- **New machine:** clone your private copy, enter it, and repeat steps 3–5 before pushing. Restore the update remote once with the commands below.
-  ```powershell
-  git remote add playbook https://github.com/GredesCerber/agent-playbook.git
-  git remote set-url --push playbook DISABLED
-  ```
+- **Your own rule:** add it to `my/rules.md` (both agents) or `my/rules.claude.md` / `my/rules.codex.md` (one agent), log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
+- **Playbook update:** `pwsh -File scripts/update.ps1`, look at the preview, then run `install.ps1`.
+- **New machine:** clone the playbook, copy your config folder over (from your own backup), and run `init-config.ps1 -ConfigDir <that folder>`, then steps 3–5.
 
 ## Expansions
 
@@ -143,20 +138,20 @@ Parts of the same working setup that depend on your machine or accounts, so they
 - **Dispatcher and project chats:** one chat (also from the phone, via the Claude app's Remote Control) routes requests to each project's own chat.
 - **Read-only copy of the rules in the cloud:** cloud chats read the same map and notes as local ones.
 - **Plan before code:** new projects start with an advisor-reviewed plan (already in `starter/`).
-- **Config backup with auto-commit:** every change to your `~/.claude` and `~/.codex` config is versioned in your private `agent-config`.
+- **Config backup with auto-commit:** every change to your `~/.claude` and `~/.codex` config is versioned in your private config folder (to be shipped as the backup expansion).
 - **Weekly report:** old drafts to clean, unpushed repositories, GitHub Actions minutes with a month-end forecast, advisor use per project.
 
 ## Customising
 
 - **Models:** the roles are model tiers, not names, and the defaults work on every Claude plan: the advisor runs on `opus`, readers and executors on `sonnet`, scouts on `haiku`. If your plan has a stronger model, give your installed `~/.claude/agents/advisor.md` that model (the installer leaves a differing copy alone). Codex roles inherit the session model; add `model = "..."` to a role to pin one (`~/.codex/models_cache.json` lists what your account offers).
-- **Rules:** add yours in `my/rules.md`. You can also edit or delete playbook rules in `instructions/`, but such edits may conflict with later updates. The approval list and "verify before reporting" are the ones worth keeping.
+- **Rules:** personal rules go in `my/rules.md` (both agents) or `my/rules.claude.md` / `my/rules.codex.md` (one agent). To change a subagent, skill or starter file, put your own version in `my/agents/`, `my/skills/` or `my/starter/`: it replaces the playbook file of the same name as a whole. Do not edit the clone: `update.ps1` refuses to run on a modified clone. The approval list and "verify before reporting" are worth keeping.
 - **Plugins:** the setup works without any plugin. If you use a plugin with specialised reviewers (for example a TypeScript reviewer or a build-error fixer), the orchestrator will use them as executors.
-- **Contributing back:** open pull requests from a separate public fork of the playbook, never from your private `agent-config` (its history holds your personal files).
+- **Contributing back:** open pull requests from a fork of the playbook. Your config folder is a separate folder, so your personal files are never in the fork.
 
 ## Design notes
 
 - **One source, two agents.** Rules shared by Claude and Codex are written once; each agent gets the shared part plus its own short part.
-- **Generic in public, personal in private.** The playbook holds the method; your `agent-config` holds your values, map and history.
+- **Generic in public, personal in private.** The playbook holds the method; your config folder holds your values, map and history.
 - **State lives in the repository, not in a chat.** `AGENTS.md` + `docs/STATUS.md` let any session (Claude or Codex, today or next month) pick up a project without the old conversation.
 - **A report is a claim.** Subagent output is checked against the diff or the command output before the user hears "done".
 - **The user approves; the agent checks.** Risky actions need an explicit "yes", while tests and checks run without asking, and their evidence goes into the report.

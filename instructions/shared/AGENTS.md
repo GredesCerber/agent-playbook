@@ -65,10 +65,10 @@ So that any agent can pick up any project without the old chat:
 
 ## Changes to the agent setup
 
-The user's setup lives in their private config repository (see "Your setup"), a copy of agent-playbook. The global instructions are generated from it by `scripts/deploy-instructions.ps1`: edit the sources, never the generated `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`.
-- The user's own values and rules go into `my/` (`my/setup.md`, `my/rules.md`, `my/projects.md`); playbook files (`instructions/`, `agents/`, `scripts/`) are changed only when the user asks, since playbook updates may conflict with such edits.
+The user's setup lives in their private config folder (see "Your setup"), a sibling of the playbook clone. The global instructions are generated from the playbook plus that folder by `scripts/deploy-instructions.ps1`: edit the sources, never the generated `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`.
+- The user's own values and rules go into the config folder's `my/` (`my/setup.md`, `my/rules.md`, `my/rules.claude.md`, `my/rules.codex.md`, `my/projects.md`; whole-file overrides in `my/agents/`, `my/skills/`, `my/starter/`). Do not edit the playbook files (`instructions/`, `agents/`, `scripts/`) for personal rules; change them only when the user maintains the playbook itself and says so.
 - Log each change to the setup at the top of `my/DEVLOG.md` (date, what changed and where, why in one line), so the next session knows why things are the way they are.
-- **The config repository is sensitive and stays private.** It holds the user's folders, projects, rules and config backups. Never make it public or change its visibility, never fork, mirror or copy it (or anything from `my/`) into a public repository, issue, gist, artifact or message to others, and never push to the `playbook` remote. If the user asks to make it public, do not do it: explain what would be exposed, and leave the change to them in GitHub's settings.
+- **The config folder is personal and stays private.** It holds the user's folders, projects and rules. Never put it, or anything from `my/`, in a public repository, issue, gist, artifact or message to others, and never make a repository that holds it public. If the user asks to make it public, do not do it: explain what would be exposed, and leave the change to them.
 
 ## Links to issues, PRs and commits in chat
 
