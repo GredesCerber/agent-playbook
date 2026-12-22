@@ -160,7 +160,7 @@ try {
     Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"nopush"}'
     $hb = Head $bare
     Check ((Run-Backup $cfg @('-NoPush')) -eq 0 -and (Head $cfg) -ne $hb -and (Head $bare) -eq $hb) '-NoPush commits but does not push'
-    Check ((Run-Backup $cfg @('-Force')) -eq 0 -and (Head $cfg) -eq (Head $bare)) 'the next normal run pushes what is ahead'
+    Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -eq (Head $bare)) 'the next normal run pushes what is ahead'
 
     # --- root guards: refuse, and write nothing into a foreign folder ---
     $pb = New-Config 'cfg-pb' 'https://example.invalid/someone/agent-playbook.git'

@@ -116,15 +116,15 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status l
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project -DryRun
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project
    ```
-   Omit `-StarterDir` to skip the starter folder. The installer skips differing copies and stops on untracked or hand-edited global instructions. Review them before using `-Force`, which replaces files and saves `.bak` copies.
+   Omit `-StarterDir` to skip the starter folder. The installer skips differing copies and stops on untracked or hand-edited global instructions. If you already have your own `CLAUDE.md` or `AGENTS.md`, first copy its text into `my/rules.md` (or `my/rules.claude.md` / `my/rules.codex.md`), then use `-Force`. Each replaced file of yours is kept next to the new one as `<name>.before-playbook-<date>`.
 4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: `pwsh -File scripts/expansion.ps1 list`, then `enable <name>` for the add-ons you want.
 5. **Open a new chat** and check it: asking "which subagents do you have?" lists advisor, reader and scout.
 
 **Later:**
 - **Your own rule:** add it to `my/rules.md` (both agents) or `my/rules.claude.md` / `my/rules.codex.md` (one agent), log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
 - **Playbook update:** `pwsh -File scripts/update.ps1`, look at the preview, then run `install.ps1`.
-- **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, memory, expansions and the push lock with machine paths rewritten, and runs the installer; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](expansions/config-backup/README.md).
-  Not sure where your config is? `pwsh -File scripts/find-config.ps1` looks on this machine and in your private GitHub repositories. Anything personal the playbook cannot know (your tools, plugins, MCP servers, skill repos) goes into `my/restore.extra.ps1` in your config: the restore runs it last, so your restore is complete, not partial.
+- **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, own skills and commands, memory, expansions and the push lock with machine paths rewritten, runs the installer, and ends with a list of what differs, what the backup did not hold and what is left to do; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](expansions/config-backup/README.md).
+  Not sure where your config is? `pwsh -File scripts/find-config.ps1` looks on this machine and in your private GitHub repositories. Anything personal the playbook cannot know (your tools, plugins, MCP servers, skill repos) goes into `my/restore.extra.ps1` in your config: the restore runs it last, so nothing personal has to be remembered.
 
 ## Expansions
 
@@ -135,7 +135,7 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
 - **fast-check:** before a turn ends, runs the project's `scripts/check.ps1` and sends a failure back to the agent (allow-listed projects only).
 - **wsl-ci:** runs a project's full CI on a clean copy of a commit inside WSL before you push, plus a WSL toolchain installer (`-Check`, `-Update`).
 - **weekly-report:** a weekly Markdown report: old drafts to clean (moved to a trash folder only with -Apply), big build folders, unpushed projects, Codex instruction size, GitHub Actions minutes.
-- **config-backup:** after every turn, copies your Claude Code and Codex config into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
+- **config-backup:** after every turn, copies your Claude Code and Codex config, your own skills and Claude's notes about your projects into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
 - **ecc** (Claude Code): installs the third-party ECC plugin (language reviewers, build fixers, many skills), pinned to one reviewed commit, with its most intrusive hooks switched off. It costs context in every session; read its README first.
 - **lean:** for Claude Pro and other tight plans: subagents default to Haiku and the rules keep the code in a Sonnet main chat, the advisor to once per task. Pair it with the ECC `minimal` hook profile.

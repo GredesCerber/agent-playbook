@@ -169,6 +169,7 @@ Section 'Work folder' {
         $head = $script:work.Count
         if (Test-Link $proj) { $script:work.Add('- link, skipped') }
         elseif (Test-Path -LiteralPath (Join-Path $proj.FullName '.keep')) { $script:work.Add('- has .keep, skipped') }
+        elseif (Test-Path -LiteralPath (Join-Path $proj.FullName '.git')) { $script:work.Add("- git repository ($(Get-GitState $proj.FullName)) - kept") }
         elseif ($proj.Name -eq 'misc') { Sweep $proj 'misc\' $MiscDays }
         else {
             foreach ($sub in Get-ChildItem -LiteralPath $proj.FullName -Directory -Force) {

@@ -43,7 +43,11 @@ try {
     Write-File (Join-Path $keepDir 'a.txt'); Write-File (Join-Path $keepDir '.keep') ''
     Write-File (Join-Path $gitDir 'a.txt'); New-Item -ItemType Directory (Join-Path $gitDir '.git') | Out-Null
     Write-File (Join-Path $oldMisc 'draft.txt'); Write-File (Join-Path $newMisc 'draft.txt')
-    foreach ($p in $oldTmp, $keepDir, $gitDir, $oldMisc) { Set-Age $p 90 }
+    # a project folder that is itself a repository, with old files in folders the sweep would clean
+    $ownRepo = Join-Path $work 'thesis-app'
+    New-Item -ItemType Directory -Force $ownRepo | Out-Null; git init -q $ownRepo
+    Write-File (Join-Path $ownRepo 'tmp\keep.sql'); Write-File (Join-Path $ownRepo 'artifacts\model\weights.bin'); Write-File (Join-Path $ownRepo 'logs\results.csv')
+    foreach ($p in $oldTmp, $keepDir, $gitDir, $oldMisc, (Join-Path $ownRepo 'tmp'), (Join-Path $ownRepo 'artifacts'), (Join-Path $ownRepo 'logs')) { Set-Age $p 90 }
 
     # report-only
     Run
@@ -72,6 +76,7 @@ try {
     Check ((Test-Path (Join-Path $keepDir 'a.txt')) -and (Test-Path (Join-Path $keepDir '.keep'))) 'a folder with .keep is never moved'
     Check ((Test-Path (Join-Path $gitDir '.git')) -and (Test-Path (Join-Path $gitDir 'a.txt'))) 'a folder with .git is never moved'
     Check ((Test-Path $newTmp) -and (Test-Path $newMisc)) 'new files and folders are untouched'
+    Check ((Test-Path (Join-Path $ownRepo 'tmp\keep.sql')) -and (Test-Path (Join-Path $ownRepo 'artifacts\model\weights.bin')) -and (Test-Path (Join-Path $ownRepo 'logs\results.csv')) -and $text -match 'git repository') 'nothing is taken out of a project folder that is a git repository'
     Check ($text -match 'moved to trash: tmp\\old-note\.txt') 'the report says what was moved'
 
     # trash purge: an old trash folder goes only with -Apply

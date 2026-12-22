@@ -141,10 +141,10 @@ try {
     Check ((& $groups (Utf8 $sB)) -eq 1) 'settings.json: still one backup hook group after -Force'
 
     # ---- a dirty config folder is never touched ----
-    Put (Join-Path $cfgB 'my\unsaved.md') 'work in progress'
+    Put (Join-Path $cfgB 'unsaved.md') 'work in progress'
     $c = Run-Restore @('-ConfigDir', $cfgB, '-TargetHome', $homeB)
-    Check ($c -eq 1 -and $out -match 'uncommitted' -and (Test-Path (Join-Path $cfgB 'my\unsaved.md')) -and -not (Test-Path (Join-Path $cfgB '.restore-in-progress'))) 'uncommitted changes in the config folder: stops before touching anything'
-    Remove-Item (Join-Path $cfgB 'my\unsaved.md')
+    Check ($c -eq 1 -and $out -match 'uncommitted' -and (Test-Path (Join-Path $cfgB 'unsaved.md')) -and -not (Test-Path (Join-Path $cfgB '.restore-in-progress'))) 'uncommitted changes in the config folder: stops before touching anything'
+    Remove-Item (Join-Path $cfgB 'unsaved.md')
     $notRepo = Join-Path $root 'not-a-repo'; Put (Join-Path $notRepo 'file.txt') 'x'
     $c = Run-Restore @('-ConfigDir', $notRepo, '-TargetHome', $homeC)
     Check ($c -eq 1 -and $out -match 'not the root of a git repository') 'an existing folder that is not a repository: stops'

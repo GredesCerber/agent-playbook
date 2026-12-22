@@ -5,6 +5,10 @@
 # init-config.ps1. Never derived from where a script lives, so a script run from the public clone
 # can never mistake the clone for the private config.
 
+# git prints paths in UTF-8; without this a path with Cyrillic (or any non-ASCII) letters is read in
+# the console's old code page and compares as a different folder.
+try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+
 # Full path resolved against the current PowerShell location (not the process folder), ~ expanded,
 # no trailing separator.
 function Get-FullPath([string]$Path) {
@@ -17,6 +21,26 @@ function Get-FullPath([string]$Path) {
 # True when $Path is $Root or inside it.
 function Test-Inside([string]$Path, [string]$Root) {
     $Path -ieq $Root -or $Path.StartsWith($Root + '\', [StringComparison]::OrdinalIgnoreCase)
+}
+
+# True when $Dir is the root of its own git repository. Asks git for the way up (empty at the root)
+# instead of comparing path texts. $script:gitRootError then holds git's own words when it failed.
+function Test-GitRoot([string]$Dir) {
+    $script:gitRootError = ''
+    $out = git -C $Dir rev-parse --is-inside-work-tree --show-cdup 2>&1
+    if ($LASTEXITCODE -ne 0) { $script:gitRootError = ($out -join ' ').Trim(); return $false }
+    $lines = @($out | ForEach-Object { "$_" })
+    $lines[0] -eq 'true' -and -not ($lines | Select-Object -Skip 1 | Where-Object { $_.Trim() })
+}
+
+# Keeps a file that is the user's own under a name that is never used again, and returns that name.
+# The plain .bak is overwritten by the next run; this copy is not.
+function Save-OwnCopy([string]$Path) {
+    $base = "$Path.before-playbook-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    $to = $base; $n = 1
+    while (Test-Path -LiteralPath $to) { $n++; $to = "$base-$n" }
+    Copy-Item -LiteralPath $Path -Destination $to
+    $to
 }
 
 function Get-PointerPath([string]$TargetHome = $HOME) {
@@ -74,6 +98,43 @@ function Get-ProjectsMap([string]$cfg) {
     $own = Join-Path $cfg 'my\projects.md'
     if (Test-Path -LiteralPath $own -PathType Leaf) { return $own }
     $null
+}
+
+# The user's own folders that are backed up and restored besides settings and agents: a path under the
+# home folder -> a path under <config>\backup. One list, so backup.ps1 and restore.ps1 cannot disagree.
+function Get-OwnFolders {
+    @(
+        @{ Home = '.claude\skills';         Backup = 'claude\skills' }
+        @{ Home = '.claude\commands';       Backup = 'claude\commands' }
+        @{ Home = '.claude\hooks';          Backup = 'claude\hooks' }
+        @{ Home = '.claude\output-styles';  Backup = 'claude\output-styles' }
+        @{ Home = '.claude\rules';          Backup = 'claude\rules' }
+        @{ Home = '.codex\prompts';         Backup = 'codex\prompts' }
+        @{ Home = '.codex\skills';          Backup = 'codex\skills' }
+        @{ Home = '.agents\skills';         Backup = 'agents\skills' }
+        @{ Home = '.gemini\config\agents';  Backup = 'gemini\agents' }
+        @{ Home = '.gemini\config\skills';  Backup = 'gemini\skills' }
+    )
+}
+
+# This home's own note that it has been backed up into, or restored from, this config folder. Kept at home
+# on purpose: .last-sync in the config folder survives a reinstalled Windows and says nothing about the home.
+function Get-HomeStamp([string]$ConfigDir, [string]$TargetHome = $HOME) {
+    $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($ConfigDir.ToLowerInvariant()))).Substring(0, 12)
+    Join-Path $TargetHome ".agent-playbook\backup-done-$id"
+}
+# Known: the note is there, or (a setup older than the note) the pointer at home is older than the last backup.
+function Test-KnownHome([string]$ConfigDir, [string]$TargetHome = $HOME) {
+    if (Test-Path -LiteralPath (Get-HomeStamp $ConfigDir $TargetHome)) { return $true }
+    $last = Join-Path $ConfigDir '.last-sync'; $ptr = Get-PointerPath $TargetHome
+    (Test-Path -LiteralPath $last) -and (Test-Path -LiteralPath $ptr) -and (Get-Item -LiteralPath $ptr).CreationTimeUtc -lt (Get-Item -LiteralPath $last -Force).LastWriteTimeUtc
+}
+
+# Files install.ps1 put at home: lowercase full path -> hash (empty when there is no record yet).
+function Get-InstallRecords([string]$ConfigDir, [string]$TargetHome = $HOME) {
+    $map = @{}; $f = Join-Path (Get-StateDir $ConfigDir $TargetHome) 'installed.json'
+    if (Test-Path $f) { (Get-Content $f -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $map[$_.Name] = $_.Value } }
+    $map
 }
 
 # Expansions that were renamed: an old name in expansions.txt or on the command line means the new one.

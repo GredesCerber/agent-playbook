@@ -9,11 +9,14 @@
 #      restore had to stop half way);
 #   3. runs scripts/init-config.ps1 (the pointer ~/.agent-playbook/config.json; existing my/ files are kept,
 #      missing template files are added);
-#   4. rewrites machine paths of the old machine (backup/machine.json) to this machine's;
+#   4. rewrites machine paths of the old machine (backup/machine.json) to this machine's, also in
+#      my/setup.md, the projects map and fast-check-allow.txt;
 #   5. ~/.claude/settings.json, keybindings.json and ~/.codex/hooks.json: written when missing,
-#      kept when they differ (the report lists them; -Force replaces them and keeps a .bak);
+#      kept when they differ: the backup's version goes next to the file as <name>.from-backup, and the
+#      backup leaves its own copy alone until that file is gone (-Force replaces the file instead);
 #   6. runs scripts/install.ps1 (agents, skills, global instructions);
-#   7. agents of Claude and Codex that install.ps1 does not provide: only missing files are copied;
+#   7. agents of Claude and Codex that install.ps1 does not provide, and your own skills, commands,
+#      hook scripts and so on (Get-OwnFolders in lib/config.ps1): only missing files are copied;
 #   8. ~/.codex/config.toml: written from the filtered copy when missing, otherwise left for you to merge;
 #   9. Claude memory: only files missing at home are copied, never overwritten;
 #  10. enables every expansion in <config>/expansions.txt, one by one (a failure is reported and the
@@ -49,6 +52,9 @@ function Finish([int]$code) {
         if ($script:aborted) {
             Say "The restore stopped half way: $($script:marker) was left in place, so the backup stays idle (after an hour it reports it). Fix the cause and run restore.ps1 again, or delete the marker after checking."
         } else {
+            # from here on this home takes part in the backup (files kept as different stay held)
+            $hs = Get-HomeStamp $cfg $TargetHome
+            New-Item -ItemType Directory -Force (Split-Path $hs) | Out-Null; Set-Content -LiteralPath $hs $cfg
             Remove-Item $script:marker -Force -ErrorAction SilentlyContinue
             Say "removed the marker $($script:marker)"
         }
@@ -90,8 +96,7 @@ if (-not $exists) {
 } else {
     if ($From) { Say "note: $cfg exists, so -From is not used." }
     if ($NoPull) { Say "-NoPull: $cfg is used as it is (no pull, no clean-tree check)" }
-    $top = (git -C $cfg rev-parse --show-toplevel 2>$null) -join ''
-    if ($LASTEXITCODE -ne 0 -or -not $top -or (Get-FullPath $top) -ine $cfg) { Stop-Restore "$cfg exists but is not the root of a git repository. Use another -ConfigDir, or clone into an empty folder." }
+    if (-not (Test-GitRoot $cfg)) { Stop-Restore "$cfg exists but is not the root of a git repository$(if ($gitRootError) { " (git says: $gitRootError)" }). Use another -ConfigDir, or clone into an empty folder." }
     # Content based, not `git status`: with core.autocrlf a file that only differs in line endings
     # (an expansion rewriting expansions.txt) shows as modified in status but has no diff.
     $dirty = @()
@@ -99,13 +104,19 @@ if (-not $exists) {
     $dirty += @(git -C $cfg diff --cached --name-only 2>$null)
     $dirty += @(git -C $cfg ls-files --others --exclude-standard 2>$null | Where-Object { $p = $_; -not ($markerNames | Where-Object { $p -eq $_ -or $p.StartsWith($_) }) })
     $dirty = @($dirty | Where-Object { $_ })
+    # A restore itself adds template files to my/ and rewrites paths there, and its report may ask for a
+    # corrected line in my/setup.md: none of that may block the next run.
+    $ownEdits = @($dirty | Where-Object { $_ -like 'my/*' -or $_ -in 'fast-check-allow.txt', 'projects.md', 'expansions.txt' })
+    $dirty = @($dirty | Where-Object { $ownEdits -notcontains $_ })
+    if ($ownEdits -and -not $NoPull) { Say "note: uncommitted changes in your own files are used as they are: $($ownEdits -join ', ')" }
     if ($dirty -and -not $NoPull) { Stop-Restore "$cfg has uncommitted changes ($($dirty[0]) ...). Commit or stash them first: a restore never touches unsaved work." }
     if ($NoPull) { }
     elseif ($DryRun) { Say "would: git pull --ff-only in $cfg (a dry run does not fetch; it reads what is on disk)" }
     else {
         Say "git pull --ff-only in $cfg"
         $out = git -C $cfg pull -q --ff-only 2>&1
-        if ($LASTEXITCODE -ne 0) { Stop-Restore "git pull --ff-only failed: $($out -join ' ')" }
+        if ($LASTEXITCODE -ne 0 -and $ownEdits) { Say "note: not pulled, going on with what is on disk: $($out -join ' ')" }
+        elseif ($LASTEXITCODE -ne 0) { Stop-Restore "git pull --ff-only failed: $($out -join ' ')" }
         if (Test-Path (Join-Path $cfg '.gitmodules')) {
             $out = git -C $cfg submodule update -q --init --recursive 2>&1
             if ($LASTEXITCODE -ne 0) { Say "note: git submodule update failed ($($out -join ' ')); private submodules need gh / git signed in" }
@@ -171,6 +182,36 @@ try {
         [regex]::Replace($text, 'expansions([/\\]{1,2})backup([/\\]{1,2})', 'expansions$1config-backup$2')
     }
     function Get-Norm([string]$t) { $t -replace "`r`n", "`n" }
+    # Until this home has been backed up or restored once (Test-KnownHome), the backup holds the better
+    # version. A file kept as different is then held: the backup's version goes next to it, and backup.ps1
+    # does not touch its copy while that file exists. Later the machine's own files are the newer ones.
+    $script:firstTime = -not (Test-KnownHome $cfg $TargetHome)
+    function Hold-Back([string]$dst, [byte[]]$bytes) {
+        if (Test-Path -LiteralPath "$dst.from-backup") { return $true }   # still waiting from an earlier run
+        if (-not $script:firstTime) { return $false }
+        if (-not $DryRun) { [IO.File]::WriteAllBytes("$dst.from-backup", $bytes) }
+        $true
+    }
+    # Same content, line endings aside; anything that is not clean UTF-8 text is compared byte by byte.
+    $strict = [Text.UTF8Encoding]::new($false, $true)
+    function Test-Same([byte[]]$x, [byte[]]$y) {
+        if ([Linq.Enumerable]::SequenceEqual($x, $y)) { return $true }
+        try { (Get-Norm $strict.GetString($x)) -ceq (Get-Norm $strict.GetString($y)) } catch { $false }
+    }
+    function Clear-Held([string]$dst) { if (-not $DryRun) { Remove-Item -LiteralPath "$dst.from-backup" -Force -ErrorAction SilentlyContinue } }
+    $heldHint = 'the backup''s version is next to it as <name>.from-backup. Merge what you need and delete that file; until then changes to this file are not backed up'
+
+    # Your own files that name folders of the old machine.
+    foreach ($rel in 'my\setup.md', 'my\projects.md', 'projects.md', 'fast-check-allow.txt') {
+        $f = Join-Path $cfg $rel
+        if (-not (Test-Path $f)) { continue }
+        try { $old = $strict.GetString([IO.File]::ReadAllBytes($f)) } catch { $byHand.Add("$f is not saved as UTF-8, so the old computer's paths in it were not rewritten: save it as UTF-8 and correct them"); continue }
+        $new = Convert-Paths $old
+        if ($old -ceq $new) { continue }
+        Say "${prefix}rewrite old paths in $rel"
+        if (-not $DryRun) { [IO.File]::WriteAllText($f, $new, $utf8) }
+        $script:restored.Add("old paths rewritten in $rel")
+    }
 
     # A JSON file from the backup, rewritten, to its place at home.
     function Restore-Json([string]$srcFile, [string]$dst, [string]$label) {
@@ -182,23 +223,30 @@ try {
             if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null; [IO.File]::WriteAllText($dst, $text, $utf8) }
             $script:restored.Add($label); return
         }
-        if ((Get-Norm ([IO.File]::ReadAllText($dst, $utf8))) -eq (Get-Norm $text)) { Say "ok: $dst is already the restored one"; return }
+        if ((Get-Norm ([IO.File]::ReadAllText($dst, $utf8))) -eq (Get-Norm $text)) { Say "ok: $dst is already the restored one"; Clear-Held $dst; return }
         if (-not $Force) {
-            Say "differs, kept: $dst (rerun with -Force to replace; a .bak is kept)"
-            $script:kept.Add("$dst (differs from the backup; rerun with -Force to replace it, a .bak is kept)"); return
+            Say "differs, kept: $dst (rerun with -Force to replace; the old file is kept)"
+            $script:kept.Add("$dst ($(if (Hold-Back $dst $utf8.GetBytes($text)) { "$heldHint; or " })rerun with -Force to take the backup's version)"); return
         }
         Say "${prefix}replace $dst (old copy kept as .bak)"
-        if (-not $DryRun) { Copy-Item $dst "$dst.bak" -Force; [IO.File]::WriteAllText($dst, $text, $utf8) }
+        if (-not $DryRun) { Say "your file is kept as $(Save-OwnCopy $dst)"; Copy-Item $dst "$dst.bak" -Force; [IO.File]::WriteAllText($dst, $text, $utf8); Clear-Held $dst }
         $script:restored.Add("$label (replaced, .bak kept)")
     }
-    # Files missing at the destination only; never overwrites. Returns how many.
-    function Copy-Missing([string]$srcDir, [string]$dstDir) {
+    # Files missing at the destination only; never overwrites. Returns how many. A file that exists and
+    # differs is reported and held (see Hold-Back), unless install.ps1 provides it (-SkipProvided).
+    function Copy-Missing([string]$srcDir, [string]$dstDir, [switch]$SkipProvided) {
         $n = 0
         if (-not (Test-Path $srcDir)) { return 0 }
-        foreach ($f in Get-ChildItem $srcDir -Recurse -File) {
+        foreach ($f in Get-ChildItem $srcDir -Recurse -File -Force) {
             $rel = $f.FullName.Substring($srcDir.Length).TrimStart('\', '/')
             $to = Join-Path $dstDir $rel
-            if (Test-Path -LiteralPath $to) { continue }
+            if (Test-Path -LiteralPath $to) {
+                if ($SkipProvided -and $script:provided.ContainsKey($to.ToLowerInvariant())) { continue }
+                $bytes = [IO.File]::ReadAllBytes($f.FullName)
+                if (Test-Same ([IO.File]::ReadAllBytes($to)) $bytes) { Clear-Held $to; continue }
+                if (Hold-Back $to $bytes) { Say "differs, kept: $to"; $script:kept.Add("$to ($heldHint)") }
+                continue
+            }
             if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null; Copy-Item -LiteralPath $f.FullName -Destination $to }
             $n++
         }
@@ -218,15 +266,25 @@ try {
     if ($DryRun) { $a.DryRun = $true }
     if ($Force) { $a.Force = $true }
     # The starter folder named in my/setup.md ("Starter folder" line); under a test home it goes to <home>\dev\<its name>.
-    $setupFile = Join-Path $cfg 'my\setup.md'
+    $setupFile = Join-Path $cfg 'my\setup.md'; $starter = ''
     if (Test-Path $setupFile) {
         $sl = Get-Content $setupFile | Where-Object { $_ -match 'Starter folder' } | Select-Object -First 1
         if ($sl -and $sl -match '`([A-Za-z]:\\[^`]+)`') {
             $starter = $Matches[1]
             if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $starter = Join-Path $TargetHome ("dev\" + (Split-Path -Leaf $starter)) }
-            $a.StarterDir = $starter
-            Say "starter folder: $starter"
+            # the old machine may have had another drive: a folder that cannot be made is a note, not the end
+            try {
+                if (-not (Test-Path ([IO.Path]::GetPathRoot($starter)))) { throw "there is no drive $([IO.Path]::GetPathRoot($starter)) here" }
+                if (-not $DryRun) { New-Item -ItemType Directory -Force $starter | Out-Null }
+                $a.StarterDir = $starter
+                Say "starter folder: $starter"
+            } catch {
+                Say "note: starter folder $starter skipped: $($_.Exception.Message)"
+                $byHand.Add("starter folder $starter cannot be made here ($($_.Exception.Message)): correct the `"Starter folder`" line in $setupFile, then run scripts/install.ps1 -StarterDir <folder>")
+            }
         }
+        $gone = @([regex]::Matches([IO.File]::ReadAllText($setupFile, $utf8), '`([A-Za-z]:\\[^`<>*?|"\r\n]+)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Where-Object { $_ -ine $starter -and -not (Test-Path -LiteralPath $_) })
+        if ($gone) { $byHand.Add("$setupFile names folders that do not exist here: $($gone -join ', '). Create them, or correct the lines and run scripts/deploy-instructions.ps1") }
     }
     $out = & (Join-Path $PSScriptRoot 'install.ps1') @a *>&1 | Out-String
     $code = $LASTEXITCODE
@@ -235,10 +293,16 @@ try {
 
     # ---- 7. agents ----
     Step '7. agents left over (not provided by the playbook or my/)'
-    $n = Copy-Missing (Join-Path $bc 'agents') (Join-Path $hc 'agents'); Say "$prefix$n Claude agent file(s) missing at home, copied (existing ones are never overwritten)"
+    $script:provided = Get-InstallRecords $cfg $TargetHome
+    $n = Copy-Missing (Join-Path $bc 'agents') (Join-Path $hc 'agents') -SkipProvided; Say "$prefix$n Claude agent file(s) missing at home, copied (existing ones are never overwritten)"
     if ($n) { $restored.Add("$n Claude agent file(s)") }
-    $n = Copy-Missing (Join-Path $bx 'agents') (Join-Path $hx 'agents'); Say "$prefix$n Codex agent file(s) missing at home, copied"
+    $n = Copy-Missing (Join-Path $bx 'agents') (Join-Path $hx 'agents') -SkipProvided; Say "$prefix$n Codex agent file(s) missing at home, copied"
     if ($n) { $restored.Add("$n Codex agent file(s)") }
+    # your own skills, commands, hook scripts, output styles, rules, and loose scripts in ~/.claude
+    foreach ($o in @(Get-OwnFolders) + @{ Home = '.claude'; Backup = 'claude\scripts' }) {
+        $n = Copy-Missing (Join-Path $cfg "backup\$($o.Backup)") (Join-Path $TargetHome $o.Home)
+        if ($n) { Say "$prefix$n own file(s) missing in ~\$($o.Home), copied"; $restored.Add("$n own file(s) in ~/$($o.Home -replace '\\', '/')") }
+    }
 
     # ---- 8. Codex ----
     Step '8. Codex'
@@ -264,6 +328,13 @@ try {
             if (-not $DryRun) { Copy-Item $dstToml "$dstToml.bak" -Force; [IO.File]::WriteAllText($dstToml, ($liveText.TrimEnd() + "`n`n" + ($add -join '')), $utf8) }
             $restored.Add("~/.codex/config.toml ($($add.Count) table(s) appended)")
         }
+        # lines of the backup that the live file lacks or has with another value (model, approval_policy...)
+        function Get-TomlLines([string]$t) { $tab = ''; foreach ($l in $t -split "`r?`n") { $l = $l.Trim(); if ($l -match '^\[') { $tab = $l } elseif ($l -and $l -notmatch '^#') { "$tab $l" } } }
+        $backupToml = [IO.File]::ReadAllText($toml, $utf8)
+        $live = @(Get-TomlLines ($liveText.TrimEnd() + "`n`n" + ($add -join '')))
+        $lack = @(Get-TomlLines $backupToml | Where-Object { $live -cnotcontains $_ })
+        if (-not $lack.Count) { Clear-Held $dstToml }
+        elseif (Hold-Back $dstToml $utf8.GetBytes($backupToml)) { Say "differs, kept: $dstToml ($($lack.Count) line(s) of the backup are not in it)"; $kept.Add("$dstToml ($($lack.Count) line(s) of the backup are not in it, first: $($lack[0].Trim()); $heldHint)") }
     }
 
     # ---- 9. memory ----
@@ -299,6 +370,8 @@ try {
         } else {
             $why = ($lines | Where-Object { $_ -match 'STOP' } | Select-Object -First 1)
             if (-not $why) { $why = $lines | Select-Object -Last 1 }
+            # a value the person tuned (it came back with settings.json) is theirs, not a failure
+            if ($why -match "already has a different '([^']+)'") { Say "ok: ${name}: your own value of $($Matches[1]) stays"; $kept.Add("expansion ${name}: your own value of $($Matches[1]) in settings.json stays"); continue }
             Say "FAIL  expansion ${name}: $why"
             $failures.Add("expansion $name : $why")
         }
@@ -365,6 +438,20 @@ catch {
     $script:aborted = $true
 }
 
+# What the backup never had, and what would fail quietly on this machine.
+if (-not $script:aborted) {
+    if (-not ((git -C $cfg config user.email) -join '') -or -not ((git -C $cfg config user.name) -join '')) { $byHand.Add('git has no name and email here yet (your own commits need them; the backup has a stand-in): git config --global user.name "..." and user.email "..."') }
+    $sFile = Join-Path $TargetHome '.claude\settings.json'
+    if (Test-Path $sFile) {
+        $sText = [IO.File]::ReadAllText($sFile, $utf8) -replace '\\\\', '/'
+        $homeFwd = [regex]::Escape(($TargetHome -replace '\\', '/'))
+        $lost = @([regex]::Matches($sText, "(?i)(?:$homeFwd|~|\`$HOME)/(\.claude/[^`"'\s\\]+\.(?:ps1|js|mjs|cjs|sh|py|cmd|bat))") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Where-Object { -not (Test-Path -LiteralPath (Join-Path $TargetHome $_)) })
+        if ($lost) { $byHand.Add("settings.json runs scripts that are not here: ~/$($lost -join ', ~/')") }
+    }
+    $ns = Join-Path $cfg 'backup\not-saved.md'
+    $nsLines = if (Test-Path $ns) { @(Get-Content $ns | Where-Object { $_ -like '- *' } | ForEach-Object { $_.Substring(2) }) } else { @('this backup was made by an older version: it holds settings, agents and memory only. Copy your own skills, commands and hook scripts by hand') }
+}
+
 # ---- 12. report ----
 Step '12. report'
 if ($DryRun) { Say 'Dry run: nothing was changed.' }
@@ -372,6 +459,7 @@ Say "Config folder: $cfg"
 if ($restored.Count) { Say 'Restored / checked:'; $restored | ForEach-Object { Say "  - $_" } }
 if ($kept.Count) { Say 'Differs, kept as it was:'; $kept | ForEach-Object { Say "  - $_" } }
 if ($byHand.Count) { Say 'For you to merge:'; $byHand | ForEach-Object { Say "  - $_" } }
+if ($nsLines) { Say 'Not in the backup, so not restored:'; $nsLines | ForEach-Object { Say "  - $_" } }
 if ($failures.Count) { Say 'FAILURES:'; $failures | ForEach-Object { Say "  - $_" } }
 Say 'Still by hand: sign in to Claude Code, Codex and gh; turn Remote Control on per folder in the Claude app; copy your .env files and project secrets; reconnect connectors / MCP servers that need a login.'
 if ($failures.Count) { Finish 1 }

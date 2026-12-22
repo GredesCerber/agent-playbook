@@ -34,3 +34,5 @@ jobs:
         run: ./tests/config-backup.ps1
       - name: Restore on a new machine
         run: ./tests/restore.ps1
+      - name: The person's own files survive
+        run: ./tests/own-files.ps1

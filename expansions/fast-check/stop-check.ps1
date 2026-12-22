@@ -22,7 +22,8 @@ function Get-Hash([string]$s) { [Convert]::ToHexString([Security.Cryptography.SH
 try {
     if (Test-Path (Join-Path $homeDir '.claude\stop-check.off')) { exit 0 }
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-    $in = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    # Claude Code sends UTF-8; [Console]::In would read it in the old console code page
+    $in = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.UTF8Encoding]::new($false)).ReadToEnd() | ConvertFrom-Json
     $cwd = if ($in.cwd) { $in.cwd } else { (Get-Location).Path }
     if (-not (Test-Path -LiteralPath $cwd)) { exit 0 }
 

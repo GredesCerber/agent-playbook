@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-21, Claude Code
+Updated: 2026-12-22, Claude Code
 
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
@@ -12,8 +12,20 @@ The three-layer work from branch `three-layers`:
 - `scripts/expansion.ps1` switches expansions on and off: statusline, cleanup-mcp, advisor-checkpoints, fast-check, wsl-ci, weekly-report, backup, ecc;
 - a cold start by a new user on Claude Pro passed. Its findings were fixed: SETUP keeps a settings value the user already has, and ECC became an expansion.
 
-## Next
+## Done (2026-12-22, after an independent review)
+- The person's own files survive: an own `CLAUDE.md`, agent or settings file replaced with `-Force` is kept under a name no later run reuses; SETUP moves own rules into `my/` first.
+- A restore that keeps a differing file puts the backup's version next to it (`<name>.from-backup`), and the backup does not overwrite its better copy meanwhile.
+- The backup also holds own skills, commands, scripts and nested notes; works without a git identity, with Cyrillic and long paths; a failure reaches the person through Claude.
+- A restore rewrites old paths in `my/setup.md`, survives a missing drive, and lists what was not restored.
+- `weekly-report -Apply` never touches a project folder that is a git repository; the Codex advisor can read files.
+- `tests/own-files.ps1` covers these cases.
+
+## Next (from the same review, not done yet)
+- Shorten the always-loaded rules (a draft halves them); put the user's own rules last and say they win; add sending and publishing to the approval list.
+- README first screen: who it is for, Windows only, the one sentence to paste. A "who needs this" line per expansion.
+- Correct the ECC sentence in the READMEs, show the changed text before an update, require PowerShell 7.5, an uninstall guide, the `.env` deny rules, wider secret patterns.
 - Watch the next new users' setups; fix what they trip on.
+
 ## Decisions
 - 2026-12-21: **Three layers.** Core rulebook, expansions, homebrew; the D&D model.
   - Strict rules that come with variants (for example, advisor checkpoints) are expansions.

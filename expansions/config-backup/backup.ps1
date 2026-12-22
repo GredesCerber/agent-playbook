@@ -24,7 +24,11 @@
 # - If a mirrored folder is missing at home, or a run would delete more than $maxDeletes tracked
 #   files, it stops instead of pushing the deletions (a half-restored machine must never wipe
 #   the backup).
-# - On failure it writes <config>/.sync-failed (a status line can show it); the next run retries.
+# - On failure it writes <config>/.sync-failed (or ~/.agent-playbook/backup-failed when the config
+#   folder itself is in doubt) and prints one line of JSON, once per distinct problem: Claude Code
+#   gives it to Claude on the next turn, so the person hears about it. The next run retries.
+# - A file with a <name>.from-backup next to it is held: a restore kept this machine's version and put
+#   the backup's version beside it. The copy in the backup stays as it is until that file is gone.
 param([switch]$Force, [switch]$NoPush, [string]$TargetHome = $HOME, [string]$ConfigDir)
 $ErrorActionPreference = 'Stop'
 $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'   # a hook must never wait for a password prompt
@@ -32,8 +36,23 @@ if (-not $IsWindows) { [Console]::Error.WriteLine('backup.ps1: Windows only for 
 $here = $PSScriptRoot
 . (Join-Path $here '..\..\scripts\lib\config.ps1')
 
+# Async hook output is shown to nobody; its systemMessage reaches Claude on the next turn. Said once per
+# distinct problem ($kind keeps failures and held files apart), again after a good run in between.
+$noteDir = Join-Path $TargetHome '.agent-playbook'
+$guardFailed = Join-Path $noteDir 'backup-failed'
+function Send-Note([string]$text, [string]$kind = 'failure') {
+    $told = Join-Path $noteDir "backup-told-$kind"
+    $key = $text -replace '\d+', '#'
+    if ((Test-Path -LiteralPath $told) -and [IO.File]::ReadAllText($told) -ceq $key) { return }
+    New-Item -ItemType Directory -Force $noteDir | Out-Null
+    [IO.File]::WriteAllText($told, $key)
+    [Console]::Out.WriteLine((@{ systemMessage = "agent-playbook config backup: $text Tell the user in plain words and offer to fix it." } | ConvertTo-Json -Compress))
+}
 function Stop-Guard([string]$why) {
+    New-Item -ItemType Directory -Force $noteDir | Out-Null
+    "$(Get-Date -Format s) $why" | Set-Content $guardFailed
     [Console]::Error.WriteLine("backup.ps1: STOP - $why")
+    Send-Note "NOT running. $why"
     exit 1
 }
 
@@ -49,14 +68,14 @@ if (Test-Path $restoreMarker) {
     if (((Get-Date).ToUniversalTime() - (Get-Item $restoreMarker).LastWriteTimeUtc) -gt [TimeSpan]::FromHours(1)) {
         "$(Get-Date -Format s) restore marker older than an hour: a restore crashed? delete $restoreMarker after checking" | Set-Content (Join-Path $cfg '.sync-failed')
         [Console]::Error.WriteLine("backup.ps1: the restore marker $restoreMarker is older than an hour: a restore crashed? Delete it after checking.")
+        Send-Note "NOT running. A restore did not finish: $restoreMarker is older than an hour. Rerun scripts/restore.ps1, or delete the marker after checking."
         exit 1
     }
     exit 0
 }
 
-$top = (git -C $cfg rev-parse --show-toplevel 2>$null) -join ''
-if ($LASTEXITCODE -ne 0 -or -not $top -or (Get-FullPath $top) -ine $cfg) {
-    Stop-Guard "$cfg is not the root of a git repository. Run expansions/config-backup/make-private-repo.ps1 first."
+if (-not (Test-GitRoot $cfg)) {
+    Stop-Guard "$cfg is not the root of a git repository$(if ($gitRootError) { " (git says: $gitRootError)" }). Run expansions/config-backup/make-private-repo.ps1 first."
 }
 $origin = (git -C $cfg remote get-url origin 2>$null) -join ''
 if ($origin -match 'agent-playbook') { Stop-Guard "origin of the config repo is the public playbook ($origin)." }
@@ -105,6 +124,8 @@ $csecretKey   = '(?i)^\s*("?)(env|http_headers|env_http_headers|query_params|[A-
 
 function Fail([string]$why) {
     "$(Get-Date -Format s) $why" | Set-Content $failed
+    [Console]::Error.WriteLine("backup.ps1: FAILED - $why")
+    Send-Note "FAILED, nothing new is saved until it is fixed. $why (details: $failed)"
     exit 1
 }
 
@@ -156,17 +177,79 @@ if ($missing) {
     Add-Content $exclude $missing
 }
 
-# Claude memory: ~/.claude/projects/<key>/memory/*.md -> backup/memory/<key>/.
-# Copies a folder tree but skips links (junctions, symlinks): a linked folder or file points into
-# another repository (for example a skill repo's agents) and is restored by whatever made the link.
-function Copy-TreeNoLinks([string]$from, [string]$to) {
-    New-Item -ItemType Directory -Force $to | Out-Null
-    foreach ($e in Get-ChildItem -LiteralPath $from -Force) {
-        if ($e.LinkType) { continue }   # junctions and symlinks; cloud placeholder files are real files
-        $dst = Join-Path $to $e.Name
-        if ($e.PSIsContainer) { Copy-TreeNoLinks $e.FullName $dst } else { Copy-Item -LiteralPath $e.FullName -Destination $dst -Force }
+# Every file of a folder tree, without following links (junctions, symlinks): a linked folder or file
+# points into another repository (for example a skill repo's agents) and is restored by whatever made
+# the link. Cloud placeholder files are real files.
+function Get-RealFiles([string]$dir) {
+    foreach ($e in Get-ChildItem -LiteralPath $dir -Force) {
+        if ($e.LinkType) { continue }
+        if ($e.PSIsContainer) { if ($e.Name -notin '.git', 'node_modules') { Get-RealFiles $e.FullName } } else { $e }
     }
 }
+$heldFiles = [Collections.Generic.List[string]]::new()
+function Test-Held([string]$homeFile) {
+    if (-not (Test-Path -LiteralPath "$homeFile.from-backup")) { return $false }
+    $heldFiles.Add($homeFile); $true
+}
+# Makes $to hold exactly $files (of the folder $from). Held files, and items named in $keepItems, keep
+# the copy the backup already has.
+function Sync-Files([string]$from, [string]$to, [object[]]$files, [string[]]$keepItems = @()) {
+    $want = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in $files) {
+        if (-not $f) { continue }
+        $rel = $f.FullName.Substring($from.Length).TrimStart('\', '/')
+        if ($f.Name -like '*.from-backup') { $null = $want.Add($rel.Substring(0, $rel.Length - 12)); continue }   # held even when the file itself was removed meanwhile
+        $null = $want.Add($rel)
+        $dst = Join-Path $to $rel
+        if (Test-Held $f.FullName) { continue }
+        New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+        Copy-Item -LiteralPath $f.FullName -Destination $dst -Force
+    }
+    if (-not (Test-Path -LiteralPath $to)) { return }
+    foreach ($old in @(Get-ChildItem -LiteralPath $to -Recurse -File -Force)) {
+        $rel = $old.FullName.Substring($to.Length).TrimStart('\', '/')
+        if (-not $want.Contains($rel) -and ($rel -split '[\\/]')[0] -notin $keepItems) { Remove-Item -LiteralPath $old.FullName -Force }
+    }
+    foreach ($e in @(Get-ChildItem -LiteralPath $to -Recurse -Directory -Force | Sort-Object { $_.FullName.Length } -Descending)) {
+        if (-not (Get-ChildItem -LiteralPath $e.FullName -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $e.FullName -Force }
+    }
+}
+# The person's own skills, commands, hook scripts and so on (Get-OwnFolders in lib/config.ps1), one item
+# at a time. Not taken: links, what install.ps1 or the app put there, .bak files. An item that cannot be
+# saved is named in backup/not-saved.md instead of stopping the whole backup.
+$maxItemMB = 20
+$scriptExt = '.ps1', '.js', '.mjs', '.cjs', '.sh', '.py', '.cmd', '.bat'
+$notSaved = [Collections.Generic.List[string]]::new()
+function Test-SecretFile([IO.FileInfo]$f, [string]$copy) {
+    if ($f.Length -gt 5MB) { return $false }
+    if ((Test-Path -LiteralPath $copy) -and (Get-Item -LiteralPath $copy -Force).Length -eq $f.Length -and (Get-FileHash -LiteralPath $copy).Hash -eq (Get-FileHash -LiteralPath $f.FullName).Hash) { return $false }   # already accepted
+    foreach ($line in [IO.File]::ReadLines($f.FullName)) { if ($line -cmatch $secretPattern -and $line -notmatch 'sync-allow-secret') { return $true } }
+    $false
+}
+function Get-OwnItems([string]$dir) {
+    Get-ChildItem -LiteralPath $dir -Force | Where-Object { -not $_.LinkType -and $_.Name -notin '.trash', 'synced', '.system' -and $_.Name -notlike '*.bak' }
+}
+function Get-LooseScripts {
+    if (Test-Path $src) { Get-ChildItem -LiteralPath $src -File -Force | Where-Object { -not $_.LinkType -and [IO.Path]::GetExtension(($_.Name -replace '\.from-backup$', '')) -in $scriptExt } }
+}
+function Sync-Own([string]$from, [string]$to, [string]$label, [object[]]$items) {
+    $take = [Collections.Generic.List[object]]::new(); $before = $notSaved.Count; $skipped = @()
+    foreach ($e in $items) {
+        if ($notSaved.Count -gt $before) { $before = $notSaved.Count; $skipped += $last }
+        $last = $e.Name
+        if ($e.PSIsContainer -and (Test-Path -LiteralPath (Join-Path $e.FullName '.git'))) { $notSaved.Add("$label/$($e.Name): it is a git repository of its own"); continue }
+        $own = @($(if ($e.PSIsContainer) { Get-RealFiles $e.FullName } else { $e }) | Where-Object {
+            $_ -and $_.Name -notlike '*.bak' -and $installRecords[$_.FullName.ToLowerInvariant()] -ne (Get-FileHash -LiteralPath $_.FullName).Hash })
+        if (-not $own) { continue }
+        if (($own | Measure-Object Length -Sum).Sum -gt $maxItemMB * 1MB) { $notSaved.Add("$label/$($e.Name): larger than $maxItemMB MB"); continue }
+        $bad = $own | Where-Object { Test-SecretFile $_ (Join-Path $to $_.FullName.Substring($from.Length).TrimStart('\', '/')) } | Select-Object -First 1
+        if ($bad) { $notSaved.Add("$label/$($e.Name): $($bad.Name) may hold a key or password (if not, put sync-allow-secret on that line)"); continue }
+        $own | ForEach-Object { $take.Add($_) }
+    }
+    if ($notSaved.Count -gt $before) { $skipped += $last }
+    Sync-Files $from $to $take.ToArray() $skipped   # an item that cannot be saved now keeps its earlier copy
+}
+# Claude memory: ~/.claude/projects/<key>/memory/** -> backup/memory/<key>/.
 function Get-MemoryDirs {
     $p = Join-Path $src 'projects'
     if (-not (Test-Path $p)) { return @() }
@@ -175,24 +258,49 @@ function Get-MemoryDirs {
 
 # 1. Fast exit: nothing under the allow-list touched since the last good sync, nothing else
 #    changed in the repo, and no failed run to retry.
-if (-not $Force -and -not (Test-Path $failed) -and (Test-Path $stamp)) {
+$homeStamp = Get-HomeStamp $cfg $TargetHome
+if (-not $Force -and -not (Test-Path $failed) -and (Test-Path $stamp) -and (Test-Path -LiteralPath $homeStamp)) {
     $last = (Get-Item $stamp).LastWriteTimeUtc
     $c = New-Object System.Collections.Generic.List[object]
     foreach ($f in $files)  { $p = Join-Path $src $f;  if (Test-Path $p) { $c.Add((Get-Item $p)) } }
     foreach ($d in $dirs)   { $p = Join-Path $src $d;  if (Test-Path $p) { $c.Add((Get-Item $p)); Get-ChildItem $p -File -Recurse | ForEach-Object { $c.Add($_) } } }
     foreach ($f in $cfiles + 'config.toml') { $p = Join-Path $csrc $f; if (Test-Path $p) { $c.Add((Get-Item $p)) } }
     foreach ($d in $cdirs)  { $p = Join-Path $csrc $d; if (Test-Path $p) { Get-ChildItem $p -File -Recurse | ForEach-Object { $c.Add($_) } } }
-    foreach ($m in Get-MemoryDirs) { $c.Add((Get-Item $m.Path)); Get-ChildItem $m.Path -File | ForEach-Object { $c.Add($_) } }
+    foreach ($m in Get-MemoryDirs) { $c.Add((Get-Item $m.Path)); Get-RealFiles $m.Path | ForEach-Object { $c.Add($_) } }
+    foreach ($o in Get-OwnFolders) { $p = Join-Path $TargetHome $o.Home; if (Test-Path $p) { foreach ($e in Get-OwnItems $p) { $c.Add($e); if ($e.PSIsContainer) { Get-ChildItem -LiteralPath $e.FullName -Recurse -Force | ForEach-Object { $c.Add($_) } } } } }   # -Recurse does not follow links
+    Get-LooseScripts | ForEach-Object { $c.Add($_) }
     if (-not ($c | Where-Object { $_.LastWriteTimeUtc -gt $last })) {
         $dirty = git -C $cfg --no-optional-locks status --porcelain
-        if ($LASTEXITCODE -eq 0 -and -not $dirty) { exit 0 }
+        $clean = $LASTEXITCODE -eq 0 -and -not $dirty
+        # a commit made by hand (or by a run that could not push) also has to leave
+        if ($clean -and -not $NoPush) { $ahead = git -C $cfg rev-list --count '@{u}..HEAD' 2>$null; $clean = $LASTEXITCODE -eq 0 -and [int]$ahead -eq 0 }
+        if ($clean) { exit 0 }
     }
 }
 
 # 2. One run at a time (several sessions can finish a turn together).
-try { $lockHandle = [IO.File]::Open($lock, 'OpenOrCreate', 'ReadWrite', 'None') } catch { exit 0 }
+try { $lockHandle = [IO.File]::Open($lock, 'OpenOrCreate', 'ReadWrite', 'None') } catch {
+    # the file's time is set when a run takes the lock: a run that holds it for long is stuck
+    $held = (Get-Date).ToUniversalTime() - (Get-Item -LiteralPath $lock -Force).LastWriteTimeUtc
+    if ($held.TotalMinutes -gt 15) { Fail "another backup run has been holding $lock for $([int]$held.TotalMinutes) minutes (a stuck git push?). End that pwsh process." }
+    if ($Force) { [Console]::Error.WriteLine('backup.ps1: another backup is running right now; try again in a minute.'); exit 1 }
+    exit 0
+}
 try {
+    $lockHandle.SetLength(0); $lockHandle.WriteByte(49); $lockHandle.Flush($true)
     Set-Location $cfg
+    # memory folders are named after long project paths: past 260 characters git needs this
+    if (((git config --local core.longpaths) -join '') -ne 'true') { git config --local core.longpaths true }
+    $gitDir = (git rev-parse --absolute-git-dir) -join ''
+    foreach ($s in 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply') {
+        if (Test-Path (Join-Path $gitDir $s)) { Fail "a merge or rebase in $cfg is not finished. Finish it first: a half-merged rules file must not be saved." }
+    }
+    # A backup that already holds settings, and a home that never took part in it (a reinstalled Windows, a
+    # config folder cloned by hand): mirroring now would replace the good copy with a nearly empty one.
+    if (-not (Test-KnownHome $cfg $TargetHome) -and (git ls-files -- backup/claude backup/codex | Select-Object -First 1)) {
+        Fail "this computer has not been restored from this backup yet, so saving now could replace the good copy. Run once: pwsh -File `"$(Join-Path $playbook 'scripts\restore.ps1')`" -ConfigDir `"$cfg`" (it overwrites nothing here)."
+    }
+    $installRecords = Get-InstallRecords $cfg $TargetHome
     # changes made while this run copies files must still be newer than the stamp it leaves
     $runStartUtc = (Get-Date).ToUniversalTime()
 
@@ -207,12 +315,12 @@ try {
         New-Item -ItemType Directory -Force $dst | Out-Null
         foreach ($f in $files) {
             $from = Join-Path $src $f; $to = Join-Path $dst $f
+            if (Test-Held $from) { continue }
             if (Test-Path $from) { Copy-Item $from $to -Force } elseif (Test-Path $to) { Remove-Item $to -Force }
         }
         foreach ($d in $dirs) {
-            $from = Join-Path $src $d; $to = Join-Path $dst $d
-            if (Test-Path $to) { Remove-Item $to -Recurse -Force }
-            if (Test-Path $from) { Copy-TreeNoLinks $from $to }
+            $from = Join-Path $src $d
+            if (Test-Path $from) { Sync-Files $from (Join-Path $dst $d) @(Get-RealFiles $from) }
         }
     }
 
@@ -221,24 +329,37 @@ try {
         New-Item -ItemType Directory -Force $cdst | Out-Null
         foreach ($f in $cfiles) {
             $from = Join-Path $csrc $f; $to = Join-Path $cdst $f
+            if (Test-Held $from) { continue }
             if (Test-Path $from) { Copy-Item $from $to -Force } elseif (Test-Path $to) { Remove-Item $to -Force }
         }
         foreach ($d in $cdirs) {
-            $from = Join-Path $csrc $d; $to = Join-Path $cdst $d
-            if (Test-Path $to) { Remove-Item $to -Recurse -Force }
-            if (Test-Path $from) { Copy-TreeNoLinks $from $to }
+            $from = Join-Path $csrc $d
+            if (Test-Path $from) { Sync-Files $from (Join-Path $cdst $d) @(Get-RealFiles $from) }
         }
         $toml = Join-Path $csrc 'config.toml'
-        if (Test-Path $toml) { [IO.File]::WriteAllText((Join-Path $cdst 'config.filtered.toml'), (Get-FilteredCodexConfig $toml), [Text.UTF8Encoding]::new($false)) }
+        if ((Test-Path $toml) -and -not (Test-Held $toml)) { [IO.File]::WriteAllText((Join-Path $cdst 'config.filtered.toml'), (Get-FilteredCodexConfig $toml), [Text.UTF8Encoding]::new($false)) }
     }
 
     # 5b. Mirror Claude memory per project key. A key missing at home is kept, never deleted from
     #     here: it may come from another machine or an archived project.
     foreach ($m in Get-MemoryDirs) {
-        $to = Join-Path $mdst $m.Key
-        if (Test-Path $to) { Remove-Item $to -Recurse -Force }
-        New-Item -ItemType Directory -Force $to | Out-Null
-        Get-ChildItem $m.Path -File | Copy-Item -Destination $to -Force
+        Sync-Files $m.Path (Join-Path $mdst $m.Key) @(Get-RealFiles $m.Path)
+    }
+
+    # 5b2. The person's own skills, commands, hook scripts... and loose scripts in ~/.claude (a status
+    #      line, for example). A folder missing at home keeps its copy, like a memory key.
+    foreach ($o in Get-OwnFolders) {
+        $from = Join-Path $TargetHome $o.Home
+        if (Test-Path $from) { Sync-Own $from (Join-Path $cfg "backup\$($o.Backup)") ("~/$($o.Home)" -replace '\\', '/') @(Get-OwnItems $from) }
+    }
+    if (Test-Path $src) { Sync-Own $src (Join-Path $dst 'scripts') '~/.claude' @(Get-LooseScripts) }
+    $nsText = "# What this backup does not hold`n`nWritten by backup.ps1; restore.ps1 prints it.`n`n" +
+        "- MCP servers added with ``claude mcp add``: they live in ~/.claude.json, which also holds account data`n- Antigravity's settings and MCP servers (~/.gemini)`n- skills and agents that are links into other repositories, and plugins: add them to my/restore.extra.ps1`n" +
+        (($notSaved | Sort-Object | ForEach-Object { "- $_`n" }) -join '')
+    $nsFile = Join-Path $cfg 'backup\not-saved.md'
+    if (-not (Test-Path $nsFile) -or ([IO.File]::ReadAllText($nsFile) -replace "`r`n", "`n") -cne $nsText) {
+        New-Item -ItemType Directory -Force (Split-Path $nsFile) | Out-Null
+        [IO.File]::WriteAllText($nsFile, $nsText, [Text.UTF8Encoding]::new($false))
     }
 
     # 5c. Where this backup came from, so a restore can rewrite machine paths. Rewritten only when
@@ -258,8 +379,9 @@ try {
 
     # 6. Stage everything not ignored, then never commit a secret: scan every added line of the
     #    staged change, in any file.
-    git add -A
-    if ($LASTEXITCODE -ne 0) { Fail "git add failed ($LASTEXITCODE)" }
+    $addOut = (@(git add -A 2>&1) | Where-Object { "$_" -notmatch 'LF will be replaced|CRLF will be replaced' }) -join ' '
+    if ($LASTEXITCODE -ne 0) { Fail "git add failed ($LASTEXITCODE): $addOut" }
+    if ($addOut -match 'Filename too long') { git reset -q; Fail "a path is too long for git, so that file would be missing: $addOut" }
     $hits = @(Find-Secrets @('--cached'))
     if ($hits) {
         git reset -q
@@ -269,9 +391,12 @@ try {
     Remove-Item $blocked -ErrorAction SilentlyContinue
 
     $deleted = @(git diff --cached --name-only --diff-filter=D)
-    if ($deleted.Count -gt $maxDeletes) {
+    # one skill is one item, however many files it has
+    $ownRoots = @(Get-OwnFolders | ForEach-Object { 'backup/' + ($_.Backup -replace '\\', '/') + '/' })
+    $deletedItems = @($deleted | ForEach-Object { $p = $_; $r = $ownRoots | Where-Object { $p.StartsWith($_) } | Select-Object -First 1; if ($r) { $r + ($p.Substring($r.Length) -split '/')[0] } else { $p } } | Select-Object -Unique)
+    if ($deletedItems.Count -gt $maxDeletes) {
         git reset -q
-        Fail "refused: this run would delete $($deleted.Count) tracked files (first: $($deleted[0])). Check the home folders, then run with the files restored."
+        Fail "refused: this run would delete $($deletedItems.Count) saved items (first: $($deletedItems[0])). If they are missing by mistake, put them back at home. If they were removed on purpose, confirm it once by hand: git -C `"$cfg`" add -A; git -C `"$cfg`" commit -m cleanup"
     }
 
     # 7. Commit. A change to the backup that nobody described gets an automatic DEVLOG entry.
@@ -279,7 +404,7 @@ try {
     if ($changed.Count -gt 0) {
         $backupChanged = @($changed | Where-Object { $_ -like 'backup/*' })
         $devlogEdited  = $changed -contains $devlogRel
-        $logWorthy = @($backupChanged | Where-Object { $_ -ne 'backup/machine.json' })   # the machine record alone is not worth a log entry
+        $logWorthy = @($backupChanged | Where-Object { $_ -notin 'backup/machine.json', 'backup/not-saved.md' })   # these records alone are not worth a log entry
         if ($logWorthy.Count -gt 0 -and -not $devlogEdited -and (Test-Path $devlog)) {
             $entry = "## $(Get-Date -Format 'yyyy-MM-dd HH:mm') - auto-sync`n`nChanged: $(($logWorthy | ForEach-Object { '`' + $_ + '`' }) -join ', ').`nNo description was written for this change (made outside a Claude session, or Claude did not log it).`n"
             $text = [IO.File]::ReadAllText($devlog)
@@ -297,8 +422,11 @@ try {
         $names = ($backupChanged | ForEach-Object { Split-Path $_ -Leaf } | Select-Object -Unique -First 12) -join ', '
         $other = @($changed | Where-Object { $_ -notlike 'backup/*' } | ForEach-Object { ($_ -split '/')[0] } | Select-Object -Unique) -join ', '
         $msg = if ($names) { "backup: $names" } elseif ($other) { "backup: $other" } else { 'backup' }
-        git commit -q -m $msg
-        if ($LASTEXITCODE -ne 0) { Fail "git commit failed ($LASTEXITCODE)" }
+        # a fresh machine has no git name and email yet (signing in with gh does not set them)
+        $ident = @()
+        if (-not ((git config user.email) -join '') -or -not ((git config user.name) -join '')) { $ident = @('-c', 'user.name=agent-playbook backup', '-c', 'user.email=backup@agent-playbook.invalid') }
+        $commitOut = (git @ident commit -q -m $msg 2>&1) -join ' '
+        if ($LASTEXITCODE -ne 0) { Fail "git commit failed ($LASTEXITCODE): $commitOut" }
     }
 
     # 8. Push whatever is not on the remote yet (also retries an earlier failed run).
@@ -312,21 +440,27 @@ try {
             $outHits = @(Find-Secrets $range -PerCommit)
             if ($outHits) {
                 "Push blocked $(Get-Date -Format s): possible secret in unpushed commits at $((@($outHits | Select-Object -Unique -First 20)) -join ', ')" | Set-Content $blocked
-                Fail "blocked: possible secret in unpushed commits, see .sync-blocked"
+                Fail "blocked: possible secret in commits that are not pushed yet, see .sync-blocked. A later commit does not help, each one is checked. Take them back without losing files: git -C `"$cfg`" reset --soft '@{u}'; then remove the key (or, for a false alarm, put sync-allow-secret on that line) and run the backup again."
             }
-            $out = git push -q -u origin HEAD 2>&1
-            if ($LASTEXITCODE -ne 0) { Fail "git push failed: $($out -join ' ')" }
+            # a dead connection ends by itself instead of holding the lock
+            $out = (git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 push -q -u origin HEAD 2>&1) -join ' '
+            if ($LASTEXITCODE -ne 0) {
+                if ($out -match 'fetch first|non-fast-forward') { $out = "GitHub has changes this computer does not (another computer pushed?). Run: git -C `"$cfg`" pull --rebase. $out" }
+                Fail "git push failed: $out"
+            }
         }
     }
 
     # 9. Success: move the stamp and clear any earlier failure.
-    Remove-Item $failed -ErrorAction SilentlyContinue
+    Remove-Item $failed, $guardFailed, (Join-Path $noteDir 'backup-told-failure') -ErrorAction SilentlyContinue
+    if ($heldFiles.Count) { Send-Note "$(@($heldFiles | Select-Object -Unique).Count) file(s) wait for a decision after a restore, and their changes are not saved until then: $(@($heldFiles | Select-Object -Unique -First 5) -join ', '). Next to each is <name>.from-backup with the old computer's version. Merge what is needed and delete the .from-backup file." 'held' }
+    else { Remove-Item (Join-Path $noteDir 'backup-told-held') -ErrorAction SilentlyContinue }
     New-Item -ItemType File -Force $stamp | Out-Null
+    if (-not (Test-Path -LiteralPath $homeStamp)) { New-Item -ItemType Directory -Force $noteDir | Out-Null; Set-Content -LiteralPath $homeStamp $cfg }
     (Get-Item $stamp).LastWriteTimeUtc = $runStartUtc
 }
 catch {
-    "$(Get-Date -Format s) unexpected error: $($_.Exception.Message)" | Set-Content $failed
-    exit 1
+    Fail "unexpected error: $($_.Exception.Message)"
 }
 finally {
     $lockHandle.Close()

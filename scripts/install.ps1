@@ -34,16 +34,19 @@ $wanted = @{}
 
 function Copy-One([string]$src, [string]$dst) {
     $key = $dst.ToLowerInvariant(); $wanted[$key] = $true
-    $srcHash = (Get-FileHash $src).Hash
+    $srcHash = (Get-FileHash $src).Hash; $ours = $false
     if (Test-Path $dst) {
         $dstHash = (Get-FileHash $dst).Hash
         if ($dstHash -eq $srcHash) { $records[$key] = $srcHash; "  same     $dst"; return }
         $ours = $records.ContainsKey($key) -and $records[$key] -eq $dstHash
-        if (-not $ours -and -not $Force) { "  SKIPPED  $dst (changed outside the installer; rerun with -Force to replace, old copy kept as .bak)"; return }
+        if (-not $ours -and -not $Force) { "  SKIPPED  $dst (changed outside the installer; rerun with -Force to replace; the old file is kept as .before-playbook-<date>)"; return }
     }
     if ($DryRun) { "  would copy $dst"; return }
     New-Item -ItemType Directory -Force (Split-Path $dst -Parent) | Out-Null
-    if (Test-Path $dst) { Copy-Item $dst "$dst.bak" -Force }
+    if (Test-Path $dst) {
+        if (-not $ours) { "  kept     $(Save-OwnCopy $dst) (your own file)" }
+        Copy-Item $dst "$dst.bak" -Force
+    }
     Copy-Item $src $dst -Force
     $records[$key] = $srcHash
     "  copied   $dst"

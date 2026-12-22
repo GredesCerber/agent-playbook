@@ -137,7 +137,11 @@ if ($changes.Count) {
     "settings.json: $($changes -join '; ')"
     if (-not $DryRun) {
         New-Item -ItemType Directory -Force (Split-Path $settingsFile) | Out-Null
-        if (Test-Path $settingsFile) { Copy-Item $settingsFile "$settingsFile.bak" -Force }
+        if (Test-Path $settingsFile) {
+            # -Force replaced a value of the user's: keep the whole file under a name no later run reuses
+            if ($changes | Where-Object { $_ -like 'replace *' }) { "your settings from before are kept as $(Save-OwnCopy $settingsFile)" }
+            Copy-Item $settingsFile "$settingsFile.bak" -Force
+        }
         $tmp = "$settingsFile.tmp"
         [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $settings -Depth 100), $utf8)
         $null = [IO.File]::ReadAllText($tmp, $utf8) | ConvertFrom-Json -AsHashtable   # never leave a broken file

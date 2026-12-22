@@ -108,7 +108,7 @@ foreach ($t in $targets) {
     # Hand-edit check: the installed file must be what we deployed last time.
     if ($null -ne $current -and -not $Force) {
         if (-not (Test-Path $stateFile)) {
-            "$($t.Name): STOP - existing $($t.Out) has no deployment record. Review it before using -Force."
+            "$($t.Name): STOP - $($t.Out) was not written by this playbook: it holds the user's own rules. First copy its text into my/rules.md (all agents) or my/rules.$($t.Name).md (this agent only), then rerun with -Force. The original is kept as $($t.Out).before-playbook-<date>."
             $status = 2; continue
         }
         if ((Get-Hash $current) -ne (Get-Content $stateFile -Raw).Trim()) {
@@ -129,7 +129,12 @@ foreach ($t in $targets) {
     }
 
     New-Item -ItemType Directory -Force (Split-Path $t.Out -Parent) | Out-Null
-    if ($current -ne $null) { Copy-Item $t.Out "$($t.Out).bak" -Force }
+    if ($current -ne $null) {
+        # a file we did not write, or one edited by hand, may hold the only copy of the user's rules
+        $ours = (Test-Path $stateFile) -and (Get-Hash $current) -eq (Get-Content $stateFile -Raw).Trim()
+        if (-not $ours) { "$($t.Name): your own file is kept as $(Save-OwnCopy $t.Out)" }
+        Copy-Item $t.Out "$($t.Out).bak" -Force
+    }
     $tmp = "$($t.Out).tmp"
     [IO.File]::WriteAllText($tmp, $new, $utf8)
     Move-Item $tmp $t.Out -Force
@@ -161,7 +166,7 @@ if ($Target -in 'starter', 'all') {
             }
             if ($DryRun) { "starter: would write $out"; continue }
             New-Item -ItemType Directory -Force $StarterDir | Out-Null
-            if ($cur -ne $null) { Copy-Item $out "$out.bak" -Force }
+            if ($cur -ne $null) { "starter: the old file is kept as $(Save-OwnCopy $out)"; Copy-Item $out "$out.bak" -Force }
             [IO.File]::WriteAllText($out, $src, $utf8)
             "starter: wrote $out"
         }
