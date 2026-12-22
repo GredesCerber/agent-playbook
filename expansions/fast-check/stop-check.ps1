@@ -6,6 +6,9 @@
 #   <config>\fast-check-allow.txt (one repo folder per line) plus the folders in backticks in your
 #   projects map, if you keep one: the file named on the "Projects map" line of my\setup.md, or
 #   <config>\my\projects.md. Kill switch: create ~/.claude/stop-check.off.
+# - Skips a checkout that holds someone else's commits (a pull request from a fork): the check runs the
+#   code of the branch, tests included, with your rights and without a permission prompt. A commit is
+#   trusted when it is on a branch of origin or was made on this computer; see Get-ForeignCommit.
 # - Verdicts are cached per repo by a tree key (HEAD + diff + untracked files, taken after the run,
 #   since a formatter in the check may change files). The same tree is never checked twice.
 # - Fail: exit 2 with the output tail on stderr; Claude Code feeds it back and the agent continues.
@@ -49,6 +52,30 @@ try {
     $mainRoot = [IO.Path]::GetFullPath((Split-Path $common -Parent))
     if (-not ($listed | Where-Object { $_ -ieq $mainRoot.TrimEnd('\') -or $_ -ieq $root.TrimEnd('\') })) { exit 0 }
 
+    # The first commit of HEAD that is neither on a branch of origin (only people with write access put
+    # commits there) nor made here according to the reflogs, which exist only on this computer. A fetched
+    # pull request is neither. Amended, rebased and cherry-picked commits keep the author of the original,
+    # so those count only when the author is the user. This is a guard against running a stranger's code by
+    # accident, not a proof: it does not see a patch applied to the files or a squash merge committed here,
+    # nor a rebased commit whose author e-mail was forged to be the user's.
+    function Get-ForeignCommit {
+        $remotes = @(& git -C $root remote 2>$null)
+        if ($LASTEXITCODE -ne 0) { throw 'cannot tell whose commits these are (git remote failed)' }
+        if (-not $remotes.Count) { return }
+        $new = @(& git -C $root rev-list HEAD --not --exclude='origin/pr/*' --exclude='origin/pull/*' --remotes=origin 2>$null)
+        if ($LASTEXITCODE -ne 0) { throw 'cannot tell whose commits these are (git rev-list failed)' }
+        if (-not $new.Count) { return }
+        $me = "$(& git -C $root config user.email 2>$null)".Trim()
+        $own = [Collections.Generic.HashSet[string]]::new()
+        foreach ($line in (& git -C $root log --walk-reflogs --all --format='%H%x09%ae%x09%gs' 2>$null)) {
+            $sha, $author, $action = $line -split "`t", 3
+            $made = $action -match '^commit( \((initial|merge)\))?: ' -or $action -match '^(merge|pull)( .*)?: Merge made by '
+            $remade = $action -match '^(commit \(amend\)|cherry-pick|revert|(rebase|pull).*\((pick|reword|edit|squash|fixup|continue)\)): '
+            if ($made -or ($remade -and $me -and $author -ieq $me)) { $null = $own.Add($sha) }
+        }
+        $new | Where-Object { -not $own.Contains($_) } | Select-Object -First 1
+    }
+
     function Get-TreeKey {
         $head = (& git -C $root rev-parse HEAD 2>$null)
         $diff = (& git -C $root diff HEAD --no-ext-diff 2>$null) -join "`n"
@@ -65,6 +92,14 @@ try {
     $verdict = if (Test-Path $repoFile) { Get-Content $repoFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{ key = ''; ok = $false } }
     $sess = if (Test-Path $sessFile) { Get-Content $sessFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{ attempts = 0 } }
     if (-not $in.stop_hook_active) { $sess.attempts = 0 }
+
+    $foreign = Get-ForeignCommit
+    if ($foreign) {
+        $head = "$(& git -C $root rev-parse HEAD 2>$null)".Trim()
+        if ($sess.PSObject.Properties['skipped'] -and $sess.skipped -eq $head) { exit 0 }   # said once per commit
+        @{ attempts = 0; skipped = $head } | ConvertTo-Json | Set-Content $sessFile
+        Say "stop-check: check skipped, this branch holds commits that were not made on this computer and are not on origin (first: $($foreign.Substring(0, 7))), for example a pull request from a fork. Running scripts/check.ps1 would run that code. Read the changes first, then run the check yourself if you trust them."
+    }
 
     $key = Get-TreeKey
     if ($key -eq $verdict.key) {
