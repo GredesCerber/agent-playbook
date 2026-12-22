@@ -6,6 +6,7 @@ When Claude Code is about to end a turn, this runs the project's own `scripts/ch
 
 **Safe by default:**
 - **Opt-in twice.** The check runs only in projects that have `scripts/check.ps1` and that are on your allow-list. A cloned foreign repository never gets its script run. The allow-list is `fast-check-allow.txt` in your config folder (one project folder per line), plus the folders in backticks in `my/projects.md`, if you keep a projects map.
+- **Not on other people's code.** A branch with commits that are neither on `origin` nor made on this computer, such as a pull request from a fork, is skipped with a message: the check would run that code with your rights. Read it first, then run the check yourself. It guards against accidents and is not a sandbox: it cannot see a patch applied to your files, a squash merge you committed, or a forged author e-mail on a commit you rebased. If your main remote is not called `origin`, or you pull from `upstream` in a fork, new commits are skipped until they are on `origin`.
 - **Cheap.** The verdict is cached per code state, so a chat-only turn costs a few git calls and the same code is never checked twice.
 - **Never stuck.** It gives up after 3 failed attempts in a row or 2 minutes of runtime, and says so instead of blocking.
 - **Kill switch:** create `~/.claude/stop-check.off`.

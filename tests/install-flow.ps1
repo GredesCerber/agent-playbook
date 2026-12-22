@@ -122,7 +122,10 @@ try {
 
     # --- update.ps1 in a throwaway clone of this repo ---
     $clone = Join-Path $root 'clone'
-    git clone -q $repo $clone 2>$null
+    # CI checks out a pull request without a branch, and git pull needs one: clone through a bare copy that has it
+    $src = Join-Path $root 'src.git'
+    git clone -q --bare $repo $src 2>$null
+    if ($LASTEXITCODE -eq 0) { git -C $src update-ref refs/heads/update-test HEAD; git -C $src symbolic-ref HEAD refs/heads/update-test; git clone -q $src $clone 2>$null }
     if ($LASTEXITCODE -eq 0) {
         $out = & (Join-Path $clone 'scripts\update.ps1') -TargetHome $homeDir *>&1 | Out-String
         Check ($LASTEXITCODE -eq 0 -and $out -match 'Up to date') 'update.ps1 reports up to date'

@@ -28,6 +28,8 @@ jobs:
         run: ./tests/expansions.ps1
       - name: Fast-check hook
         run: ./tests/fast-check.ps1
+      - name: Fast-check hook skips other people's commits
+        run: ./tests/fast-check-foreign.ps1
       - name: Weekly report
         run: ./tests/weekly-report.ps1
       - name: Backup guards
