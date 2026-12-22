@@ -1,8 +1,10 @@
 # Expansion: weekly report
 
+**Who needs this:** you have many projects and drafts on one computer and want one page a week about what piles up.
+
 Once a week, writes a Markdown report on the things that quietly pile up around your agents: old drafts in the work folder, big build folders, projects with unpushed work, instruction files that Codex will cut off, GitHub Actions minutes, and how much your agents use. You read one page instead of checking each by hand.
 
-**Needs:** Windows and PowerShell 7. The `gh` CLI is optional: without it, or when it is not signed in, the Actions section is skipped quietly. Git is needed for the Projects section.
+**Needs:** Windows and PowerShell 7.5 or later. The `gh` CLI is optional: without it, or when it is not signed in, the Actions section is skipped quietly. Git is needed for the Projects section.
 
 **What the report holds** (`<work folder>\_report\report-<date>.md`, plus `latest.md`; the last 12 are kept):
 - **Work folder:** drafts older than 14 days in `<project>\artifacts`, `tmp` and `logs`, and one-off folders in `misc\` older than 30 days. "Old" means the newest file inside is that old. Also git repositories and worktrees found there, and the trash that is due to be purged.
@@ -35,5 +37,7 @@ Sections that read your home (transcripts, ECC, Codex) use `-TargetHome`; the Co
 **Switch on:**
 1. `pwsh -File scripts/expansion.ps1 enable weekly-report`
 2. `pwsh -File expansions/weekly-report/register.ps1` registers the task (Sunday 10:00, current user, report only). `-DryRun` shows what it would do, `-Unregister` removes it.
+
+**Switch off:** `pwsh -File scripts/expansion.ps1 disable weekly-report`, then `pwsh -File expansions/weekly-report/register.ps1 -Unregister`. `disable` alone leaves the scheduled task running.
 
 Try it first by hand: `pwsh -File expansions/weekly-report/weekly-report.ps1`. It prints the path of the report.

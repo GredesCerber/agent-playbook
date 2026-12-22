@@ -1,8 +1,10 @@
 # Expansion: MCP cleanup (Windows)
 
+**Who needs this:** you use the chrome-devtools MCP server with Claude Code and its processes stay in memory after sessions close.
+
 Stops chrome-devtools MCP server processes left over from closed Claude Code sessions. Without it they pile up and hold memory.
 
-**Needs:** Windows and PowerShell 7.
+**Needs:** Windows and PowerShell 7.5 or later.
 
 **Adds:** `settings.json`, with `SessionStart` and `SessionEnd` hooks that run `cleanup-mcp.ps1` from this folder, asynchronously. The script logs to `~/.claude/cleanup-mcp.log`. `cleanup-mcp.ps1 -DryRun` only lists what it would stop.
 

@@ -1,5 +1,7 @@
 # Expansion: local CI in WSL
 
+**Who needs this:** your project's CI runs on Linux and you want to run it on your computer before you push.
+
 Runs a project's full CI on a clean copy of a commit inside WSL before you push. You catch Linux-only failures, such as case-sensitive file names or a different Node version, without spending GitHub Actions minutes or waiting for a runner.
 
 **Needs:** WSL with a Debian or Ubuntu distribution, and in each project a `scripts/ci.sh` that its GitHub workflow calls too, so local and remote checks cannot drift apart.
