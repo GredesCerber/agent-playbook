@@ -115,7 +115,13 @@ try {
 
     $out = Exp enable advisor-checkpoints
     & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude | Out-Null
-    Check ((Get-Content (Join-Path $homeDir '.claude\CLAUDE.md') -Raw) -match '## Advisor checkpoints') 'expansion rules reach CLAUDE.md'
+    $md = Get-Content (Join-Path $homeDir '.claude\CLAUDE.md') -Raw
+    Check ($md -match '## Advisor checkpoints') 'expansion rules reach CLAUDE.md'
+    Check ($md.IndexOf('## Advisor checkpoints') -gt $md.IndexOf('# Claude Code only') -and $md -notmatch '# The user''s own rules') 'expansion rules follow the agent part; no own-rules heading without own rules'
+    Set-Content (Join-Path $cfg 'my\rules.md') '- OWN-MARK'
+    & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude | Out-Null
+    $md = Get-Content (Join-Path $homeDir '.claude\CLAUDE.md') -Raw
+    Check ($md.IndexOf('OWN-MARK') -gt $md.IndexOf('# The user''s own rules') -and $md.IndexOf('# The user''s own rules') -gt $md.IndexOf('## Advisor checkpoints')) 'own rules come after expansion rules'
     $out = Exp disable advisor-checkpoints
     & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude | Out-Null
     Check ((Get-Content (Join-Path $homeDir '.claude\CLAUDE.md') -Raw) -notmatch '## Advisor checkpoints') 'disabled expansion rules leave CLAUDE.md'

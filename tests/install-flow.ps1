@@ -63,6 +63,11 @@ try {
     Check ($claude.Contains('SHARED-RULE-MARK') -and $codex.Contains('SHARED-RULE-MARK')) 'my/rules.md reaches both agents'
     Check ($claude.Contains('CLAUDE-ONLY-MARK') -and -not $codex.Contains('CLAUDE-ONLY-MARK')) 'my/rules.claude.md reaches Claude only'
     Check ($codex.Contains('CODEX-ONLY-MARK') -and -not $claude.Contains('CODEX-ONLY-MARK')) 'my/rules.codex.md reaches Codex only'
+    $head = $claude.IndexOf("# The user's own rules")
+    Check ($head -gt $claude.IndexOf('# Claude Code only') -and $claude.IndexOf('SHARED-RULE-MARK') -gt $head -and $claude.IndexOf('CLAUDE-ONLY-MARK') -gt $claude.IndexOf('SHARED-RULE-MARK') -and $claude.TrimEnd().EndsWith('CLAUDE-ONLY-MARK')) 'the user''s own rules come last, under their heading'
+    Check ($claude -match 'they win; .*approval or confidentiality') 'the heading says they win and keeps approval and confidentiality'
+    Check (-not $claude.Contains('<playbook>') -and $claude.Contains(($repo -replace '\\', '/') + '/scripts/deploy-instructions.ps1')) 'the playbook path is filled into the rules'
+    Check (Test-Path (& $installed '.claude\skills\github-actions-minutes\SKILL.md')) 'the CI minutes skill is installed'
     Check ((Get-Content (& $installed '.claude\agents\advisor.md') -Raw) -match 'model: strongest-test') 'my/agents overrides a playbook agent'
     Check (Test-Path (& $installed '.claude\agents\extra.md')) 'my/agents adds an agent'
     Check (Test-Path (& $installed '.codex\agents\advisor.toml')) 'Codex agents installed'
