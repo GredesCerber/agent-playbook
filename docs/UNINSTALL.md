@@ -33,7 +33,7 @@ Some expansions leave more behind:
 | Expansion | Also do |
 |---|---|
 | weekly-report | `pwsh -File expansions/weekly-report/register.ps1 -Unregister` removes the scheduled task. Do this even if `list` shows it off. Old reports stay in `<work folder>\_report`, moved drafts in `<work folder>\_trash`. |
-| ecc | `claude plugin uninstall ecc@ecc` removes the plugin's files. If you had ECC before the playbook, keep it: put your entries back from the settings copy (step 5). |
+| ecc | `claude plugin uninstall ecc@ecc` removes the plugin's files. If you had ECC before the playbook, keep it: put your entries back from the settings copy (step 5). If there is no copy, set `enabledPlugins["ecc@ecc"]` back to `true` by hand (and your `ECC_HOOK_PROFILE`, if you had one) and do not run the uninstall command. |
 | config-backup | The private GitHub repository and the backup in it stay. See step 8. |
 | cleanup-mcp | Its log is `~/.claude/cleanup-mcp.log`. |
 | fast-check | Delete `~/.claude/stop-check.off` if you made it, and the `Edit(**/scripts/check.ps1)` entry in `permissions.ask` if you added it. |
@@ -80,14 +80,20 @@ Rules you added after installing are in `my/rules*.md`, not in the restored file
 
 ## 4. Starter folder
 
-Its path is on the "Starter folder" line of `my/setup.md`. The playbook wrote `AGENTS.md` and `CLAUDE.md` there. If you had your own, copy the oldest `.before-playbook-<date>` back; otherwise delete the two files and their `.bak` copies. Projects you created from that folder are yours and stay.
+Its path is on the "Starter folder" line of `my/setup.md`. The setup writes `AGENTS.md` and `CLAUDE.md` there, but leaves your own file alone if it differs and `-Force` was not used; such a file has no copy next to it. The playbook's texts are `starter/<name>` in the clone, or `my/starter/<name>` in the config folder if you made your own. For each of the two files and its `.bak`:
+
+1. If `<name>` has `.before-playbook-<date>` copies, copy the oldest one that is not the playbook's text back over `<name>`.
+2. Otherwise delete the file only if its text is the same as the playbook's text.
+3. If it differs, it may be your own or edited by you (or written by an older playbook version). Show it to the user and leave it unless they say otherwise.
+
+Keep `CLAUDE.md` if the `AGENTS.md` it imports stays. Projects you created from that folder are yours and stay.
 
 ## 5. settings.json
 
 No script removes what was merged by hand during setup. Compare `~/.claude/settings.json` with `examples/settings.snippet.json`:
 
-- `env.CLAUDE_CODE_SUBAGENT_MODEL`: remove it, or set your earlier value.
-- `permissions.ask` and `permissions.deny`: these make Claude Code ask before force pushes, hard resets and production deploys, and block reading `.env` files. They work without the playbook, so consider keeping them. Remove only the entries you do not want.
+- `env.CLAUDE_CODE_SUBAGENT_MODEL`: if you had this setting before the setup, leave it (the setup keeps your value). Remove it only if the setup added it. The setup's entry in `my/DEVLOG.md` or your memory may tell; if unsure, ask the user.
+- `permissions.ask` and `permissions.deny`: Claude Code asks before force pushes, `git reset --hard`, Vercel production deploys, `gh repo create --public` and `supabase db push` or `db reset`. It refuses outright to change a repository's visibility (`gh repo edit --visibility`) and to read `.env` files. These work without the playbook, so consider keeping them. Remove only the entries you do not want, and keep any you had before the setup.
 
 If an expansion was enabled with `-Force`, your earlier values are in `settings.json.before-playbook-<date>`. Copy back the keys you need (for example `statusLine`), not the whole file: you may have changed other settings since. Check that the file still parses:
 

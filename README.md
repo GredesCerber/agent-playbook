@@ -9,13 +9,13 @@ agent-playbook gives **Claude Code**, **Codex** and **Google Antigravity** one s
 
 **Windows only.** You need PowerShell 7.5 or later (`pwsh`), git, and Claude Code, Codex or Google Antigravity.
 
-**To install,** paste this to your agent:
+**To install,** paste this into Claude Code (terminal or the Code tab of the desktop app), Codex or Antigravity:
 
 ```text
 Set me up from https://github.com/GredesCerber/agent-playbook, following its docs/SETUP-FOR-AGENTS.md
 ```
 
-It asks a few questions, offers to install what is missing and shows what it will write before it does. To go back, see [docs/UNINSTALL.md](docs/UNINSTALL.md).
+It asks a few questions, offers to install what is missing and shows what it will write before it does. Your own global `CLAUDE.md` or `AGENTS.md` is replaced by a generated file: its text is first moved into your private folder, and a copy of the old file is kept. Your hooks and settings stay. To go back, see [docs/UNINSTALL.md](docs/UNINSTALL.md).
 
 > [!CAUTION]
 > **Your config folder is personal and must stay private.** It holds your folders, projects and rules. Never put it in a public repository, and never copy files from `my/` to public places (issues, gists, forks, chats with others). The core setup creates no GitHub repository. The locks for backing the folder up to GitHub (a private-only check and a pre-push hook) come with the config-backup expansion; until then, if you back it up to GitHub yourself, make that repository private. The agent rules also forbid copying `my/` to public places.
@@ -98,7 +98,7 @@ flowchart TD
 | `agents/claude/`, `agents/codex/`, `agents/antigravity/` | Subagent definitions: advisor, reader, scout (Claude Code also Explore) |
 | `skills/project-handoff/` | Skill and templates for `AGENTS.md` (stable rules) and `docs/STATUS.md` (current state) in every project |
 | `starter/` | Instructions for a folder where a chat for a new project starts: it creates the project, plans before writing code, and moves into the project folder |
-| `expansions/` | Optional add-ons, each switched on by itself: status line, MCP cleanup, fast check on Stop, local CI in WSL, strict advisor checkpoints |
+| `expansions/` | Optional add-ons, each switched on by itself, [listed below](#expansions) |
 | `scripts/expansion.ps1` | Lists, switches on and switches off expansions; merges their settings with a `.bak` and `-DryRun` |
 | `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
 | `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, prints the settings to merge |
@@ -141,7 +141,7 @@ The agent does this for you with the sentence at the top. By hand you also need 
 
 Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enable <name>` (`list` shows them, `disable` turns one off; weekly-report also has a scheduled task, see its README). Hooks, settings and the status line work in Claude Code only; rules that an expansion adds reach every agent. Each lives in its own folder under [expansions/](expansions/) with a README that says what it gives and what it needs. The script merges an expansion's settings into `~/.claude/settings.json` (a `.bak` is kept, `-DryRun` previews) and the deploy adds its rules. Each works almost out of the box and is meant to be tuned as you work: change its values in your settings or add rules in `my/`. The list:
 
-- **statusline:** model, context %, 5-hour and 7-day limits, folder under the chat, plus the branch in a git worktree session.
+- **statusline:** model, context %, 5-hour and 7-day limits, folder in a line under the chat, plus the branch in a git worktree session.
   Who needs this: you use Claude Code and want the model, context and plan limits in view while you work.
 - **cleanup-mcp** (Windows): stops chrome-devtools MCP servers left over from closed sessions.
   Who needs this: you use the chrome-devtools MCP server with Claude Code and its processes stay in memory after sessions close.
@@ -155,7 +155,7 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: you use Claude Code and want your agent settings saved to a private GitHub repository after every turn.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
   Who needs this: your agent skips the advisor and you want it consulted at fixed points.
-- **ecc** (Claude Code): installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugin with extra agents and skills (language reviewers, build fixers and more), pinned to one commit. ECC's hooks run with its default `standard` profile, including a gate that blocks the first edit until the agent states facts; the expansion's README shows how to turn them down. It takes context in every session.
+- **ecc** (Claude Code): installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugin with extra agents and skills (language reviewers, build fixers and more), pinned to one commit. ECC's hooks run with its default `standard` profile, including a gate that stops the first edit of each file, the first shell command of a session that is not read-only, and destructive commands until the agent states facts; the expansion's README shows how to turn them down. It takes context in every session.
   Who needs this: you use Claude Code, your plan has room to spare and you want ready language reviewers and build fixers from a third-party plugin.
 - **lean:** for Claude Pro and other tight plans: subagents default to Haiku and the rules keep the code in a Sonnet main chat, the advisor to once per task. Pair it with the ECC `minimal` hook profile.
   Who needs this: you use Claude Code on Claude Pro or another plan where limits run out fast.
