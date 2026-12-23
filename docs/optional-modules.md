@@ -8,8 +8,8 @@ The core setup (README) works on its own. Everything a module adds that is perso
 | [Dispatcher and project chats](#dispatcher-and-project-chats) | talk to one chat (also from the phone) that routes work to the right project's chat | Claude desktop app, Remote Control |
 | [Read-only copy of the rules in the cloud](#read-only-copy-of-the-rules-in-the-cloud) | cloud chats and the dispatcher read the same map and rules as local chats | a synced cloud folder (Google Drive, OneDrive, Dropbox) or a private repository |
 | [Plan before code](#plan-before-code) | new projects start with a reviewed plan instead of code | the starter folder (already included) |
-| [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository (the config-backup expansion will bring it) |
-| [Weekly report](#weekly-report) | one file a week: old drafts to clean, big build folders, unpushed projects, GitHub Actions minutes (an expansion now) | Windows Task Scheduler |
+| [Config backup with auto-commit](#config-backup-with-auto-commit) | every change to your agent setup is versioned and logged | a private GitHub repository (the config-backup expansion) |
+| [Weekly report](#weekly-report) | one file a week: old drafts to clean, big build folders, unpushed projects, GitHub Actions minutes (the weekly-report expansion) | Windows Task Scheduler |
 
 ## Projects map
 

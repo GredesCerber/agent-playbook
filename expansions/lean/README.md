@@ -1,5 +1,7 @@
 # Expansion: lean limits (Claude Pro and other tight plans)
 
+**Who needs this:** you use Claude Code on Claude Pro or another plan where limits run out fast.
+
 For a plan where usage limits run out fast (Claude Pro, no Fable). The main chat works on Sonnet and writes the code, the advisor stays on Opus for the few decisions that need it, and everything else runs on Haiku.
 
 **Do by hand:** pick Sonnet as the main model (`/model`). The expansion does not set it, so your choice stays yours.
@@ -10,7 +12,7 @@ For a plan where usage limits run out fast (Claude Pro, no Fable). The main chat
 
 **With the ECC expansion:** set `ECC_HOOK_PROFILE` to `minimal` in `~/.claude/settings.json` so fewer ECC hooks run. ECC's skill list still takes context in every session.
 
-**If enable stops on `env.CLAUDE_CODE_SUBAGENT_MODEL`:** you already have a value there (the playbook's settings snippet suggests `sonnet`). `enable lean -Force` replaces it with `haiku`; a later `disable lean` removes it and does not bring the old value back.
+**If enable stops on `env.CLAUDE_CODE_SUBAGENT_MODEL`:** you already have a value there (the playbook's settings snippet suggests `sonnet`). `enable lean -Force` replaces it with `haiku`; a later `disable lean` removes it and does not bring the old value back. The earlier settings file is kept as `settings.json.before-playbook-<date>`.
 
 **If your plan has no Opus:** copy `agents/claude/advisor.md` to `my/agents/claude/advisor.md` in your config folder, set `model: sonnet` there and rerun `scripts/install.ps1`.
 

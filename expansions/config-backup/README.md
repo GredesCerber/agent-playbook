@@ -1,8 +1,12 @@
 # Expansion: config backup
 
+**Who needs this:** you use Claude Code and want your agent settings saved to a private GitHub repository after every turn.
+
 After every turn, copies your Claude Code and Codex configuration into your private config repository, commits and pushes. If a machine dies or a setting gets lost, you restore from a repository that is always a turn behind at most.
 
-**Needs:** PowerShell 7, git, and the GitHub CLI (`gh`) signed in (`gh auth login`). A config folder made by `scripts/init-config.ps1`.
+**Runs by itself in Claude Code only.** The hook goes into `~/.claude/settings.json`. If you use only Codex or Antigravity, nothing starts the backup: run `backup.ps1` by hand (below).
+
+**Needs:** PowerShell 7.5 or later, git, and the GitHub CLI (`gh`) signed in (`gh auth login`). A config folder made by `scripts/init-config.ps1`.
 
 **Safe by default:**
 - **Private only.** `make-private-repo.ps1` creates the repository as PRIVATE and stops unless GitHub reports it PRIVATE. The push lock (`pre-push`, installed into the config repo's `.git/hooks`) lets pushes go only to `origin`, and only while GitHub says PRIVATE right now. If GitHub cannot be asked, the push is blocked. The backup refuses to run at all when the lock is missing.
@@ -28,6 +32,8 @@ After every turn, copies your Claude Code and Codex configuration into your priv
 
 Run a backup by hand: `pwsh -File expansions/config-backup/backup.ps1 -Force`. `-NoPush` commits only.
 
+**Switch off:** `pwsh -File scripts/expansion.ps1 disable config-backup`. The private repository, the backup in it and the push lock stay.
+
 **Restore on a new machine:** clone the playbook, then run `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (try `-DryRun` first; for a private repo `git` must be able to clone it, for example after `gh auth login`). It clones the config repo (or fast-forwards an existing, clean one), writes the pointer, rewrites the old machine's paths in `settings.json`, `keybindings.json` and Codex `hooks.json` to this machine's (from `backup/machine.json`, which every backup writes), also in `my/setup.md`, the projects map and `fast-check-allow.txt`, restores agents, your own skills, commands and scripts, and Claude memory (only files that are missing, never overwritten), writes `~/.codex/config.toml` when it is absent, runs `install.ps1`, enables every expansion in `expansions.txt` and installs the push lock. A file that already exists and differs is kept, and the backup's version is put next to it as `<name>.from-backup`: merge what you need and delete that file, or rerun with `-Force` to take the backup's settings files (yours stay as `<name>.before-playbook-<date>`). The report lists every such file, folders in `my/setup.md` that do not exist here, and what the backup never held. An older version of anything is in the config repository's git history: `git log -p -- backup/claude/settings.json`. While it runs, `<config>/.restore-in-progress` keeps the backup idle; a marker older than an hour makes the backup write `.sync-failed` (a restore crashed). Stays manual: sign-ins (Claude Code, Codex, `gh`), Remote Control per folder, `.env` files, connectors, and merging `~/.codex/config.toml` when one already exists. Memory keys encode the old machine's folder paths, so they match only where a project sits in the same folder.
 
-**Trust:** a restore runs code from the config repository it restores (its settings' hooks and \my/restore.extra.ps1\): restore only from your own private repository.
+**Trust:** a restore runs code from the config repository it restores (its settings' hooks and `my/restore.extra.ps1`): restore only from your own private repository.

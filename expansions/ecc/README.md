@@ -1,5 +1,7 @@
 # Expansion: ECC plugin (Claude Code)
 
+**Who needs this:** you use Claude Code, your plan has room to spare and you want ready language reviewers and build fixers from a third-party plugin.
+
 Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugin with about 70 agents and 300+ skills: language reviewers (`ecc:typescript-reviewer`, `ecc:python-reviewer`, ...), build fixers (`ecc:*-build-resolver`), TDD, security and workflow skills. The playbook's executor role then has specialised agents to hand reviews and build fixes to.
 
 **Needs:** Claude Code 2.1.324 or later (`claude --version`; older versions cannot load a marketplace pinned to a commit). Update Claude Code first.
@@ -22,4 +24,4 @@ Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugi
 
 **If you already use ECC**, enable stops at the first entry that differs (usually your unpinned `extraKnownMarketplaces.ecc` or your own `ECC_HOOK_PROFILE`) and names it. Run `enable ecc -DryRun` first; `-Force` replaces only the entries that differ.
 
-**Tune it as you go.** It works almost out of the box; use it in real work for a while and adjust what gets in the way, in your `~/.claude/settings.json` (disable leaves values you changed alone). The usual knobs are environment variables: `ECC_HOOK_PROFILE` (above); `ECC_DISABLED_HOOKS`, a comma-separated list of hook ids to skip (ids look like `pre:edit-write:suggest-compact`; each one stands before its script path in the plugin's `hooks/hooks.json`); `GATEGUARD_DISABLED=1` if its gate that blocks the first edit until the agent states facts annoys you; `ECC_CONTEXT_MONITOR_COST_WARNINGS=off` to silence cost warnings. Rules: add your own lines to `my/rules.claude.md`; they come after this expansion's and win.
+**Tune it as you go.** It works almost out of the box; use it in real work for a while and adjust what gets in the way, in your `~/.claude/settings.json` (disable leaves values you changed alone). The usual knobs are environment variables: `ECC_HOOK_PROFILE` (above); `ECC_DISABLED_HOOKS`, a comma-separated list of hook ids to skip (ids look like `pre:edit-write:suggest-compact`; each one stands before its script path in the plugin's `hooks/hooks.json`); `GATEGUARD_DISABLED=1` if its gate annoys you (it stops the first edit of each file, the first shell command of a session that is not read-only, and destructive commands until the agent states facts); `ECC_CONTEXT_MONITOR_COST_WARNINGS=off` to silence cost warnings. Rules: add your own lines to `my/rules.claude.md`; they come after this expansion's and win.
