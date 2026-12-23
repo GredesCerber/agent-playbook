@@ -12,6 +12,7 @@
 # Refuses when the config folder is inside the playbook clone (the playbook is public).
 # Needs: git and the GitHub CLI (gh), signed in (gh auth login).
 param([string]$Name = 'agent-config', [switch]$DryRun, [string]$ConfigDir, [string]$TargetHome = $HOME)
+if (-not (& (Join-Path $PSScriptRoot '..\..\scripts\lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 . (Join-Path $here '..\..\scripts\lib\config.ps1')

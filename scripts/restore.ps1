@@ -31,6 +31,7 @@
 # It never creates a GitHub repository and never reads credentials.
 # -NoPull: use an existing config folder as it is (no pull, no clean-tree check); for wrappers that already have it.
 param([string]$From, [string]$ConfigDir, [string]$TargetHome = $HOME, [switch]$DryRun, [switch]$Force, [switch]$NoPull)
+if (-not (& (Join-Path $PSScriptRoot 'lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\config.ps1')

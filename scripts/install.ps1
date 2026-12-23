@@ -14,6 +14,7 @@
 # files that still match their record are updated or removed as the sources change; a file changed
 # by hand is left alone unless -Force (then the old copy is kept as <file>.bak).
 param([string]$StarterDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME, [string]$ConfigDir)
+if (-not (& (Join-Path $PSScriptRoot 'lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $homeDir = $TargetHome
@@ -115,6 +116,7 @@ $deployStatus = $LASTEXITCODE
 $snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
 ""
 "Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
+"(The .env rules stop Claude Code's file tools and the file commands it recognizes. A script or program that opens the file itself, a search that does not name it, and other agents are not stopped.)"
 $snippet
 "Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>."
 if ($deployStatus -ne 0) { "Instructions were NOT deployed (see the message above). Fix it and run scripts\deploy-instructions.ps1."; exit $deployStatus }

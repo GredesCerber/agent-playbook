@@ -35,6 +35,7 @@ $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'   # a hook must n
 if (-not $IsWindows) { [Console]::Error.WriteLine('backup.ps1: Windows only for now (the push lock is installed without +x elsewhere).'); exit 1 }
 $here = $PSScriptRoot
 . (Join-Path $here '..\..\scripts\lib\config.ps1')
+. (Join-Path $here 'secrets.ps1')   # $secretPattern, Test-SecretLine
 
 # Async hook output is shown to nobody; its systemMessage reaches Claude on the next turn. Said once per
 # distinct problem ($kind keeps failures and held files apart), again after a good run in between.
@@ -116,7 +117,6 @@ $cfiles = @('hooks.json')
 $cdirs  = @('agents')
 # config.toml is filtered: app-managed sections and machine paths are left out.
 $cdrop  = '^\[(desktop|projects|hooks\.state|computer_use|apps|marketplaces|windows|mcp_servers\.(node_repl|cua_repl|codex_app))(\]|\.)'
-$secretPattern = 'ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9-]{10,}|(?<![A-Za-z0-9_-])sk-[A-Za-z0-9]{32,}|(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJhbGciOi[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{20,}\.|sb_secret_[A-Za-z0-9_-]{10,}|sbp_[A-Za-z0-9]{20,}|postgres(ql)?://[^:\s/]+:[^@\s]{6,}@|vercel_[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}|npm_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_-]{20,}|[sr]k_live_[A-Za-z0-9]{20,}|(?i)bearer\s+[A-Za-z0-9._~+/-]{24,}|(?i)(api[_-]?key|secret|token|passw(or)?d)["'']?\s*[=:]\s*["'']?(?!process\.env|os\.environ|env\.|\$\{|\$env:)(?=[A-Za-z0-9_+/=.-]*\d)(?=[A-Za-z0-9_+/=.-]*[A-Za-z])[A-Za-z0-9_+/=.-]{24,}|(?i)--(api[_-]?key|token|secret|password)["'',\s=]+["'']?(?=[A-Za-z0-9_+/=.-]*\d)[A-Za-z0-9_+/=.-]{16,}'
 # Values that can hold credentials never leave the machine: MCP server env / header tables and any
 # key named like a token, secret, password or API key (a *_env_var key only names a variable).
 $csecretTable = '^\s*\[(mcp_servers|model_providers)\.[^\]]+\.(env|http_headers|env_http_headers|query_params)\]'
@@ -148,7 +148,7 @@ function Find-Secrets([string[]]$diffArgs, [switch]$PerCommit) {
         }
         if ($l.StartsWith('@@')) { if ($l -match '\+(\d+)') { $n = [int]$Matches[1] }; continue }
         if ($l.StartsWith('+')) {
-            if ($l -cmatch $secretPattern -and $l -notmatch 'sync-allow-secret') { $hits += "${file}:$n" }
+            if (Test-SecretLine $l) { $hits += "${file}:$n" }
             $n++
         }
     }
@@ -223,7 +223,7 @@ $notSaved = [Collections.Generic.List[string]]::new()
 function Test-SecretFile([IO.FileInfo]$f, [string]$copy) {
     if ($f.Length -gt 5MB) { return $false }
     if ((Test-Path -LiteralPath $copy) -and (Get-Item -LiteralPath $copy -Force).Length -eq $f.Length -and (Get-FileHash -LiteralPath $copy).Hash -eq (Get-FileHash -LiteralPath $f.FullName).Hash) { return $false }   # already accepted
-    foreach ($line in [IO.File]::ReadLines($f.FullName)) { if ($line -cmatch $secretPattern -and $line -notmatch 'sync-allow-secret') { return $true } }
+    foreach ($line in [IO.File]::ReadLines($f.FullName)) { if (Test-SecretLine $line) { return $true } }
     $false
 }
 function Get-OwnItems([string]$dir) {
