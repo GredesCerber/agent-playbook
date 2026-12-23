@@ -1,5 +1,5 @@
 # Tool names Antigravity accepts in an agent's `tools:` list, as the agent reported them
-# (agy 1.6.1). A misspelled tool can hang a subagent, so tests/install-flow.ps1 checks every
+# (agy 1.6.3). A misspelled tool can hang a subagent, so tests/install-flow.ps1 checks every
 # agents/antigravity/*.md (and my/agents/antigravity/*.md) against this list.
 read_file
 run_command
