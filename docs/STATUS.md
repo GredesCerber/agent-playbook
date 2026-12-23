@@ -38,6 +38,9 @@ The three-layer work from branch `three-layers`:
 - `install.ps1` ends with a RESULT line; settings that already exist are no longer a reason to stop.
 - Add-ons: `expansion.ps1 list` prints who needs each and what to check first; the agent reports facts, not "not needed".
 
+## Done (2026-12-23, cloud work)
+- Claude part, "Other chats": the project's own chat starts its cloud sessions and reads their results.
+
 ## Next
 - Watch the next real install on a computer with its own settings: does the agent reach the first message?
 - Write a generic walkthrough skill: go through a product as a first-time user of a given role.
