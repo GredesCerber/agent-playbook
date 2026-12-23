@@ -24,6 +24,8 @@ jobs:
         run: Get-ChildItem examples, expansions -Recurse -Filter *.json | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json | Out-Null }
       - name: Config folder and install into a throwaway home
         run: ./tests/install-flow.ps1
+      - name: Preflight says what an install would change
+        run: ./tests/preflight.ps1
       - name: Expansions merge settings safely
         run: ./tests/expansions.ps1
       - name: Fast-check hook

@@ -2,6 +2,8 @@
 
 **Who needs this:** you use Claude Code on Claude Pro or another plan where limits run out fast.
 
+**Check first:** which plan is it, and how often do the limits run out?
+
 For a plan where usage limits run out fast (Claude Pro, no Fable). The main chat works on Sonnet and writes the code, the advisor stays on Opus for the few decisions that need it, and everything else runs on Haiku.
 
 **Do by hand:** pick Sonnet as the main model (`/model`). The expansion does not set it, so your choice stays yours.

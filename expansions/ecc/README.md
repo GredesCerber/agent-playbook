@@ -2,6 +2,8 @@
 
 **Who needs this:** you use Claude Code, your plan has room to spare and you want ready language reviewers and build fixers from a third-party plugin.
 
+**Check first:** which plan is it, and is ECC already installed? Its first-edit gate and long skill list cost tokens in every chat.
+
 Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugin with about 70 agents and 300+ skills: language reviewers (`ecc:typescript-reviewer`, `ecc:python-reviewer`, ...), build fixers (`ecc:*-build-resolver`), TDD, security and workflow skills. The playbook's executor role then has specialised agents to hand reviews and build fixes to.
 
 **Needs:** Claude Code 2.1.324 or later (`claude --version`; older versions cannot load a marketplace pinned to a commit). Update Claude Code first.

@@ -33,7 +33,13 @@ The three-layer work from branch `three-layers`:
 - project-handoff: the status goes into the same pull request as the work.
 - `AGENTS.md` says which layer (core, expansion, homebrew) a new rule goes to.
 
+## Done (2026-12-23, a clearer start of the setup)
+- `scripts/preflight.ps1` shows what is on the computer and what an install would change. The setup guide opens with one message: what you get, what changes, what you could lose, adapt / replace / stop.
+- `install.ps1` ends with a RESULT line; settings that already exist are no longer a reason to stop.
+- Add-ons: `expansion.ps1 list` prints who needs each and what to check first; the agent reports facts, not "not needed".
+
 ## Next
+- Watch the next real install on a computer with its own settings: does the agent reach the first message?
 - Write a generic walkthrough skill: go through a product as a first-time user of a given role.
 - Try the `.env` deny rules in a live Claude Code session, PowerShell `Get-Content` included: they were checked only against the documented syntax.
 - Watch how agents follow the shorter rules, and what the next new users trip on.

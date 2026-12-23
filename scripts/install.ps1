@@ -10,6 +10,7 @@
 #                          ~/.gemini/config/skills/<name>/ (Antigravity, only when ~/.gemini exists)
 #   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, starter folder)
 #   and prints the settings to merge into ~/.claude/settings.json.
+# The last line is RESULT: complete, or NOT complete with what was left out and the next step.
 # It never edits settings.json. It keeps records of what it installed (<config>\.deployed\playbook\installed.json):
 # files that still match their record are updated or removed as the sources change; a file changed
 # by hand is left alone unless -Force (then the old copy is kept as <file>.bak).
@@ -32,6 +33,7 @@ $recordFile = Join-Path $stateDir 'installed.json'
 $records = @{}
 if (Test-Path $recordFile) { (Get-Content $recordFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $records[$_.Name] = $_.Value } }
 $wanted = @{}
+$skipped = [Collections.Generic.List[string]]::new()
 
 function Copy-One([string]$src, [string]$dst) {
     $key = $dst.ToLowerInvariant(); $wanted[$key] = $true
@@ -40,7 +42,7 @@ function Copy-One([string]$src, [string]$dst) {
         $dstHash = (Get-FileHash $dst).Hash
         if ($dstHash -eq $srcHash) { $records[$key] = $srcHash; "  same     $dst"; return }
         $ours = $records.ContainsKey($key) -and $records[$key] -eq $dstHash
-        if (-not $ours -and -not $Force) { "  SKIPPED  $dst (changed outside the installer; rerun with -Force to replace; the old file is kept as .before-playbook-<date>)"; return }
+        if (-not $ours -and -not $Force) { $skipped.Add($dst); "  SKIPPED  $dst (changed outside the installer; rerun with -Force to replace; the old file is kept as .before-playbook-<date>)"; return }
     }
     if ($DryRun) { "  would copy $dst"; return }
     New-Item -ItemType Directory -Force (Split-Path $dst -Parent) | Out-Null
@@ -119,4 +121,12 @@ $snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
 "(The .env rules stop Claude Code's file tools and the file commands it recognizes. In the folder you work in, .env and every .env.* are blocked except .env.example; elsewhere only the listed names, so other .env.* files there stay readable. A script or program that opens the file itself, a search that does not name it, and other agents are not stopped. The Claude Code docs describe the command check for Bash only; for PowerShell these rules rest on the Read rules, which the docs do not promise.)"
 $snippet
 "Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>."
-if ($deployStatus -ne 0) { "Instructions were NOT deployed (see the message above). Fix it and run scripts\deploy-instructions.ps1."; exit $deployStatus }
+""
+$left = [Collections.Generic.List[string]]::new()
+if ($deployStatus -ne 0) { $left.Add('the global rules are not in place (see STOP under "Global instructions")') }
+if ($skipped.Count) { $left.Add("$($skipped.Count) file(s) of the user's own left as they were (see SKIPPED)") }
+$next = "Next: do what the STOP and SKIPPED lines above say, then rerun. Use -Force only after the user's own text is in $my (docs/SETUP-FOR-AGENTS.md, step 5)."
+if ($left.Count) { "RESULT: NOT complete - $($left -join '; '). $next" }
+elseif ($DryRun) { 'RESULT: preview only, nothing is installed yet. Rerun without -DryRun.' }
+else { 'RESULT: complete. Open a new chat to use it.' }
+if ($deployStatus -ne 0) { exit $deployStatus }
