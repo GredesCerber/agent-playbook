@@ -11,7 +11,7 @@ agent-playbook gives **Claude Code**, **Codex** and **Google Antigravity** one s
 
 **In plain words:** Claude Code, Codex and Antigravity are agents, programs that work on your computer by themselves. The playbook is a set of ready instructions for them. The agent installs it: it makes a private folder for your settings, writes the rules file it reads at the start of every chat, and adds helpers. You answer a few questions. After that every chat asks before risky steps, checks its work and can continue where the last one stopped.
 
-![You write to one project chat. It follows the rules, asks helpers and keeps project notes. Your private agent-config folder feeds the rules and is saved to your private GitHub.](docs/images/how-it-works.svg)
+![You write to one project chat. It follows the rules, asks helpers and keeps project notes. Your private agent-config folder feeds the rules; the backup add-on saves it to your private GitHub.](docs/images/how-it-works.svg)
 
 **To install,** open a **new, empty chat** and paste this into Claude Code (terminal or the Code tab of the desktop app), Codex or Antigravity:
 
