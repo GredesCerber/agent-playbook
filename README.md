@@ -79,10 +79,11 @@ flowchart TD
 
 | Path | What it is |
 |---|---|
-| `instructions/shared/AGENTS.md` | Rules for both agents: approval before risky actions, verify before reporting, other projects belong to their own sessions, automate checks, where files go, CI minutes, hand-over files |
-| `instructions/claude/CLAUDE.part.md` | Claude-only part: model roles, when to delegate, advisor checkpoints |
+| `instructions/shared/AGENTS.md` | Rules for both agents: approval before risky actions, verify before reporting, other projects belong to their own sessions, automate checks, where files go, hand-over files |
+| `instructions/claude/CLAUDE.part.md` | Claude-only part: model roles, when to delegate, other chats |
 | `instructions/codex/AGENTS.part.md` | Codex-only part: the same roles for Codex |
 | `agents/claude/`, `agents/codex/` | Subagent definitions: advisor, reader, scout, Explore |
+| `skills/github-actions-minutes/` | Skill: keeping GitHub Actions cheap in private repositories, loaded only when needed |
 | `skills/project-handoff/` | Skill and templates for `AGENTS.md` (stable rules) and `docs/STATUS.md` (current state) in every project |
 | `starter/` | Instructions for a folder where a chat for a new project starts: it creates the project, plans before writing code, and moves into the project folder |
 | `expansions/` | Optional add-ons, each switched on by itself: status line, MCP cleanup, fast check on Stop, local CI in WSL, strict advisor checkpoints |
@@ -154,7 +155,7 @@ Parts of the same working setup that depend on your machine or accounts, so they
 ## Customising
 
 - **Models:** the roles are model tiers, not names, and the defaults work on every Claude plan: the advisor runs on `opus`, readers and executors on `sonnet`, scouts on `haiku`. If your plan has a stronger model, copy `agents/claude/advisor.md` to your config folder's `my/agents/claude/advisor.md`, set that model there and rerun `install.ps1`. Codex roles inherit the session model; add `model = "..."` to a role to pin one (`~/.codex/models_cache.json` lists what your account offers).
-- **Rules:** personal rules go in `my/rules.md` (both agents) or `my/rules.claude.md` / `my/rules.codex.md` (one agent). To change a subagent, skill or starter file, put your own version in `my/agents/`, `my/skills/` or `my/starter/`: it replaces the playbook file of the same name as a whole. Do not edit the clone: `update.ps1` refuses to run on a modified clone. The approval list and "verify before reporting" are worth keeping.
+- **Rules:** personal rules go in `my/rules.md` (both agents) or `my/rules.claude.md` / `my/rules.codex.md` (one agent). They come last in the built file and win over the playbook rules; to change an approval or confidentiality rule, name it. To change a subagent, skill or starter file, put your own version in `my/agents/`, `my/skills/` or `my/starter/`: it replaces the playbook file of the same name as a whole. Do not edit the clone: `update.ps1` refuses to run on a modified clone. The approval list and "verify before reporting" are worth keeping.
 - **Plugins:** the setup works without any plugin. If you use a plugin with specialised reviewers (for example a TypeScript reviewer or a build-error fixer), the orchestrator will use them as executors.
 - **Contributing back:** open pull requests from a fork of the playbook. Your config folder is a separate folder, so your personal files are never in the fork.
 
