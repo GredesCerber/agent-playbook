@@ -2,6 +2,8 @@
 
 **Who needs this:** your projects have tests and you want Claude Code to run them before it says it is done.
 
+**Check first:** do the user's projects have tests, and is there a `scripts/check.ps1`? Without that file nothing runs.
+
 When Claude Code is about to end a turn, this runs the project's own `scripts/check.ps1`: format, lint, types and fast tests, under 2 minutes. If the check fails, the output goes back to the agent, and the agent fixes the code before it stops. You get a turn that ends green, not a "done" you have to verify yourself.
 
 **Needs:** PowerShell 7.5 or later, and a `scripts/check.ps1` in each project you want checked. The script must exit 0 on pass. Ask your agent to write one for a project.

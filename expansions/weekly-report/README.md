@@ -2,6 +2,8 @@
 
 **Who needs this:** you have many projects and drafts on one computer and want one page a week about what piles up.
 
+**Check first:** how many projects and old drafts are there, and how much free disk space?
+
 Once a week, writes a Markdown report on the things that quietly pile up around your agents: old drafts in the work folder, big build folders, projects with unpushed work, instruction files that Codex will cut off, GitHub Actions minutes, and how much your agents use. You read one page instead of checking each by hand.
 
 **Needs:** Windows and PowerShell 7.5 or later. The `gh` CLI is optional: without it, or when it is not signed in, the Actions section is skipped quietly. Git is needed for the Projects section.

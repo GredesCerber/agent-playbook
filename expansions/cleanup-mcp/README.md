@@ -2,6 +2,8 @@
 
 **Who needs this:** you use the chrome-devtools MCP server with Claude Code and its processes stay in memory after sessions close.
 
+**Check first:** does the user have the chrome-devtools MCP server, and how many of its processes run now? It cleans no other server.
+
 Stops chrome-devtools MCP server processes left over from closed Claude Code sessions. Without it they pile up and hold memory.
 
 **Needs:** Windows and PowerShell 7.5 or later.

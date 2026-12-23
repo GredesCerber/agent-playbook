@@ -2,6 +2,8 @@
 
 **Who needs this:** you use Claude Code and want the model, context and plan limits in view while you work.
 
+**Check first:** does the user work in the terminal? It is a line of the terminal version of Claude Code.
+
 A status line for Claude Code. It shows the model, context %, the 5-hour and 7-day limits, the folder and, in a git worktree session, the branch, coloured by usage, and a red "backup failed" when the config-backup expansion's last run failed (it reads the config folder from `~/.agent-playbook/config.json`).
 
 **Needs:** Node.js on PATH.

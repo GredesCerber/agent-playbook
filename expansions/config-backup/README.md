@@ -2,6 +2,8 @@
 
 **Who needs this:** you use Claude Code and want your agent settings saved to a private GitHub repository after every turn.
 
+**Check first:** is the config folder already in a private GitHub repository? If not, a dead disk takes the rules, agents and memory with it.
+
 After every turn, copies your Claude Code and Codex configuration into your private config repository, commits and pushes. If a machine dies or a setting gets lost, you restore from a repository that is always a turn behind at most.
 
 **Runs by itself in Claude Code only.** The hook goes into `~/.claude/settings.json`. If you use only Codex or Antigravity, nothing starts the backup: run `backup.ps1` by hand (below).

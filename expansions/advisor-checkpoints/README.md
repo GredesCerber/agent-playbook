@@ -2,6 +2,8 @@
 
 **Who needs this:** your agent skips the advisor and you want it consulted at fixed points.
 
+**Check first:** in recent chats, was the advisor called before large changes? On a tight plan each call costs.
+
 The core rules ask the agent to consult the advisor on costly decisions, and leave the timing to its judgment. This expansion turns that into fixed checkpoints the agent must follow.
 
 **Why you might want it:** when the advisor rule is optional, agents tend to skip it in exactly the busy projects where it would have saved a rework.

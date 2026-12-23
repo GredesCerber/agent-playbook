@@ -13,7 +13,11 @@ agent-playbook gives **Claude Code**, **Codex** and **Google Antigravity** one s
 
 ```text
 Set me up from https://github.com/GredesCerber/agent-playbook, following its docs/SETUP-FOR-AGENTS.md
+First tell me what I get, what changes in the settings I already have, what I could lose and how to go back.
+Then ask me: adapt to my settings, replace them, or stop.
 ```
+
+**Already have your own settings?** That is fine: it adapts to them. Your rules move into your private folder and stay in force.
 
 It asks a few questions, offers to install what is missing and shows what it will write before it does. Your own global `CLAUDE.md` or `AGENTS.md` is replaced by a generated file: its text is first moved into your private folder, and a copy of the old file is kept. Your hooks and settings stay. To go back, see [docs/UNINSTALL.md](docs/UNINSTALL.md).
 
@@ -105,6 +109,7 @@ flowchart TD
 | `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, prints the settings to merge |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`; refuses to overwrite hand edits |
 | `scripts/update.ps1` | Shows the incoming commits and differences; `-Apply` takes them (fast-forward only) and previews the install |
+| `scripts/preflight.ps1` | Shows what is on this computer and what an install would change; changes nothing |
 | `scripts/restore.ps1`, `scripts/find-config.ps1` | Find your config folder and restore your setup on a new machine |
 | `tests/install-flow.ps1` | End-to-end check of the init, install and update flow (CI runs it) |
 | `examples/` | Templates for `my/`, settings to merge (Sonnet subagents, "ask first" for force-push / prod deploy / DB reset, a deny list for `.env` files) |
@@ -123,7 +128,7 @@ The agent does this for you with the sentence at the top. By hand you also need 
    ```
    It creates `agent-config\my\` next to the clone (`-ConfigDir <folder>` picks another place) and writes the pointer `~/.agent-playbook/config.json`. It creates no GitHub repository.
 2. **Fill in all six fields in `my/setup.md`** in the config folder, including the config folder path. Use an absolute path for the projects map. The starter folder and map each accept `none`.
-3. **Preview, then install** (run from the clone):
+3. **Preview, then install** (run from the clone). `pwsh -File scripts/preflight.ps1` first shows which of your own files are in the way; the installer's last line says `RESULT: complete` or what is left:
    ```powershell
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project -DryRun
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project
