@@ -9,6 +9,8 @@ agent-playbook gives **Claude Code**, **Codex** and **Google Antigravity** one s
 
 **Windows only.** You need PowerShell 7.5 or later (`pwsh`), git, and Claude Code, Codex or Google Antigravity.
 
+**In plain words:** Claude Code, Codex and Antigravity are agents, programs that work on your computer by themselves. The playbook is a set of ready instructions for them. The agent installs it: it makes a private folder for your settings, writes the rules file it reads at the start of every chat, and adds helpers. You answer a few questions. After that every chat asks before risky steps, checks its work and can continue where the last one stopped.
+
 **To install,** paste this into Claude Code (terminal or the Code tab of the desktop app), Codex or Antigravity:
 
 ```text
