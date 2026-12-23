@@ -44,6 +44,7 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-23, after the first real install by someone else)
 - A bare link to the repository: the README sends the agent to the setup guide instead of a verdict. The core is installed whole.
 - The first message explains in plain words what the playbook is, what the agent will do step by step and what the terms mean.
+- The install runs in a separate empty chat; work goes on in a new one.
 - "Adapt" ends with a clean-up of repeats and contradictions; three questions instead of five, one about the plan and a second advisor; the report says how to use the playbook in a project.
 - More force-push and `npx supabase` forms ask first; the weekly report reads the session file of a running Codex.
 
