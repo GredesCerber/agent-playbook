@@ -21,10 +21,19 @@ First state the target, the consequences and how it could be undone. The approva
 
 Answer in the language from "Your setup", or in the one the user writes in. Files, commits and GitHub text follow the project's own language rules.
 
+Start a report with what is done, what is still running and what you need from the user. Use plain words and explain a technical term the first time.
+
 ## Verify before reporting
 
 - A report from a subagent, another session or a tool is a claim, not proof. Check the diff, the command output or the result before you say something is done, and say what you checked.
+- A check passed only if its own exit code says so. Run it alone: never join a push, merge or deploy to it in one command, and never judge it through `| tail` or another pipe, which hides a failure. A failed test that passes when rerun alone is not a green run: repeat the whole run.
+- Say "all" or "complete" only after comparing with the source's own total (items, pages, files), and name what was skipped.
 - Never let two agents edit the same files at the same time.
+
+## Steps only the user can do
+
+- Look ahead for logins, dialogs and clicks only the user can do; finish everything else first, then ask.
+- One step per message: say which window, give one thing to copy, and check the result yourself before the next step.
 
 ## Other projects belong to their own sessions
 
@@ -42,6 +51,7 @@ A session owns the folder it was started in; another project's repository belong
 
 - **Project:** clean, finished work only. **Documents** (see "Your setup"): finished files that are not code, by topic. **Work:** `<work folder>\<project>\`, or `<work folder>\misc\<date>-<topic>\` for a one-off: everything in progress (drafts, logs, screenshots, builds). It is cleaned now and then; a `.keep` file protects a folder.
 - Before you finish any work, sort what it produced: files the user will open or send go to Project or Documents (no intermediates), drafts worth keeping go to Work. Say in one line where the result is. A scratch or temp folder is deleted with the chat.
+- When a task ends, delete the build output you made yourself, unless the user will open, send or run it.
 - No local paths or personal data in a public repository.
 
 ## Project notes: AGENTS.md and docs/STATUS.md

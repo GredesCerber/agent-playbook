@@ -6,6 +6,7 @@
   - it uses a clean copy of the commit, Linux and case-sensitive files, and Node from `.nvmrc`;
   - it runs the project's `scripts/ci.sh`, the same script its GitHub workflow calls.
 - Do not also run the full suite on Windows for the same commit.
+- One heavy job at a time (full test suite, large build, emulator), across all chats you can see; check free memory first, and if it is short, wait and say so.
 - Report the commit and the log path. A local pass is evidence, not a substitute for the release check.
 - A project without `scripts/ci.sh` gets one first.
 - The WSL toolchain comes from `wsl-setup.ps1` in the same folder. It is safe to rerun, `-Check` reports and `-Update` upgrades.

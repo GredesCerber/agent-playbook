@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-22, Claude Code
+Updated: 2026-12-23, Claude Code
 
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
@@ -27,7 +27,14 @@ The three-layer work from branch `three-layers`:
 - README first screen, a "Who needs this" line per expansion, `docs/UNINSTALL.md`.
 - The fast-check hook does not run on other people's commits.
 
+## Done (2026-12-23, lessons from a week of real chats)
+- Core rules: a check counts only by its own exit code and is never joined to a push; "complete" only against the source's own total; reports in plain words; steps for the user one at a time; own build output deleted at the end.
+- wsl-ci: one heavy job at a time.
+- project-handoff: the status goes into the same pull request as the work.
+- `AGENTS.md` says which layer (core, expansion, homebrew) a new rule goes to.
+
 ## Next
+- Write a generic walkthrough skill: go through a product as a first-time user of a given role.
 - Try the `.env` deny rules in a live Claude Code session, PowerShell `Get-Content` included: they were checked only against the documented syntax.
 - Watch how agents follow the shorter rules, and what the next new users trip on.
 
