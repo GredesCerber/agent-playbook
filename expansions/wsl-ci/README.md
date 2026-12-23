@@ -1,5 +1,7 @@
 # Expansion: local CI in WSL
 
+**Gives you:** you find out that a project fails on Linux before you send it, not after, and spend no GitHub minutes. Price: Ubuntu inside Windows (several GB) and one setup.
+
 **Who needs this:** your project's CI runs on Linux and you want to run it on your computer before you push.
 
 **Check first:** do the last GitHub Actions runs start at all (`gh run list`), is there a Linux distribution (`wsl -l -v`), a `scripts/ci.sh`, and several GB of free disk?

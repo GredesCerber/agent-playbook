@@ -42,8 +42,8 @@ if ($Action -eq 'list') {
     Get-ChildItem $expRoot -Directory | ForEach-Object {
         $title = (Get-Content (Join-Path $_.FullName 'README.md') -TotalCount 1) -replace '^#\s*(Expansion:\s*)?', ''
         '{0} {1,-22} {2}' -f $(if ($enabled -contains $_.Name) { '[on] ' } else { '[off]' }), $_.Name, $title
-        # who it is for and which fact to check on this computer before saying whether it helps
-        Get-Content (Join-Path $_.FullName 'README.md') -TotalCount 8 | Where-Object { $_ -match '^\*\*(Who needs this|Check first):\*\*' } | ForEach-Object { "        $($_ -replace '\*\*', '')" }
+        # what the user gets and pays, who it is for, and which fact to check on this computer before offering it
+        Get-Content (Join-Path $_.FullName 'README.md') -TotalCount 10 | Where-Object { $_ -match '^\*\*(Gives you|Who needs this|Check first):\*\*' } | ForEach-Object { "        $($_ -replace '\*\*', '')" }
     }
     foreach ($n in $enabled) { if (-not (Test-Path (Join-Path $expRoot $n))) { "[on]  $n (MISSING: no such expansion in this playbook)" } }
     exit 0

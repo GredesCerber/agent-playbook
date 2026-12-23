@@ -1,5 +1,7 @@
 # Expansion: MCP cleanup (Windows)
 
+**Gives you:** browser-debugging helpers left by closed chats are stopped by themselves and give the memory back. Price: nothing.
+
 **Who needs this:** you use the chrome-devtools MCP server with Claude Code and its processes stay in memory after sessions close.
 
 **Check first:** does the user have the chrome-devtools MCP server, and how many of its processes run now? It cleans no other server.

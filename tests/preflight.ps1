@@ -90,7 +90,7 @@ try {
     # --- add-ons: who needs it and what to check, for every one ---
     $out = Run 'expansion.ps1' @{ Action = 'list'; TargetHome = $h1 }
     $n = @(Get-ChildItem (Join-Path $repo 'expansions') -Directory).Count
-    Check ([regex]::Matches($out, 'Who needs this:').Count -eq $n -and [regex]::Matches($out, 'Check first:').Count -eq $n) 'every add-on in the list says who needs it and what to check'
+    Check ([regex]::Matches($out, 'Gives you:.*Price:').Count -eq $n -and [regex]::Matches($out, 'Who needs this:').Count -eq $n -and [regex]::Matches($out, 'Check first:').Count -eq $n) 'every add-on in the list says what it gives, its price, who needs it and what to check'
 }
 finally { Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue }
 if ($failures.Count) { "$($failures.Count) check(s) failed"; exit 1 }

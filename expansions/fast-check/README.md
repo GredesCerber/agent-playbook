@@ -1,5 +1,7 @@
 # Expansion: fast check on Stop
 
+**Gives you:** the agent cannot say "done" while the quick tests fail: it is sent back to fix them, without you. Price: up to 2 minutes at the end of a turn that changed code; each project needs a small check script, which the agent writes.
+
 **Who needs this:** your projects have tests and you want Claude Code to run them before it says it is done.
 
 **Check first:** do the user's projects have tests, and is there a `scripts/check.ps1`? Without that file nothing runs.

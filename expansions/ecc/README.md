@@ -1,5 +1,7 @@
 # Expansion: ECC plugin (Claude Code)
 
+**Gives you:** dozens of ready specialists: reviewers for your programming language, helpers that repair a broken build. Price: it is another author's code running on your computer, and it uses more of your limits in every chat.
+
 **Who needs this:** you use Claude Code, your plan has room to spare and you want ready language reviewers and build fixers from a third-party plugin.
 
 **Check first:** which plan is it, and is ECC already installed? Its first-edit gate and long skill list cost tokens in every chat.

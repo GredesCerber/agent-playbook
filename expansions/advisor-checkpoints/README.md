@@ -1,5 +1,7 @@
 # Expansion: advisor checkpoints
 
+**Gives you:** before a big change, and after a failed fix, the agent asks a stronger model for a second opinion, so fewer things are done twice. Price: usually 1-3 calls of the strong model per larger task.
+
 **Who needs this:** your agent skips the advisor and you want it consulted at fixed points.
 
 **Check first:** in recent chats, was the advisor called before large changes? On a tight plan each call costs.
