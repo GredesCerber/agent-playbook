@@ -17,6 +17,8 @@ First tell me what I get, what changes in the settings I already have, what I co
 Then ask me: adapt to my settings, replace them, or stop.
 ```
 
+**Sent your agent only the link?** Then it should not judge from this page whether you need the playbook. The first three steps of [docs/SETUP-FOR-AGENTS.md](docs/SETUP-FOR-AGENTS.md) change none of your agent settings: the agent looks at your computer, tells you what would change, and you choose.
+
 **Already have your own settings?** That is fine: it adapts to them. Your rules move into your private folder and stay in force.
 
 It asks a few questions, offers to install what is missing and shows what it will write before it does. Your own global `CLAUDE.md` or `AGENTS.md` is replaced by a generated file: its text is first moved into your private folder, and a copy of the old file is kept. Your hooks and settings stay. To go back, see [docs/UNINSTALL.md](docs/UNINSTALL.md).
