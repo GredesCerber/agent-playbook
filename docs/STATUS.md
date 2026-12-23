@@ -50,6 +50,9 @@ The three-layer work from branch `three-layers`:
 - "Adapt" ends with a clean-up of repeats and contradictions; three questions instead of five, one about the plan and a second advisor; the report says how to use the playbook in a project.
 - More force-push and `npx supabase` forms ask first; the weekly report reads the session file of a running Codex.
 
+## Done (2026-12-23, Antigravity)
+- Antigravity checked the parts about itself: the README covers it everywhere, the tool list holds for agy 1.6.3.
+
 ## Next
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?
 - wsl-setup.ps1: create the Linux user, or print the exact command for it.
