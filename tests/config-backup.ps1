@@ -53,7 +53,7 @@ try {
     Set-Content (Join-Path $homeDir '.claude\projects\p1\memory\note.md') 'remember one'
     Set-Content (Join-Path $homeDir '.claude\.credentials.json') '{"note":"must never be copied"}'
     Set-Content (Join-Path $homeDir '.codex\auth.json') '{"note":"must never be copied"}'
-    Set-Content (Join-Path $homeDir '.codex\config.toml') "model = `"m1`"`n[desktop]`nwindow = 1`n[mcp_servers.s.env]`nSOME = `"v`"`n[features]`nfast = true"
+    Set-Content (Join-Path $homeDir '.codex\config.toml') "model = `"m1`"`n[desktop]`nwindow = 1`n[mcp_servers.s.env]`nSOME = `"v`"`n[mcp_servers.t]`nargs = [`n  `"--api-key`",`n  `"plain-MULTI-VALUE`", # ]`n]`n[mcp_servers.u]`nargs = [`n  `"-y`",`n  `"pkg[KEPT]`",`n]`n[features]`nfast = true"
 
     $t = New-Config 'cfg'; $cfg = $t.Cfg; $bare = $t.Bare
     $claudeCopy = Join-Path $cfg 'backup\claude'
@@ -63,6 +63,8 @@ try {
     Check ((Test-Path (Join-Path $claudeCopy 'settings.json')) -and (Test-Path (Join-Path $claudeCopy 'agents\x.md'))) 'first run copies settings.json and agents/'
     $toml = Join-Path $cfg 'backup\codex\config.filtered.toml'
     Check ((Test-Path $toml) -and (Get-Content $toml -Raw) -match 'model' -and (Get-Content $toml -Raw) -match 'fast' -and (Get-Content $toml -Raw) -notmatch 'desktop|window|SOME') 'codex config.toml is filtered (app section and MCP env table dropped)'
+    $filtered = if (Test-Path $toml) { Get-Content $toml -Raw }
+    Check ($filtered -notmatch 'api-key|MULTI-VALUE' -and $filtered -match '(?s)args = \[\s*"-y",\s*"pkg\[KEPT\]",\s*\]') 'codex args over several lines: dropped whole with a secret option, kept without one'
     Check (-not (Test-Path (Join-Path $cfg 'backup\claude\.credentials.json')) -and -not (Test-Path (Join-Path $cfg 'backup\codex\auth.json')) -and -not (Get-ChildItem (Join-Path $cfg 'backup') -Recurse -File | Where-Object { $_.Name -match 'credentials|auth' })) 'credentials are never copied'
     Check ((Commits $cfg) -ge 1 -and (GitC $cfg @('log', '-1', '--format=%s')) -match '^backup:') 'first run commits'
     Check ((Head $cfg) -eq (Head $bare) -and (Head $cfg)) 'first run pushes to the bare origin'
@@ -138,6 +140,12 @@ try {
         'https URL'             = 'https://deploy:' + $pw + '@git.example.com/r.git'
         'ADO connection string' = 'Server=db.local;Database=x;User Id=sa;Password=' + $pw + ';'
         'Azure account key'     = 'AccountKey=' + $a.Substring(0, 86) + '=='
+        'AWS secret access key' = 'AWS_SECRET_ACCESS_KEY=' + $a.Substring(0, 40)
+        'AWS secret key, JSON'  = '"SecretAccessKey": "' + $a.Substring(0, 40) + '"'
+        'URL, your- user name'  = 'https://your-team-bot:' + $pw + '@git.example.com/r.git'
+        'ADO, your_ db name'    = 'Server=db;Database=your_db;Password=' + $pw + ';'
+        'localhost, own password' = 'postgres://app:' + $pw + '@localhost:5432/db'
+        'user as password, remote' = 'postgres://postgres:' + 'postgres@db.example.com/x'
         'placeholder beside a real key' = 'your_key or gh' + 'p_' + $a.Substring(0, 36)
     }
     $missed = @($real.Keys | Where-Object { -not (Test-SecretLine $real[$_]) })
@@ -157,6 +165,11 @@ try {
         'http://localhost:3000/@vite/client'
         'Server=.;Database=x;Password=${DB_PASSWORD};'
         'Data Source=x;Password=<your password>;'
+        'postgres://user:mypassword@localhost/db'
+        'postgres://postgres:postgres@localhost:5432/db'
+        'https://username:password123@example.com'
+        'Server=x;Password=myPassword;'
+        'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'
         'const url = process.env.DATABASE_URL'
         'a Telegram token looks like 123456:ABC'
     )

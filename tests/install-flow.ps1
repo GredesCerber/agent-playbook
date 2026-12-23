@@ -138,15 +138,25 @@ try {
 
     # --- .env deny rules in the settings snippet ---
     $deny = @((Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw | ConvertFrom-Json).permissions.deny)
-    # file names a Read rule blocks: **/ is any folder, * stays inside one name
-    $globs = @($deny | Where-Object { $_ -like 'Read(*' } | ForEach-Object { $_ -replace '^Read\((//)?\*\*/', '' -replace '\)$', '' })
-    function Test-Denied([string]$name) { [bool]($globs | Where-Object { $name -match ('^' + [regex]::Escape($_).Replace('\*', '[^/]*') + '$') }) }
-    Check (-not (@('.env', '.env.local', '.env.production', '.env.development.local', '.env.test') | Where-Object { -not (Test-Denied $_) })) 'the deny rules cover the real .env files'
-    Check (-not (Test-Denied '.env.example')) '.env.example stays readable'
-    Check (-not ($deny | Where-Object { $_ -like 'Read(*' -and $_ -notlike 'Read(//**/*' })) 'the Read rules are anchored at the filesystem root (other folders too)'
-    Check (-not ($deny | Where-Object { $_ -like 'Bash(*env*' })) 'no Bash text rule, so a search for process.env is not blocked'
-    $shell = @($deny | Where-Object { $_ -like 'PowerShell(*env*' } | ForEach-Object { $_ -replace '^PowerShell\(', '' -replace '\)$', '' })
-    Check (-not ($shell | Where-Object { 'Get-Content .env.example' -like $_ -or 'Get-Content src/process.env.ts' -like $_ }) -and ($shell | Where-Object { 'Get-Content .env' -like $_ })) 'the PowerShell rules name .env files only'
+    # a small model of the documented matching: relative rules cover the working folder, where a later
+    # Read(!name) carves out; //**/ rules cover every folder and no "!" reaches them. * stays in one name.
+    function Test-Name([string]$name, [string]$glob) { $name -match ('^' + [regex]::Escape($glob).Replace('\*', '[^/]*') + '$') }
+    function Test-Denied([string]$name, [switch]$Elsewhere) {
+        $near = $false; $far = $false
+        foreach ($r in $deny) {
+            if ($r -notmatch '^Read\((.+)\)$') { continue }
+            $g = $Matches[1]
+            if ($g.StartsWith('//**/')) { if (Test-Name $name $g.Substring(5)) { $far = $true } }
+            elseif ($g.StartsWith('!')) { if (Test-Name $name $g.Substring(1)) { $near = $false } }
+            elseif (Test-Name $name $g) { $near = $true }
+        }
+        $far -or ($near -and -not $Elsewhere)
+    }
+    $listed = '.env', '.env.local', '.env.production', '.env.development.local', '.env.test', '.env.preview', '.env.stage'
+    Check (-not ($listed + '.env.ci', '.env.bak', '.env.production.backup' | Where-Object { -not (Test-Denied $_) })) 'in the working folder every .env file is blocked'
+    Check (-not ($listed | Where-Object { -not (Test-Denied $_ -Elsewhere) })) 'the listed .env names are blocked in other folders too'
+    Check (-not (Test-Denied '.env.example') -and -not (Test-Denied '.env.example' -Elsewhere)) '.env.example stays readable'
+    Check (-not ($deny | Where-Object { $_ -match '^(Bash|PowerShell)\(.*env' })) 'no shell text rule, so a search for process.env is not blocked'
 
     # --- update.ps1 in a throwaway clone of this repo ---
     # a bare "remote" holding this working tree as one commit, an author clone to publish updates, a user clone

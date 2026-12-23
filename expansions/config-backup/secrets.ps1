@@ -1,6 +1,8 @@
 # What the backup treats as a secret. Dot-source it, then Test-SecretLine tells whether a line holds one.
 # Every pattern is in its own group, so (?i) counts only inside it. A match that is visibly a placeholder
 # (xxxxxxxx, ****, your_..., changeme, ...EXAMPLE) is ignored; another match on the same line still counts.
+# In a connection string only the password (group "v") is judged, so a user or server name like
+# your_db does not hide a real password.
 $secretPatterns = @(
     # git hosts
     'gh[pousr]_[A-Za-z0-9]{20,}'
@@ -38,11 +40,12 @@ $secretPatterns = @(
     'AGE-SECRET-KEY-1[A-Z0-9]{50,}'
     'PuTTY-User-Key-File-\d'
     'eyJhbGciOi[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{20,}\.'
-    # connection strings with a password; ${VAR}, <password>, "password" and the like are placeholders
-    '(?i:(postgres(ql)?|mysql|mariadb|mongodb(\+srv)?|rediss?|amqps?|s?ftp|smtps?|https?)://[^:@/\s"''`]*:(?!(\$\{|\$\(|\$env:|\$[A-Z_]+@|%[^%@]*%@|<|\{|\[|\*{3}|(password|passwd|pass|pwd|secret|token)@))[^@/\s"''`]{6,}@)'
-    '(?i:(Server|Data Source|Host)\s*=[^;"''\r\n]+;[^"''\r\n]*?(Password|Pwd)\s*=(?!\s*(\$|%|<|\{|\[|\*{3}|(password|passwd|secret)\s*(;|"|''|$)))[^;"''\r\n]{6,})'
+    # connection strings with a password; Test-SecretLine drops the placeholders
+    '(?i:(postgres(ql)?|mysql|mariadb|mongodb(\+srv)?|rediss?|amqps?|s?ftp|smtps?|https?)://(?<u>[^:@/\s"''`]*):(?<v>[^@/\s"''`]{6,})@(?<h>[^:/?\s"''`]*))'
+    '(?i:(Server|Data Source|Host)\s*=[^;"''\r\n]+;[^"''\r\n]*?(Password|Pwd)\s*=(?<v>[^;"''\r\n]{6,}))'
     '(?i:AccountKey=[A-Za-z0-9+/]{60,})'
     # headers, assignments and command-line flags
+    '(?i:secret_?access_?key["'']?\s*[=:]\s*["'']?[A-Za-z0-9/+]{40})'     # AWS secret access key
     '(?i:bearer\s+[A-Za-z0-9._~+/-]{24,})'
     '(?i:(api[_-]?key|secret|token|passw(or)?d)["'']?\s*[=:]\s*["'']?(?!process\.env|os\.environ|env\.|\$\{|\$env:)(?=[A-Za-z0-9_+/=.-]*\d)(?=[A-Za-z0-9_+/=.-]*[A-Za-z])[A-Za-z0-9_+/=.-]{24,})'
     '(?i:--(api[_-]?key|token|secret|password)["'',\s=]+["'']?(?=[A-Za-z0-9_+/=.-]*\d)[A-Za-z0-9_+/=.-]{16,})'
@@ -52,6 +55,18 @@ $secretPlaceholder = '(?i)x{8,}|\*{4,}|your[_-]|change[_-]?me|placeholder|EXAMPL
 
 function Test-SecretLine([string]$line) {
     if ($line -cnotmatch $secretPattern -or $line -match 'sync-allow-secret') { return $false }
-    foreach ($m in [regex]::Matches($line, $secretPattern)) { if ($m.Value -notmatch $secretPlaceholder) { return $true } }
+    foreach ($m in [regex]::Matches($line, $secretPattern)) {
+        $v = $m.Groups['v']
+        if (-not $v.Success) { if ($m.Value -notmatch $secretPlaceholder) { return $true }; continue }
+        $pw = $v.Value.Trim()
+        # ${VAR}, <password>, [password], ***, and the words documentation uses
+        if ($pw -match $secretPlaceholder -or $pw -match '^(<|\{|\[|\*{3}|(password|passwd|pass|pwd|secret|token|mypassword|password123)$)') { continue }
+        # a variable: in a URL $NAME or %NAME% as a whole, in a Server=...; string anything starting so
+        if ($m.Groups['u'].Success) {
+            if ($pw -match '^(\$\{|\$\(|\$env:|\$[A-Za-z_]+$|%[^%]*%$)') { continue }
+            if ($pw -eq $m.Groups['u'].Value -and $m.Groups['h'].Value -match '^(localhost|127\.0\.0\.1)$') { continue }
+        } elseif ($pw -match '^[$%]') { continue }
+        return $true
+    }
     $false
 }

@@ -121,6 +121,7 @@ $cdrop  = '^\[(desktop|projects|hooks\.state|computer_use|apps|marketplaces|wind
 # key named like a token, secret, password or API key (a *_env_var key only names a variable).
 $csecretTable = '^\s*\[(mcp_servers|model_providers)\.[^\]]+\.(env|http_headers|env_http_headers|query_params)\]'
 $csecretKey   = '(?i)^\s*("?)(env|http_headers|env_http_headers|query_params|[A-Za-z0-9_.-]*(token|secret|password|passwd|api[_-]?key|authorization|credential)[A-Za-z0-9_.-]*|(env|http_headers)\.[A-Za-z0-9_.-]+)\1\s*=|(?i)^\s*args\s*=.*--(api[_-]?key|token|secret|password)'
+$csecretOption = '(?i)--(api[_-]?key|token|secret|password)'
 
 function Fail([string]$why) {
     "$(Get-Date -Format s) $why" | Set-Content $failed
@@ -157,12 +158,24 @@ function Find-Secrets([string[]]$diffArgs, [switch]$PerCommit) {
 
 function Get-FilteredCodexConfig([string]$path) {
     $keep = $true; $out = New-Object System.Collections.Generic.List[string]
+    $array = $null; $depth = 0   # an args array written over several lines is kept or dropped as a whole
     foreach ($line in [IO.File]::ReadAllLines($path)) {
+        if ($null -ne $array -or $line -match '^\s*args\s*=\s*\[') {
+            if ($null -eq $array) { $array = New-Object System.Collections.Generic.List[string] }
+            $array.Add($line)
+            $bare = $line -replace '"(\\.|[^"\\])*"|''[^'']*''', '' -replace '#.*$', ''   # brackets in strings and comments do not count
+            $depth += ($bare -replace '[^\[]').Length - ($bare -replace '[^\]]').Length
+            if ($depth -gt 0) { continue }
+            if ($keep -and ($array -join "`n") -notmatch $csecretOption) { $out.AddRange($array) }
+            $array = $null; $depth = 0
+            continue
+        }
         if ($line -match '^\s*\[') { $keep = -not ($line -match $cdrop -or $line -match $csecretTable) }
         elseif ($line -match '^\s*notify\s*=') { continue }
         elseif ($line -match $csecretKey -and $line -notmatch '(?i)^\s*"?[A-Za-z0-9_]*_env_var"?\s*=') { continue }
         if ($keep) { $out.Add($line) }
     }
+    if ($array -and $keep -and ($array -join "`n") -notmatch $csecretOption) { $out.AddRange($array) }
     ($out -join "`n").TrimEnd() + "`n"
 }
 

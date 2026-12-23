@@ -116,7 +116,7 @@ $deployStatus = $LASTEXITCODE
 $snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
 ""
 "Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
-"(The .env rules stop Claude Code's file tools and the file commands it recognizes. A script or program that opens the file itself, a search that does not name it, and other agents are not stopped.)"
+"(The .env rules stop Claude Code's file tools and the file commands it recognizes. In the folder you work in, .env and every .env.* are blocked except .env.example; elsewhere only the listed names, so other .env.* files there stay readable. A script or program that opens the file itself, a search that does not name it, and other agents are not stopped. The Claude Code docs describe the command check for Bash only; for PowerShell these rules rest on the Read rules, which the docs do not promise.)"
 $snippet
 "Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>."
 if ($deployStatus -ne 0) { "Instructions were NOT deployed (see the message above). Fix it and run scripts\deploy-instructions.ps1."; exit $deployStatus }

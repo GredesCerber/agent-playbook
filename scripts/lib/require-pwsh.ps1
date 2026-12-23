@@ -1,5 +1,7 @@
-# The one place that states which PowerShell the playbook needs. Every script a person runs starts
-# (right after param()) with:  if (-not (& <this file>)) { exit 1 }
+# The one place that states which PowerShell the playbook needs. The scripts in scripts/ and
+# expansions/config-backup/make-private-repo.ps1 start (right after param()) with:
+#   if (-not (& <this file>)) { exit 1 }
+# The other expansion scripts and hooks do not call it.
 # Keep this file, and those scripts, readable by Windows PowerShell 5.1 (ASCII, no newer syntax), so
 # an old PowerShell gets this message and not a parse error.
 # Why 7.5: expansion.ps1 (and restore.ps1, which calls it) reads settings.json with
