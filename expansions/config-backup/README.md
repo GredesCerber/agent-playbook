@@ -1,5 +1,7 @@
 # Expansion: config backup
 
+**Gives you:** your agent settings save themselves after every answer. The computer dies or a setting breaks, and one command brings everything back. Price: a private GitHub repository that also holds the agent's notes about your projects.
+
 **Who needs this:** you use Claude Code and want your agent settings saved to a private GitHub repository after every turn.
 
 **Check first:** is the config folder already in a private GitHub repository? If not, a dead disk takes the rules, agents and memory with it.

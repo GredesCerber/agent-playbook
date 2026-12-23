@@ -454,10 +454,14 @@ Section 'Tokens (last 7 days)' {
     if (Test-Path -LiteralPath $cxDir) {
         foreach ($f in Get-ChildItem -LiteralPath $cxDir -Filter *.jsonl -File -Recurse | Where-Object LastWriteTime -gt $since) {
             $last = $null; $model = $null
-            foreach ($line in [IO.File]::ReadLines($f.FullName)) {
-                if (-not $model -and $line -match '"model":"([^"]+)"') { $model = $Matches[1] }
-                if ($line.Contains('"total_token_usage"')) { $last = $line }
-            }
+            # a running Codex keeps its session file open for writing; ReadLines would refuse to share it
+            $reader = [IO.StreamReader]::new([IO.FileStream]::new($f.FullName, 'Open', 'Read', 'ReadWrite, Delete'))
+            try {
+                while ($null -ne ($line = $reader.ReadLine())) {
+                    if (-not $model -and $line -match '"model":"([^"]+)"') { $model = $Matches[1] }
+                    if ($line.Contains('"total_token_usage"')) { $last = $line }
+                }
+            } finally { $reader.Dispose() }
             if (-not $last) { continue }
             $t = [regex]::Match($last, '"total_token_usage":\{[^}]*\}').Value
             if (-not $model) { $model = 'unknown' }

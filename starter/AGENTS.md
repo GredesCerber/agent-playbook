@@ -1,6 +1,6 @@
 # Starter folder for new projects
 
-This folder is not a project. It exists so that a chat can be opened for a project that has no folder yet, including remotely (from a phone, a dispatcher chat or claude.ai): the Claude app's Remote Control can start new sessions only in a folder it already knows, and this is that folder.
+This folder is not a project. It exists so that a chat can be opened for a project that has no folder yet, including remotely (from a phone or claude.ai): the Claude app's Remote Control can start new sessions only in a folder it already knows, and this is that folder.
 
 Deployed from `starter/` in agent-playbook by `scripts/deploy-instructions.ps1`; edit it there, not here. Keep this folder empty apart from `AGENTS.md` and `CLAUDE.md`: never put project files, drafts or scratch output here.
 

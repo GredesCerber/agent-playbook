@@ -1,5 +1,7 @@
 # Expansion: ECC plugin (Claude Code)
 
+**Gives you:** dozens of ready specialists: reviewers for your programming language, helpers that repair a broken build. Price: it is another author's code running on your computer, and it uses more of your limits in every chat.
+
 **Who needs this:** you use Claude Code, your plan has room to spare and you want ready language reviewers and build fixers from a third-party plugin.
 
 **Check first:** which plan is it, and is ECC already installed? Its first-edit gate and long skill list cost tokens in every chat.
@@ -23,6 +25,8 @@ Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugi
 **Some ECC scripts** (for example its harness audit) need their Node dependencies. After an install or update, run `npm ci --omit=dev --ignore-scripts` in the plugin's folder under `~/.claude/plugins/cache/ecc/ecc/<version>`. Its hooks do not need this.
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable ecc`, then run `scripts/deploy-instructions.ps1` for the rule and restart Claude Code. Off: `disable ecc`. It removes only the entries that still equal this expansion's, so an `ecc@ecc: true` you had before goes too, and the plugin's files stay: `claude plugin uninstall ecc@ecc` removes them.
+
+**If ECC is not there after the restart** (`claude plugin list`): on one computer the marketplace had not been downloaded, and `claude plugin install ecc@ecc` said `Plugin "ecc" not found in marketplace "ecc"`. Starting Claude Code once with `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1` set (about 2 minutes) and then installing helped.
 
 **If you already use ECC**, enable stops at the first entry that differs (usually your unpinned `extraKnownMarketplaces.ecc` or your own `ECC_HOOK_PROFILE`) and names it. Run `enable ecc -DryRun` first; `-Force` replaces only the entries that differ.
 

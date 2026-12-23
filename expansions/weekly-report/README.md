@@ -1,5 +1,7 @@
 # Expansion: weekly report
 
+**Gives you:** once a week one page tells you what piled up: old drafts, heavy folders, work not sent to GitHub, where the limits went. It deletes nothing. Price: a Windows scheduled task on Sundays.
+
 **Who needs this:** you have many projects and drafts on one computer and want one page a week about what piles up.
 
 **Check first:** how many projects and old drafts are there, and how much free disk space?

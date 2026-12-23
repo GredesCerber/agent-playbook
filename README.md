@@ -9,7 +9,11 @@ agent-playbook gives **Claude Code**, **Codex** and **Google Antigravity** one s
 
 **Windows only.** You need PowerShell 7.5 or later (`pwsh`), git, and Claude Code, Codex or Google Antigravity.
 
-**To install,** paste this into Claude Code (terminal or the Code tab of the desktop app), Codex or Antigravity:
+**In plain words:** Claude Code, Codex and Antigravity are agents, programs that work on your computer by themselves. The playbook is a set of ready instructions for them. The agent installs it: it makes a private folder for your settings, writes the rules file it reads at the start of every chat, and adds helpers. You answer a few questions. After that every chat asks before risky steps, checks its work and can continue where the last one stopped.
+
+![You write to one project chat. It follows the rules, asks helpers and keeps project notes. Your private agent-config folder feeds the rules; the backup add-on saves it to your private GitHub.](docs/images/how-it-works.svg)
+
+**To install,** open a **new, empty chat** and paste this into Claude Code (terminal or the Code tab of the desktop app), Codex or Antigravity:
 
 ```text
 Set me up from https://github.com/GredesCerber/agent-playbook, following its docs/SETUP-FOR-AGENTS.md
@@ -17,9 +21,19 @@ First tell me what I get, what changes in the settings I already have, what I co
 Then ask me: adapt to my settings, replace them, or stop.
 ```
 
+**Why an empty chat:** the install fills it with its own details, and an agent reads its rules only when a chat starts. When it is done, close that chat and work in a new one.
+
+**Sent your agent only the link?** Then it should not judge from this page whether you need the playbook. The first three steps of [docs/SETUP-FOR-AGENTS.md](docs/SETUP-FOR-AGENTS.md) change none of your agent settings: the agent looks at your computer, tells you what would change, and you choose.
+
 **Already have your own settings?** That is fine: it adapts to them. Your rules move into your private folder and stay in force.
 
 It asks a few questions, offers to install what is missing and shows what it will write before it does. Your own global `CLAUDE.md` or `AGENTS.md` is replaced by a generated file: its text is first moved into your private folder, and a copy of the old file is kept. Your hooks and settings stay. To go back, see [docs/UNINSTALL.md](docs/UNINSTALL.md).
+
+**The install is only the start.** The parts work together: your private folder feeds the rules, project notes feed the next chat, the backup keeps your settings.
+
+![Four steps: today the core; right after, add-ons; with GitHub nothing gets lost; later all your projects in order.](docs/images/what-grows.svg)
+
+**Do you need GitHub?** Not to start. It is worth having: a free account and the config-backup add-on save your settings to a private repository after every answer of Claude Code, and one command brings them to a new computer (you sign in to your accounts yourself). Your projects can live there too.
 
 > [!CAUTION]
 > **Your config folder is personal and must stay private.** It holds your folders, projects and rules. Never put it in a public repository, and never copy files from `my/` to public places (issues, gists, forks, chats with others). The core setup creates no GitHub repository. The locks for backing the folder up to GitHub (a private-only check and a pre-push hook) come with the config-backup expansion; until then, if you back it up to GitHub yourself, make that repository private. The agent rules also forbid copying `my/` to public places.
@@ -50,9 +64,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    U([You]) -->|request| D[Dispatcher chat<br/>optional, routes to projects]
-    U -->|or directly| O
-    D --> O[Project chat = orchestrator<br/>main model: plans, delegates, verifies]
+    U([You]) -->|request| O[Project chat = orchestrator<br/>main model: plans, delegates, verifies]
     O -->|costly decisions| A[advisor<br/>strongest model, read-only]
     O -->|find and quote| S[scout / Explore<br/>Haiku]
     O -->|read and understand| R[reader<br/>Sonnet]

@@ -1,5 +1,7 @@
 # Expansion: status line
 
+**Gives you:** one line under the terminal chat shows how full the chat is and how much of your limit is left, so it does not end by surprise. Price: nothing, it needs Node.js.
+
 **Who needs this:** you use Claude Code and want the model, context and plan limits in view while you work.
 
 **Check first:** does the user work in the terminal? It is a line of the terminal version of Claude Code.

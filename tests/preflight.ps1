@@ -16,7 +16,7 @@ function New-OwnHome([string]$h) {
     Put "$h\.claude\agents\advisor.md" 'OWN-ADVISOR'
     Put "$h\.claude\agents\mine.md" 'MINE'
     Put "$h\.agents\skills\project-handoff\SKILL.md" 'OWN-HANDOFF'
-    Put "$h\.claude\settings.json" '{"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"SECRET-VALUE","TOKEN":"SECRET-TOKEN"},"hooks":{"Stop":[{"hooks":[]}]}}'
+    Put "$h\.claude\settings.json" '{"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"SECRET-VALUE","TOKEN":"SECRET-TOKEN"},"advisorModel":"SECRET-MODEL","hooks":{"Stop":[{"hooks":[]}]}}'
 }
 function New-Cfg([string]$cfg, [string]$h) {
     $null = Run 'init-config.ps1' @{ ConfigDir = $cfg; TargetHome = $h }
@@ -37,6 +37,7 @@ try {
     Check ($out -match 'REPLACED\s+~\\\.claude\\CLAUDE\.md' -and $out -match 'new\s+~\\\.codex\\AGENTS\.md') 'it names the rules file that is replaced and the one that is new'
     Check ($out -match 'SAME NAME ~\\\.claude\\agents\\advisor\.md' -and $out -match 'SAME NAME ~\\\.agents\\skills\\project-handoff' -and $out -notmatch 'mine\.md') 'it names the agent and skill with a playbook name, not the others'
     Check ($out -match 'STAYS\s+env\.CLAUDE_CODE_SUBAGENT_MODEL' -and $out -match '1 hook group' -and $out -notmatch 'SECRET') 'it names settings and prints no value'
+    Check ($out -match 'advisorModel: a built-in advisor is on') 'a second advisor is named'
     Check ((Snap $h1) -eq $before) 'it writes nothing'
     Check (@($out -split "`n" | Where-Object { $_.Trim() }).Count -le 25) 'it stays short'
 
@@ -89,7 +90,7 @@ try {
     # --- add-ons: who needs it and what to check, for every one ---
     $out = Run 'expansion.ps1' @{ Action = 'list'; TargetHome = $h1 }
     $n = @(Get-ChildItem (Join-Path $repo 'expansions') -Directory).Count
-    Check ([regex]::Matches($out, 'Who needs this:').Count -eq $n -and [regex]::Matches($out, 'Check first:').Count -eq $n) 'every add-on in the list says who needs it and what to check'
+    Check ([regex]::Matches($out, 'Gives you:.*Price:').Count -eq $n -and [regex]::Matches($out, 'Who needs this:').Count -eq $n -and [regex]::Matches($out, 'Check first:').Count -eq $n) 'every add-on in the list says what it gives, its price, who needs it and what to check'
 }
 finally { Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue }
 if ($failures.Count) { "$($failures.Count) check(s) failed"; exit 1 }

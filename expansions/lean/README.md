@@ -1,5 +1,7 @@
 # Expansion: lean limits (Claude Pro and other tight plans)
 
+**Gives you:** your limits last longer: cheap models do the searching and small work, the strong one is called only for hard decisions. Price: fewer second opinions.
+
 **Who needs this:** you use Claude Code on Claude Pro or another plan where limits run out fast.
 
 **Check first:** which plan is it, and how often do the limits run out?

@@ -86,6 +86,8 @@ foreach ($k in 'ask', 'deny') {
     $n = @($snippet.permissions[$k] | Where-Object { $have -notcontains $_ }).Count
     if ($n) { $settings.Add("  offered   permissions.${k}: $n rule(s) to add") }
 }
+# a second advisor next to the playbook's: both get called, and it may run on a model the plan does not cover
+if ($now.Contains('advisorModel')) { $settings.Add("  STAYS     advisorModel: a built-in advisor is on; with the playbook's advisor there would be two") }
 $hooks = 0
 if ($now.hooks) { foreach ($e in $now.hooks.Values) { $hooks += @($e).Count } }
 

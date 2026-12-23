@@ -172,6 +172,13 @@ try {
     Check ($text -match 'vs the report of') 'the second run compares tokens with the history row'
     Check (Test-Path (Join-Path $work '_report\tokens-history.csv')) 'the tokens history CSV goes to the report folder'
 
+    # a running Codex holds its session file open for writing
+    $cx = Join-Path $homeDir ".codex\sessions\rollout-1.jsonl"
+    Write-File $cx ('{"model":"gpt-test","total_token_usage":{"input_tokens":50,"cached_input_tokens":20,"output_tokens":7}}')
+    $held = [IO.File]::Open($cx, "Open", "ReadWrite", "Read")
+    try { Run } finally { $held.Dispose() }
+    Check ($text -match "Codex gpt-test: input 30 new" -and $text -match "Claude opus: new 35") "a session file held open by Codex is read"
+
     # -ActionsQuota is accepted
     Run @('-ActionsQuota', '3000')
     Check ($code -eq 0 -and $text -notmatch 'check failed') '-ActionsQuota is accepted'

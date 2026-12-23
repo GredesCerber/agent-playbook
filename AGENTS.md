@@ -20,10 +20,10 @@ A public, generic setup for Claude Code and Codex: shared rules, subagent roles,
 When unsure, start lower: homebrew first, an expansion once others need it, core only when leaving it out would hurt everyone.
 
 ## Conventions
-- English everywhere except `README.ru.md`, which mirrors `README.md`: change both together.
+- English everywhere except `README.ru.md`, which mirrors `README.md`, and its pictures `docs/images/*.ru.svg`: change both languages together.
 - `my/` must never exist in this repository (CI fails if it does); personal values go only into users' private config folders. Templates for `my/` live in `examples/`.
 - Keep updates safe for users: do not rename agents, skills or starter files that users may override by name in `my/`; add new personal knobs as templates for `my/`, never as edits users must make in the clone.
-- Public repository: no personal data, no local paths, no account ids (MCP connector UUIDs), no names of private projects or people. Before every push, grep the tree for `C:\Users`, the owner's local username, Cyrillic outside `README.ru.md`, UUIDs and hostnames.
+- Public repository: no personal data, no local paths, no account ids (MCP connector UUIDs), no names of private projects or people. Before every push, grep the tree for `C:\Users`, the owner's local username, Cyrillic outside `README.ru.md` and `*.ru.svg`, UUIDs and hostnames.
 - Commits: short imperative English subject.
 
 ## Approval in this project
