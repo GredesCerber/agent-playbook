@@ -53,7 +53,7 @@ try {
     Set-Content (Join-Path $homeDir '.claude\projects\p1\memory\note.md') 'remember one'
     Set-Content (Join-Path $homeDir '.claude\.credentials.json') '{"note":"must never be copied"}'
     Set-Content (Join-Path $homeDir '.codex\auth.json') '{"note":"must never be copied"}'
-    Set-Content (Join-Path $homeDir '.codex\config.toml') "model = `"m1`"`n[desktop]`nwindow = 1`n[mcp_servers.s.env]`nSOME = `"v`"`n[features]`nfast = true"
+    Set-Content (Join-Path $homeDir '.codex\config.toml') "model = `"m1`"`n[desktop]`nwindow = 1`n[mcp_servers.s.env]`nSOME = `"v`"`n[mcp_servers.t]`nargs = [`n  `"--api-key`",`n  `"plain-MULTI-VALUE`", # ]`n]`n[mcp_servers.u]`nargs = [`n  `"-y`",`n  `"pkg[KEPT]`",`n]`n[features]`nfast = true"
 
     $t = New-Config 'cfg'; $cfg = $t.Cfg; $bare = $t.Bare
     $claudeCopy = Join-Path $cfg 'backup\claude'
@@ -63,6 +63,8 @@ try {
     Check ((Test-Path (Join-Path $claudeCopy 'settings.json')) -and (Test-Path (Join-Path $claudeCopy 'agents\x.md'))) 'first run copies settings.json and agents/'
     $toml = Join-Path $cfg 'backup\codex\config.filtered.toml'
     Check ((Test-Path $toml) -and (Get-Content $toml -Raw) -match 'model' -and (Get-Content $toml -Raw) -match 'fast' -and (Get-Content $toml -Raw) -notmatch 'desktop|window|SOME') 'codex config.toml is filtered (app section and MCP env table dropped)'
+    $filtered = if (Test-Path $toml) { Get-Content $toml -Raw }
+    Check ($filtered -notmatch 'api-key|MULTI-VALUE' -and $filtered -match '(?s)args = \[\s*"-y",\s*"pkg\[KEPT\]",\s*\]') 'codex args over several lines: dropped whole with a secret option, kept without one'
     Check (-not (Test-Path (Join-Path $cfg 'backup\claude\.credentials.json')) -and -not (Test-Path (Join-Path $cfg 'backup\codex\auth.json')) -and -not (Get-ChildItem (Join-Path $cfg 'backup') -Recurse -File | Where-Object { $_.Name -match 'credentials|auth' })) 'credentials are never copied'
     Check ((Commits $cfg) -ge 1 -and (GitC $cfg @('log', '-1', '--format=%s')) -match '^backup:') 'first run commits'
     Check ((Head $cfg) -eq (Head $bare) -and (Head $cfg)) 'first run pushes to the bare origin'
@@ -109,6 +111,83 @@ try {
     Check ((Run-Backup $cfg) -eq 0) 'a line with sync-allow-secret is skipped by the scan'
     Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"dark"}'
     Check ((Run-Backup $cfg) -eq 0 -and -not (Test-Path (Join-Path $cfg '.sync-failed'))) 'after the fix: runs, .sync-failed cleared'
+
+    # --- secret patterns ---
+    # every value is put together here, so this file holds nothing that looks like a key
+    . (Join-Path $repo 'expansions\config-backup\secrets.ps1')
+    $a = 'a1B2c3D4e5' * 12; $h = '0123456789abcdef' * 4; $pw = 'Zq8!mR2vLp'
+    $real = [ordered]@{
+        'GitHub oauth token'    = 'gh' + 'o_' + $a.Substring(0, 36)
+        'GitHub server token'   = 'gh' + 's_' + $a.Substring(0, 36)
+        'OpenAI project key'    = 'sk-' + 'proj-' + $a.Substring(0, 30) + '_' + $a.Substring(0, 30)
+        'OpenAI service key'    = 'sk-' + 'svcacct-' + $a.Substring(0, 60)
+        'Anthropic key'         = 'sk-' + 'ant-api03-' + $a.Substring(0, 40)
+        'Hugging Face token'    = 'hf' + '_' + $a.Substring(0, 34)
+        'Groq key'              = 'gsk' + '_' + $a.Substring(0, 52)
+        'AWS temporary key id'  = 'AS' + 'IA' + 'ABCDEFGH12345678'
+        'Google OAuth secret'   = 'GOC' + 'SPX-' + $a.Substring(0, 28)
+        'Telegram bot token'    = 'TELEGRAM_BOT_TOKEN=' + '123456789:' + 'AA' + $a.Substring(0, 33)
+        'Stripe webhook secret' = 'whsec' + '_' + $a.Substring(0, 32)
+        'SendGrid key'          = 'SG' + '.' + $a.Substring(0, 22) + '.' + $a.Substring(0, 43)
+        'Slack webhook'         = 'https://hooks.slack' + '.com/services/T01234567/B01234567/' + $a.Substring(0, 24)
+        'RSA private key'       = '-----BEGIN RSA ' + 'PRIVATE KEY-----'
+        'OpenSSH private key'   = '-----BEGIN OPENSSH ' + 'PRIVATE KEY-----'
+        'PGP private key'       = '-----BEGIN PGP ' + 'PRIVATE KEY BLOCK-----'
+        'age private key'       = 'AGE-SECRET' + '-KEY-1' + ('QPZRY9X8' * 8)
+        'postgres URL'          = 'postgresql://app:' + $pw + '@db.example.com:5432/x'
+        'mongodb+srv URL'       = 'mongodb+srv://app:' + $pw + '@cluster0.example.net/x'
+        'redis URL, no user'    = 'redis://:' + $pw + '@10.0.0.5:6379'
+        'https URL'             = 'https://deploy:' + $pw + '@git.example.com/r.git'
+        'ADO connection string' = 'Server=db.local;Database=x;User Id=sa;Password=' + $pw + ';'
+        'Azure account key'     = 'AccountKey=' + $a.Substring(0, 86) + '=='
+        'AWS secret access key' = 'AWS_SECRET_ACCESS_KEY=' + $a.Substring(0, 40)
+        'AWS secret key, JSON'  = '"SecretAccessKey": "' + $a.Substring(0, 40) + '"'
+        'URL, your- user name'  = 'https://your-team-bot:' + $pw + '@git.example.com/r.git'
+        'ADO, your_ db name'    = 'Server=db;Database=your_db;Password=' + $pw + ';'
+        'localhost, own password' = 'postgres://app:' + $pw + '@localhost:5432/db'
+        'user as password, remote' = 'postgres://postgres:' + 'postgres@db.example.com/x'
+        'placeholder beside a real key' = 'your_key or gh' + 'p_' + $a.Substring(0, 36)
+    }
+    $missed = @($real.Keys | Where-Object { -not (Test-SecretLine $real[$_]) })
+    Check (-not $missed) "current token formats, private keys and connection strings are caught$(if ($missed) { " (missed: $($missed -join ', '))" })"
+    $harmless = @(
+        'gh' + 'p_' + ('x' * 36)
+        'sk-' + 'proj-' + ('x' * 40)
+        'sk-' + 'ant-your-key-here-000000'
+        'AKIA' + 'IOSFODNN7EXAMPLE'
+        'postgres://user:password@localhost:5432/db'
+        'postgresql://postgres:[YOUR-PASSWORD]@db.example.co:5432/postgres'
+        'postgres://app:${DB_PASSWORD}@db/x'
+        'mysql://root:<password>@localhost/x'
+        'redis://:$REDIS_PASSWORD@cache:6379'
+        'mongodb+srv://app:%MONGO_PASS%@cluster0.example.net'
+        'https://x-access-token:{token}@git.example.com/r.git'
+        'http://localhost:3000/@vite/client'
+        'Server=.;Database=x;Password=${DB_PASSWORD};'
+        'Data Source=x;Password=<your password>;'
+        'postgres://user:mypassword@localhost/db'
+        'postgres://postgres:postgres@localhost:5432/db'
+        'https://username:password123@example.com'
+        'Server=x;Password=myPassword;'
+        'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'
+        'const url = process.env.DATABASE_URL'
+        'a Telegram token looks like 123456:ABC'
+    )
+    $alarms = @($harmless | Where-Object { Test-SecretLine $_ })
+    Check (-not $alarms) "placeholders do not raise an alarm$(if ($alarms) { " ($($alarms -join ' | '))" })"
+    $own = @(git -C $repo ls-files --cached --others --exclude-standard | Where-Object { Get-Content -LiteralPath (Join-Path $repo $_) | Where-Object { Test-SecretLine $_ } })
+    Check (-not $own) "nothing in the playbook itself looks like a secret$(if ($own) { " ($($own -join ', '))" })"
+
+    # a hit stops the push, and no message shows the value
+    $hs = Head $cfg
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\settings.json') ('{"db":"postgres://app:' + $pw + '@db.example.com/x"}')
+    $code = Run-Backup $cfg
+    $said = $script:out + (Get-Content (Join-Path $cfg '.sync-failed') -Raw) + (Get-Content (Join-Path $cfg '.sync-blocked') -Raw)
+    Check ($code -ne 0 -and (Head $cfg) -eq $hs -and (Head $bare) -eq $hs) 'a connection string with a password stops the commit and the push'
+    Check ($said -match 'settings\.json:1' -and -not $said.Contains($pw)) 'the messages name the file and line, never the secret'
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"dark"}'
+    Check ((Run-Backup $cfg) -eq 0) 'clean again after the secret is removed'
 
     # --- restore in progress ---
     $h = Head $cfg
@@ -207,6 +286,7 @@ try {
     git -C $s.Cfg add -A; git -C $s.Cfg commit -q -m 'fix'
     $pushedBefore = (git -C $s.Bare rev-parse HEAD 2>$null) -join ''
     Check ((Run-Backup $s.Cfg @('-Force')) -ne 0 -and ((git -C $s.Bare rev-parse HEAD 2>$null) -join '') -eq $pushedBefore) 'a secret in an earlier unpushed commit blocks the push even after it was removed'
+    Check (-not ($script:out + (Get-Content (Join-Path $s.Cfg '.sync-blocked') -Raw)).Contains($tok)) 'the push block message does not print the token'
 
     # --- the push lock ---
     $o = New-Config 'cfg-lock'

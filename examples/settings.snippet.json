@@ -28,19 +28,20 @@
     "deny": [
       "Bash(gh repo edit*--visibility*)",
       "PowerShell(gh repo edit*--visibility*)",
-      "Read(**/.env)",
-      "Read(**/.env.*)",
-      "Bash(cat *.env*)",
-      "Bash(type *.env*)",
-      "Bash(head *.env*)",
-      "Bash(tail *.env*)",
-      "Bash(less *.env*)",
-      "Bash(grep * *.env*)",
-      "PowerShell(Get-Content *.env*)",
-      "PowerShell(gc *.env*)",
-      "PowerShell(type *.env*)",
-      "PowerShell(cat *.env*)",
-      "PowerShell(Select-String *.env*)"
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
+      "Read(//**/.env.*.local)",
+      "Read(//**/.env.development)",
+      "Read(//**/.env.dev)",
+      "Read(//**/.env.production)",
+      "Read(//**/.env.prod)",
+      "Read(//**/.env.staging)",
+      "Read(//**/.env.stage)",
+      "Read(//**/.env.preview)",
+      "Read(//**/.env.test)"
     ]
   }
 }

@@ -20,11 +20,16 @@ The three-layer work from branch `three-layers`:
 - `weekly-report -Apply` never touches a project folder that is a git repository; the Codex advisor can read files.
 - `tests/own-files.ps1` covers these cases.
 
-## Next (from the same review, not done yet)
-- Shorten the always-loaded rules (a draft halves them); put the user's own rules last and say they win; add sending and publishing to the approval list.
-- README first screen: who it is for, Windows only, the one sentence to paste. A "who needs this" line per expansion.
-- Correct the ECC sentence in the READMEs, show the changed text before an update, require PowerShell 7.5, an uninstall guide, the `.env` deny rules, wider secret patterns.
-- Watch the next new users' setups; fix what they trip on.
+## Done (2026-12-23, the rest of the review)
+- The always-loaded rules are about 40% shorter; the user's own rules come last and win, except that only a rule that names an approval or confidentiality rule changes it. Sending, publishing and loosening a safeguard need a yes.
+- `update.ps1` shows the incoming commits and differences and changes nothing; `-Apply` takes them.
+- PowerShell 7.5 is checked in one place; the `.env` deny rules and the secret patterns of the backup are wider.
+- README first screen, a "Who needs this" line per expansion, `docs/UNINSTALL.md`.
+- The fast-check hook does not run on other people's commits.
+
+## Next
+- Try the `.env` deny rules in a live Claude Code session, PowerShell `Get-Content` included: they were checked only against the documented syntax.
+- Watch how agents follow the shorter rules, and what the next new users trip on.
 
 ## Decisions
 - 2026-12-21: **Three layers.** Core rulebook, expansions, homebrew; the D&D model.

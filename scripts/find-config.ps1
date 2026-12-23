@@ -8,6 +8,7 @@
 # Prints one line per find ("local: <folder>" or "github: <owner/name>") and a next step. Read only:
 # it changes nothing. Exit 0 always; no find prints "none found".
 param([string]$TargetHome = $HOME, [switch]$NoGitHub)
+if (-not (& (Join-Path $PSScriptRoot 'lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $found = [Collections.Generic.List[string]]::new()

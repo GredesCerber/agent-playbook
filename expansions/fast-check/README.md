@@ -1,8 +1,10 @@
 # Expansion: fast check on Stop
 
+**Who needs this:** your projects have tests and you want Claude Code to run them before it says it is done.
+
 When Claude Code is about to end a turn, this runs the project's own `scripts/check.ps1`: format, lint, types and fast tests, under 2 minutes. If the check fails, the output goes back to the agent, and the agent fixes the code before it stops. You get a turn that ends green, not a "done" you have to verify yourself.
 
-**Needs:** PowerShell 7, and a `scripts/check.ps1` in each project you want checked. The script must exit 0 on pass. Ask your agent to write one for a project.
+**Needs:** PowerShell 7.5 or later, and a `scripts/check.ps1` in each project you want checked. The script must exit 0 on pass. Ask your agent to write one for a project.
 
 **Safe by default:**
 - **Opt-in twice.** The check runs only in projects that have `scripts/check.ps1` and that are on your allow-list. A cloned foreign repository never gets its script run. The allow-list is `fast-check-allow.txt` in your config folder (one project folder per line), plus the folders in backticks in `my/projects.md`, if you keep a projects map.
@@ -13,7 +15,7 @@ When Claude Code is about to end a turn, this runs the project's own `scripts/ch
 
 **Adds:**
 - `settings.json`, a synchronous `Stop` hook running `stop-check.ps1` from this folder;
-- `rules.md`, the "Fast check" rule for both agents. Codex has no Stop hook, so the rule tells it to run the check itself.
+- `rules.md`, the "Fast check" rule for all agents. The hook is added to Claude Code only; the rule tells other agents to run the check themselves.
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable fast-check`, then `pwsh -File scripts/deploy-instructions.ps1`. After that, add your projects to `fast-check-allow.txt`.
 

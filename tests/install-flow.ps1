@@ -63,6 +63,11 @@ try {
     Check ($claude.Contains('SHARED-RULE-MARK') -and $codex.Contains('SHARED-RULE-MARK')) 'my/rules.md reaches both agents'
     Check ($claude.Contains('CLAUDE-ONLY-MARK') -and -not $codex.Contains('CLAUDE-ONLY-MARK')) 'my/rules.claude.md reaches Claude only'
     Check ($codex.Contains('CODEX-ONLY-MARK') -and -not $claude.Contains('CODEX-ONLY-MARK')) 'my/rules.codex.md reaches Codex only'
+    $head = $claude.IndexOf("# The user's own rules")
+    Check ($head -gt $claude.IndexOf('# Claude Code only') -and $claude.IndexOf('SHARED-RULE-MARK') -gt $head -and $claude.IndexOf('CLAUDE-ONLY-MARK') -gt $claude.IndexOf('SHARED-RULE-MARK') -and $claude.TrimEnd().EndsWith('CLAUDE-ONLY-MARK')) 'the user''s own rules come last, under their heading'
+    Check ($claude -match 'they win; .*approval or confidentiality') 'the heading says they win and keeps approval and confidentiality'
+    Check (-not $claude.Contains('<playbook>') -and $claude.Contains(($repo -replace '\\', '/') + '/scripts/deploy-instructions.ps1')) 'the playbook path is filled into the rules'
+    Check (Test-Path (& $installed '.claude\skills\github-actions-minutes\SKILL.md')) 'the CI minutes skill is installed'
     Check ((Get-Content (& $installed '.claude\agents\advisor.md') -Raw) -match 'model: strongest-test') 'my/agents overrides a playbook agent'
     Check (Test-Path (& $installed '.claude\agents\extra.md')) 'my/agents adds an agent'
     Check (Test-Path (& $installed '.codex\agents\advisor.toml')) 'Codex agents installed'
@@ -120,18 +125,85 @@ try {
     $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'claude' }
     Check ($script:code -ne 0 -and $out -match 'edited by hand') 'deploy stops on a hand-edited CLAUDE.md'
 
+    $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'claude'; Force = $true }
+
+    # --- the PowerShell version check ---
+    $need = Join-Path $repo 'scripts\lib\require-pwsh.ps1'
+    $old = & $need -Have '7.4.6' 6>&1 | Out-String
+    Check ($old -match 'needs PowerShell 7\.5' -and $old -match '7\.4\.6' -and $old -match 'winget install' -and $old -match 'False') 'PowerShell 7.4 is refused, with what is installed and how to update'
+    Check ((& $need -Have '7.5.0') -and (& $need -Have '7.6.0-preview.2') -and (& $need)) 'PowerShell 7.5 and later pass'
+    foreach ($s in 'install', 'deploy-instructions', 'update', 'init-config', 'find-config', 'restore', 'expansion') {
+        $text = Get-Content (Join-Path $repo "scripts\$s.ps1") -Raw
+        Check ($text -match "if \(-not \(& \(Join-Path \`$PSScriptRoot 'lib\\require-pwsh\.ps1'\)\)\) \{ exit 1 \}") "$s.ps1 starts with the version check"
+    }
+    if (Get-Command powershell.exe -ErrorAction SilentlyContinue) {
+        $out = powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'scripts\install.ps1') -TargetHome (Join-Path $root 'ps5-home') 2>&1 | Out-String
+        Check ($LASTEXITCODE -eq 1 -and $out -match 'needs PowerShell 7\.5' -and $out -notmatch 'Config folder' -and -not (Test-Path (Join-Path $root 'ps5-home'))) 'Windows PowerShell 5.1 gets the message and nothing runs'
+    }
+
+    # --- .env deny rules in the settings snippet ---
+    $deny = @((Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw | ConvertFrom-Json).permissions.deny)
+    # a small model of the documented matching: relative rules cover the working folder, where a later
+    # Read(!name) carves out; //**/ rules cover every folder and no "!" reaches them. * stays in one name.
+    function Test-Name([string]$name, [string]$glob) { $name -match ('^' + [regex]::Escape($glob).Replace('\*', '[^/]*') + '$') }
+    function Test-Denied([string]$name, [switch]$Elsewhere) {
+        $near = $false; $far = $false
+        foreach ($r in $deny) {
+            if ($r -notmatch '^Read\((.+)\)$') { continue }
+            $g = $Matches[1]
+            if ($g.StartsWith('//**/')) { if (Test-Name $name $g.Substring(5)) { $far = $true } }
+            elseif ($g.StartsWith('!')) { if (Test-Name $name $g.Substring(1)) { $near = $false } }
+            elseif (Test-Name $name $g) { $near = $true }
+        }
+        $far -or ($near -and -not $Elsewhere)
+    }
+    $listed = '.env', '.env.local', '.env.production', '.env.development.local', '.env.test', '.env.preview', '.env.stage'
+    Check (-not ($listed + '.env.ci', '.env.bak', '.env.production.backup' | Where-Object { -not (Test-Denied $_) })) 'in the working folder every .env file is blocked'
+    Check (-not ($listed | Where-Object { -not (Test-Denied $_ -Elsewhere) })) 'the listed .env names are blocked in other folders too'
+    Check (-not (Test-Denied '.env.example') -and -not (Test-Denied '.env.example' -Elsewhere)) '.env.example stays readable'
+    Check (-not ($deny | Where-Object { $_ -match '^(Bash|PowerShell)\(.*env' })) 'no shell text rule, so a search for process.env is not blocked'
+
     # --- update.ps1 in a throwaway clone of this repo ---
-    $clone = Join-Path $root 'clone'
-    # CI checks out a pull request without a branch, and git pull needs one: clone through a bare copy that has it
-    $src = Join-Path $root 'src.git'
+    # a bare "remote" holding this working tree as one commit, an author clone to publish updates, a user clone
+    $src = Join-Path $root 'src.git'; $author = Join-Path $root 'author'; $clone = Join-Path $root 'clone'
+    function Push-Author([string]$msg) { git -C $author add -A 2>&1 | Out-Null; git -C $author -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m $msg 2>&1 | Out-Null; git -C $author push -q origin HEAD 2>&1 | Out-Null }
+    function Update([hashtable]$a) { $o = & (Join-Path $clone 'scripts\update.ps1') @a *>&1 | Out-String; $script:code = $LASTEXITCODE; $o }
     git clone -q --bare $repo $src 2>$null
-    if ($LASTEXITCODE -eq 0) { git -C $src update-ref refs/heads/update-test HEAD; git -C $src symbolic-ref HEAD refs/heads/update-test; git clone -q $src $clone 2>$null }
+    if ($LASTEXITCODE -eq 0) { git -C $src update-ref refs/heads/update-test HEAD; git -C $src symbolic-ref HEAD refs/heads/update-test; git clone -q $src $author 2>$null }
     if ($LASTEXITCODE -eq 0) {
-        $out = & (Join-Path $clone 'scripts\update.ps1') -TargetHome $homeDir *>&1 | Out-String
-        Check ($LASTEXITCODE -eq 0 -and $out -match 'Up to date') 'update.ps1 reports up to date'
-        # the clone is of the committed HEAD: bring this working tree's scripts into it as a local commit
-        foreach ($rel in 'scripts\update.ps1', 'scripts\lib\config.ps1', 'scripts\expansion.ps1', 'scripts\deploy-instructions.ps1') { Copy-Item (Join-Path $repo $rel) (Join-Path $clone $rel) -Force }
-        git -C $clone add -A; git -C $clone -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m 'test: working-tree scripts' 2>&1 | Out-Null
+        foreach ($rel in git -C $repo -c core.quotepath=off ls-files --cached --others --exclude-standard) {
+            $to = Join-Path $author $rel; New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $repo $rel) -Destination $to -Force
+        }
+        Push-Author 'test: working tree'
+        git clone -q $src $clone 2>$null
+        $out = Update @{ TargetHome = $homeDir }
+        Check ($script:code -eq 0 -and $out -match 'Up to date') 'update.ps1 reports up to date'
+
+        Add-Content (Join-Path $author 'instructions\shared\AGENTS.md') '- INCOMING-RULE-MARK'
+        Add-Content (Join-Path $author 'expansions\fast-check\stop-check.ps1') '# INCOMING-HOOK-MARK'
+        Push-Author 'test: new rule and hook'
+        Set-Content (Join-Path $cfg 'expansions.txt') 'fast-check'
+        $head = git -C $clone rev-parse HEAD
+        $claudeBefore = (Get-FileHash (& $installed '.claude\CLAUDE.md')).Hash
+        $out = Update @{ TargetHome = $homeDir; DryRun = $true; Apply = $true }
+        Check ($script:code -eq 0 -and (git -C $clone rev-parse HEAD) -eq $head -and $out -match 'Nothing was changed') 'update.ps1 -DryRun takes nothing, even with -Apply'
+        $out = Update @{ TargetHome = $homeDir }
+        Check ($script:code -eq 0 -and (git -C $clone rev-parse HEAD) -eq $head) 'update.ps1 without -Apply does not pull'
+        Check ($out -match 'test: new rule and hook' -and $out -match '\+- INCOMING-RULE-MARK' -and $out -match '\+# INCOMING-HOOK-MARK') 'the preview shows the incoming commits, the rule text and the hook code'
+        Check ($out -match 'Switched on here and changed by this update: fast-check' -and $out -match 'run straight from this clone') 'the preview names the switched-on hooks and says when new code becomes active'
+        $seen = [regex]::Match($out, '-Apply -To (\w+)').Groups[1].Value
+        # published after the person looked: -To takes only what was shown
+        Add-Content (Join-Path $author 'instructions\shared\AGENTS.md') '- LATER-RULE-MARK'
+        Push-Author 'test: later rule'
+        $out = Update @{ TargetHome = $homeDir; Apply = $true; To = $seen }
+        $text = Get-Content (Join-Path $clone 'instructions\shared\AGENTS.md') -Raw
+        Check ($script:code -eq 0 -and $seen -and $text -match 'INCOMING-RULE-MARK' -and $text -notmatch 'LATER-RULE-MARK') "-Apply -To takes exactly the commit that was shown (exit $script:code)"
+        Check ($out -match 'What install\.ps1 would change' -and (Get-FileHash (& $installed '.claude\CLAUDE.md')).Hash -eq $claudeBefore) 'taking an update changes no installed file'
+        $out = Update @{ TargetHome = $homeDir; Apply = $true }
+        Check ((Get-Content (Join-Path $clone 'instructions\shared\AGENTS.md') -Raw) -match 'LATER-RULE-MARK' -and $out -match '\+- LATER-RULE-MARK') '-Apply shows the difference and takes the newest'
+        Remove-Item (Join-Path $cfg 'expansions.txt')
+
         # stale hooks of the renamed expansion (backup -> config-backup) are repaired
         $stale = Join-Path $root 'stale-home'
         New-Item -ItemType Directory -Force (Join-Path $stale '.claude'), (Join-Path $stale '.codex') | Out-Null
@@ -143,14 +215,21 @@ try {
         $out = & (Join-Path $clone 'scripts\update.ps1') -DryRun -TargetHome $stale *>&1 | Out-String
         Check ($out -match 'Would repair' -and (Get-Content $sj -Raw) -match 'expansions/backup/' -and -not (Test-Path "$sj.bak")) 'update.ps1 -DryRun reports the stale hook and changes nothing'
         $out = & (Join-Path $clone 'scripts\update.ps1') -TargetHome $stale *>&1 | Out-String
+        Check ($out -match 'Would repair' -and -not (Test-Path "$sj.bak")) 'update.ps1 without -Apply only reports the stale hook'
+        $out = & (Join-Path $clone 'scripts\update.ps1') -Apply -TargetHome $stale *>&1 | Out-String
         $sText = Get-Content $sj -Raw; $hText = Get-Content $hj -Raw
         Check ($LASTEXITCODE -eq 0 -and $out -match 'Repaired' -and $sText -match 'expansions/config-backup/backup\.ps1' -and $sText -notmatch 'expansions/backup/') 'update.ps1 repairs the stale Claude hook'
         Check ($hText -match 'expansions\\\\config-backup\\\\backup\.ps1' -and $hText -notmatch 'expansions\\\\backup') 'update.ps1 repairs the stale Codex hook (escaped backslashes)'
         Check ((Test-Path "$sj.bak") -and (Test-Path "$hj.bak") -and (Get-Content "$sj.bak" -Raw) -match 'expansions/backup/') 'the .bak files keep the old content'
         Check ($null -ne ($sText | ConvertFrom-Json) -and $null -ne ($hText | ConvertFrom-Json)) 'the repaired files are still valid JSON'
         Set-Content (Join-Path $clone 'instructions\shared\AGENTS.md') 'local edit'
-        $out = & (Join-Path $clone 'scripts\update.ps1') -TargetHome $homeDir *>&1 | Out-String
-        Check ($LASTEXITCODE -ne 0 -and $out -match 'local changes') 'update.ps1 refuses a clone with local changes'
+        $out = Update @{ TargetHome = $homeDir }
+        Check ($script:code -ne 0 -and $out -match 'local changes') 'update.ps1 refuses a clone with local changes'
+        git -C $clone -c user.name=t -c user.email=t@example.invalid commit -qam 'test: own commit' 2>&1 | Out-Null
+        Push-Author 'test: remote moves on'
+        $head = git -C $clone rev-parse HEAD
+        $out = Update @{ TargetHome = $homeDir; Apply = $true }
+        Check ($script:code -ne 0 -and $out -match 'commits of its own' -and (git -C $clone rev-parse HEAD) -eq $head) 'update.ps1 stops on a diverged clone'
 
     } else { Check $false 'could not clone the repo for the update test' }
 } finally {
