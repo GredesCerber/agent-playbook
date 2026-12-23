@@ -9,6 +9,7 @@
 #   2. writes the pointer <home>\.agent-playbook\config.json, so every script finds the folder.
 # It never creates a GitHub repository. To back the folder up, see the config-backup expansion.
 param([string]$ConfigDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME)
+if (-not (& (Join-Path $PSScriptRoot 'lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\config.ps1')

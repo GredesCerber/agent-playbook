@@ -25,6 +25,7 @@ param(
     [string]$TargetHome = $HOME,
     [string]$ConfigDir
 )
+if (-not (& (Join-Path $PSScriptRoot 'lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 
 $repo     = Split-Path -Parent $PSScriptRoot

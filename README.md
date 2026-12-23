@@ -25,7 +25,7 @@ flowchart LR
     H --> A2[Codex]
 ```
 
-- Everything personal lives in `my/` in your config folder, next to the clone. The clone is never edited, so `update.ps1` is a plain `git pull --ff-only` plus a preview of what the deploy would change.
+- Everything personal lives in `my/` in your config folder, next to the clone. The clone is never edited, so `update.ps1` can show the incoming commits and differences first and take them with a plain fast-forward.
 - `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` are generated from the playbook rules plus your `my/setup.md` and `my/rules*.md`. You edit the sources, never the generated files.
 - `my/agents/`, `my/skills/` and `my/starter/` replace a same-named playbook file as a whole, or add a new one.
 
@@ -91,14 +91,14 @@ flowchart TD
 | `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
 | `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, prints the settings to merge |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`; refuses to overwrite hand edits |
-| `scripts/update.ps1` | `git pull --ff-only` in the playbook clone, then previews what the deploy would change |
+| `scripts/update.ps1` | Shows the incoming commits and differences; `-Apply` takes them (fast-forward only) and previews the install |
 | `tests/install-flow.ps1` | End-to-end check of the init, install and update flow (CI runs it) |
 | `examples/` | Templates for `my/`, settings to merge (Sonnet subagents, "ask first" for force-push / prod deploy / DB reset, a deny list for `.env` files) |
 | `docs/optional-modules.md` | Optional modules, see below |
 
 ## Set up in 15 minutes
 
-Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status line expansion), Claude Code and/or Codex CLI. On macOS or Linux, follow the same steps by hand (the scripts are PowerShell).
+Requirements: Windows with PowerShell 7.5 or later (`pwsh`), Git, Node.js (for the status line expansion), Claude Code and/or Codex CLI. On macOS or Linux, follow the same steps by hand (the scripts are PowerShell).
 
 **Fastest:** open Claude Code or Codex in an empty folder and say *"Set me up from https://github.com/GredesCerber/agent-playbook, following its docs/SETUP-FOR-AGENTS.md"*. The agent asks a few questions and does the steps below, showing what it will write before it does.
 
@@ -123,7 +123,7 @@ Requirements: Windows with PowerShell 7 (`pwsh`), Git, Node.js (for the status l
 
 **Later:**
 - **Your own rule:** add it to `my/rules.md` (both agents) or `my/rules.claude.md` / `my/rules.codex.md` (one agent), log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` shows the diff first).
-- **Playbook update:** `pwsh -File scripts/update.ps1`, look at the preview, then run `install.ps1`.
+- **Playbook update:** `pwsh -File scripts/update.ps1` shows what would change and changes nothing; run the `-Apply` command it prints (hooks run from the clone, so their new code is active right then), then `install.ps1`.
 - **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, own skills and commands, memory, expansions and the push lock with machine paths rewritten, runs the installer, and ends with a list of what differs, what the backup did not hold and what is left to do; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](expansions/config-backup/README.md).
   Not sure where your config is? `pwsh -File scripts/find-config.ps1` looks on this machine and in your private GitHub repositories. Anything personal the playbook cannot know (your tools, plugins, MCP servers, skill repos) goes into `my/restore.extra.ps1` in your config: the restore runs it last, so nothing personal has to be remembered.
 
