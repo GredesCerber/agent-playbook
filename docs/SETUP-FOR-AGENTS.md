@@ -73,6 +73,7 @@ The setup is for Windows only. On macOS or Linux, say so and stop.
    - Log the setup as the first entry in `my/DEVLOG.md`, including which keys you added to `settings.json` (uninstalling needs this).
    - **What comes next:** one step you would take now and why. If they have no backup on GitHub yet, name that one: without it the settings live only on this disk. Offer help with creating a free account; they sign in themselves.
    - **How to use it from tomorrow,** in their language: in an existing project, open a chat in its folder and ask "connect this project to the playbook with the project-handoff skill"; for a new one, open a chat in the starter folder and describe the idea; later "continue from STATUS.md" and "update the status".
+   - **If something was unclear or failed during this install,** offer to report it, following "Problems with the playbook itself" in `instructions/shared/AGENTS.md` (read it first): the author learns what to fix only from such reports.
    - **Later updates:** `pwsh -File scripts/update.ps1` shows what is new and changes nothing; take it with the `-Apply` command it prints, after the user's yes. How to undo the setup: `docs/UNINSTALL.md` in the clone.
 9. **Send them to a new chat.** This chat still runs on the old rules, and so do all chats opened before the install. Ask the user to open a new one and ask there "which helpers do you have?" (advisor, reader, scout). Last line: "This chat was only for the install. You can close it; work in a new one."
 

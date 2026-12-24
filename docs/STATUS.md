@@ -64,6 +64,9 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-24, update reminder)
 - New expansion update-reminder: a weekly look in the background, the agent tells the user about a newer version, nothing is taken without their yes. An exception from the pause below: without it even fixes do not reach the people who installed the playbook.
 
+## Done (2026-12-24, reports)
+- Core rule: when the playbook itself gets in the way, the agent offers to report it as an issue and sends only the text the user approved. An issue template.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?
