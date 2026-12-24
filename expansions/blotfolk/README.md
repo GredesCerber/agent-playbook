@@ -4,7 +4,7 @@
 
 **Who needs this:** you use Claude Code on Windows, your chats start subagents and you want to see what they are doing.
 
-**Check first:** is it Windows on an x64 processor, and does the user work with subagents or several chats? Without them the house is empty.
+**Check first:** is it Windows 11 on an x64 processor, is Smart App Control off (it blocks unsigned programs), and does the user work with subagents or several chats? Without them the house is empty.
 
 ![The office turns into the guild hall](https://raw.githubusercontent.com/GredesCerber/blotfolk/main/docs/images/both-worlds.gif)
 
@@ -23,7 +23,7 @@ The installer downloads the version named in `release.json`, compares its SHA-25
 
 **What it touches:** it reads Claude Code's transcripts and list of open chats and never changes them, your settings or hooks. It has no network code. It keeps one small file of its own with numbers, `%LOCALAPPDATA%\Blotfolk\blotfolk.json`. More in [its README](https://github.com/GredesCerber/blotfolk#privacy-and-safety).
 
-**Trust:** the exe is not signed, so Windows may warn at the first start. The SHA-256 here proves that you got the same file the playbook's author pinned, not more. You can read the code and build it yourself instead.
+**Trust:** the exe is not signed, so Windows may warn at the first start, and with Smart App Control switched on it does not start at all. GitHub Actions builds it from the public code. The SHA-256 here proves that you got the same file the playbook's author pinned, not more. You can read the code and build it yourself instead.
 
 **New versions:** the app does not look for them. A playbook update may pin a newer one: then close Blotfolk and run `install.ps1` again.
 
