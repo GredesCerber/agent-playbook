@@ -82,7 +82,7 @@ try {
         $plain = Canon $settings
         $out = Exp enable ecc
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
-        Check ($script:code -eq 0 -and $s.enabledPlugins['ecc@ecc'] -eq $true -and $s.extraKnownMarketplaces.ecc.source.ref -match '^[0-9a-f]{40}$' -and $s.env.ECC_HOOK_PROFILE -eq 'standard') "ecc on a file without those keys sets them, pinned to a full SHA (exit $script:code)"
+        Check ($script:code -eq 0 -and $s.enabledPlugins['ecc@ecc'] -eq $true -and $s.extraKnownMarketplaces.ecc.source.ref -match '^[0-9a-f]{40}$' -and $s.env.ECC_HOOK_PROFILE -eq 'standard' -and $s.skillListingBudgetFraction -eq 0.02) "ecc on a file without those keys sets them, pinned to a full SHA (exit $script:code)"
         $out = Exp disable ecc
         Check ((Canon $settings) -eq $plain) 'ecc off removes the keys it created'
 

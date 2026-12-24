@@ -14,11 +14,12 @@ Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugi
 - `extraKnownMarketplaces.ecc`: the ECC repository, **pinned to one reviewed commit** (`ref` is a full commit SHA), so refreshes and auto-updates cannot pull in new code you have not looked at.
 - `enabledPlugins["ecc@ecc"]: true`: Claude Code downloads and turns on the plugin at the next start.
 - `env.ECC_HOOK_PROFILE`: which of ECC's hooks run at all. `standard` (ECC's default, set here explicitly) runs all 26 of its profiled hooks; `minimal` keeps 10 (session markers, the cost tracker, hookify rules) and is the better choice on a plan with tight limits; `strict` runs the same hooks as `standard` with stricter checks. Change the value in your `~/.claude/settings.json` to switch.
+- `skillListingBudgetFraction: 0.02`: Claude Code lists every skill with its description, and by default keeps the list to 1% of the context window. ECC's names and descriptions are about 125,000 characters. On one computer with the default almost every description was cut to 3 characters, the user's own skills included, so Claude could not tell what a skill is for; with 2% each kept about its first sentence.
 
 
 **Adds** to the instructions (`rules.md`): prefer `ecc:*` reviewers and build fixers when they fit.
 
-**Costs:** every session lists ECC's skills and agents in its context, and ECC's hooks run on tool calls. On a plan with tight limits (Pro), weigh that before switching it on; `skillListingBudgetFraction` in settings caps the listing.
+**Costs:** every session lists ECC's skills and agents in its context, and ECC's hooks run on tool calls. On a plan with tight limits (Pro), weigh that before switching it on. The 2% list costs up to twice as much as the default one in every chat (about 10,000 tokens more on a model with a large window). The budget is a share of the window, so on a small one descriptions stay short even with 2%. `/context` shows what the skills take. To go back, set `skillListingBudgetFraction` to `0.01` in your settings.
 
 **Trust:** ECC is code from someone else's repository that runs on your machine through its hooks. The pin keeps it at the commit named in `settings.json`. To move to a newer commit, read what changed in ECC since the pin, then put the new full SHA in `ref` (in your `~/.claude/settings.json`, or here if you maintain the playbook) and restart Claude Code.
 
@@ -28,6 +29,6 @@ Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugi
 
 **If ECC is not there after the restart** (`claude plugin list`): on one computer the marketplace had not been downloaded, and `claude plugin install ecc@ecc` said `Plugin "ecc" not found in marketplace "ecc"`. Starting Claude Code once with `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1` set (about 2 minutes) and then installing helped.
 
-**If you already use ECC**, enable stops at the first entry that differs (usually your unpinned `extraKnownMarketplaces.ecc` or your own `ECC_HOOK_PROFILE`) and names it. Run `enable ecc -DryRun` first; `-Force` replaces only the entries that differ.
+**If you already use ECC**, enable stops at the first entry that differs (usually your unpinned `extraKnownMarketplaces.ecc`, your own `ECC_HOOK_PROFILE` or `skillListingBudgetFraction`) and names it. Run `enable ecc -DryRun` first; `-Force` replaces only the entries that differ.
 
 **Tune it as you go.** It works almost out of the box; use it in real work for a while and adjust what gets in the way, in your `~/.claude/settings.json` (disable leaves values you changed alone). The usual knobs are environment variables: `ECC_HOOK_PROFILE` (above); `ECC_DISABLED_HOOKS`, a comma-separated list of hook ids to skip (ids look like `pre:edit-write:suggest-compact`; each one stands before its script path in the plugin's `hooks/hooks.json`); `GATEGUARD_DISABLED=1` if its gate annoys you (it stops the first edit of each file, the first shell command of a session that is not read-only, and destructive commands until the agent states facts); `ECC_CONTEXT_MONITOR_COST_WARNINGS=off` to silence cost warnings. Rules: add your own lines to `my/rules.claude.md`; they come after this expansion's and win.
