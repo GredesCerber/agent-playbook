@@ -74,7 +74,7 @@ The user's own projects keep two files at their root, so any agent can continue 
 
 ## Problems with the playbook itself
 
-When a playbook rule, script or add-on fails or gets in the user's way, finish their task first, then offer once to report it at `github.com/GredesCerber/agent-playbook/issues`. Show the full text: what happened and what would help, with no names, paths, project names, code or anything from `my/`. Say that it is public and goes out from their GitHub account. Send it only after their "yes" to that text.
+When a playbook rule, script or add-on fails or gets in the user's way (an approval question doing its job does not count), finish their task first, then offer to report it at `github.com/GredesCerber/agent-playbook/issues`, at most once per chat. Show the title and the full text in the user's language: only what happened with the playbook, its own error line and what would help; no names, paths, project names, task details, code, logs, keys or anything from `my/`. Say that it is public and goes out from their GitHub account. Send exactly that text, only after their "yes".
 
 ## Links
 
