@@ -170,6 +170,10 @@ if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
 if ($Action -eq 'enable' -and -not $DryRun) {
     'It works almost out of the box. Use it in real work for a while and tune what gets in the way: settings in ~/.claude/settings.json (disable leaves values you changed alone), rules in my/rules.md or my/rules.claude.md (they come after and win). Its README lists the usual knobs.'
 }
+if (Test-Path (Join-Path $dir 'install.ps1')) {
+    if ($Action -eq 'enable') { "It needs a program that is NOT installed yet. Show the user its README, and after their yes run: pwsh -File expansions/$Name/install.ps1" }
+    else { "Its program stays until you run: pwsh -File expansions/$Name/install.ps1 -Remove" }
+}
 if (Test-Path (Join-Path $dir 'rules.md')) {
     "This expansion has rules: run scripts/deploy-instructions.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) them."
 }

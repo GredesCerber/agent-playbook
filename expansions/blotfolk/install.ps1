@@ -25,10 +25,12 @@ $dir = Join-Path $TargetHome '.agent-playbook\apps\blotfolk'
 $exe = Join-Path $dir 'blotfolk.exe'
 # the real desktop can be elsewhere (OneDrive); another home (tests) has its own
 $desktop = if ($TargetHome -ieq [IO.Path]::GetFullPath($HOME)) { [Environment]::GetFolderPath('Desktop') } else { Join-Path $TargetHome 'Desktop' }
-$link = Join-Path $desktop 'Blotfolk.lnk'
+# no desktop folder: the app still installs, without a shortcut
+$link = if ($desktop) { Join-Path $desktop 'Blotfolk.lnk' } else { $NoShortcut = $true; $null }
 
 function Get-Sha([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
-function Get-LinkTarget { (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath }
+# a shortcut that cannot be read is not known to be ours, so it stays
+function Get-LinkTarget { try { (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath } catch { '' } }
 
 if ($Remove) {
     # the app first: while it runs its file cannot be deleted, and then the shortcut must stay
@@ -39,13 +41,13 @@ if ($Remove) {
         }
         "$(if ($DryRun) { 'would remove' } else { 'removed' }): $exe"
     } else { 'Blotfolk is not installed here: no app to remove.' }
-    if (Test-Path -LiteralPath $link) {
+    if ($link -and (Test-Path -LiteralPath $link)) {
         if ((Get-LinkTarget) -ieq $exe) {
             if (-not $DryRun) { Remove-Item -LiteralPath $link }
             "$(if ($DryRun) { 'would remove' } else { 'removed' }): $link"
         } else { "kept: $link (it starts another file, so it is yours)" }
     }
-    'Its own small file with numbers stays: %LOCALAPPDATA%\Blotfolk. Delete that folder too if you do not want it.'
+    'Its own small file with the levels of the creatures stays: %LOCALAPPDATA%\Blotfolk. Ask the user before deleting that folder.'
     exit 0
 }
 

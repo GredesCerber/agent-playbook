@@ -5,7 +5,8 @@
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $script = Join-Path $repo 'expansions\blotfolk\install.ps1'
-$root = Join-Path ([IO.Path]::GetTempPath()) "playbook-bf-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+# GitHub's temp folder has a short name (RUNNER~1), and a shortcut gives back the long one
+$root = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) "playbook-bf-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $failures = [Collections.Generic.List[string]]::new()
 function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $failures.Add($what) } }
 $h = Join-Path $root 'home'; $desk = Join-Path $h 'Desktop'; $link = Join-Path $desk 'Blotfolk.lnk'
@@ -66,6 +67,10 @@ try {
     Pin $v2 '0.0.2' 'https://example.invalid/blotfolk.exe'
     Run '-From', $v2
     Check ($code -eq 1 -and $out -match 'does not name a Blotfolk release') 'an address outside the Blotfolk releases is refused'
+
+    New-Item -ItemType Directory -Force (Join-Path $root 'my') | Out-Null
+    $o = & (Join-Path $repo 'scripts\expansion.ps1') enable blotfolk -DryRun -TargetHome $h -ConfigDir $root *>&1 | Out-String
+    Check ($o -match 'NOT installed yet' -and $o -match 'expansions/blotfolk/install\.ps1') 'enable says that the program still has to be installed, after a yes'
 
     $pin = Get-Content (Join-Path $repo 'expansions\blotfolk\release.json') -Raw | ConvertFrom-Json
     Check (-not $pin.version -or ($pin.sha256 -match '^[0-9a-f]{64}$' -and $pin.url -eq "https://github.com/GredesCerber/blotfolk/releases/download/v$($pin.version)/blotfolk.exe")) 'release.json: no version yet, or version, address and SHA-256 fit together'

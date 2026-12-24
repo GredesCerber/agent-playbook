@@ -42,8 +42,9 @@ try {
 
     $commands = @($all.hooks.Values | ForEach-Object { $_ } | ForEach-Object { $_.hooks.command }) + $all.statusLine.command
     $files = @($commands | ForEach-Object { if ($_ -match '"([^"]+/expansions/[^"]+)"') { $Matches[1] } })
-    Check ($files.Count -ge 5 -and -not ($files | Where-Object { -not (Test-Path -LiteralPath $_) })) "the $($files.Count) scripts named in the settings exist"
-    Check (@($commands | Where-Object { $_ -ne 'echo mine' } | Group-Object | Where-Object { $_.Count -gt 1 -and $_.Name -notmatch 'cleanup-mcp' }).Count -eq 0) 'no script is started twice by one event list'
+    Check ($files.Count -eq @($commands | Where-Object { $_ -match '/expansions/' }).Count -and $files.Count -ge 5 -and -not ($files | Where-Object { -not (Test-Path -LiteralPath $_) })) "the $($files.Count) scripts named in the settings exist"
+    $twice = @(foreach ($e in $all.hooks.Keys) { $all.hooks[$e] | ForEach-Object { $_.hooks.command } | Group-Object | Where-Object Count -gt 1 | ForEach-Object { "${e}: $($_.Name)" } })
+    Check (-not $twice) "no event starts the same command twice $($twice -join '; ')"
 
     & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $h -ConfigDir (Join-Path $h 'agent-config') | Out-Null
     # Codex cuts AGENTS.md at 32 KiB, Antigravity at 24,000 characters; leave room for the user's own rules
