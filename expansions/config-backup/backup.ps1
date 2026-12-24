@@ -272,7 +272,7 @@ function Get-MemoryDirs {
 # 1. Fast exit: nothing under the allow-list touched since the last good sync, nothing else
 #    changed in the repo, and no failed run to retry.
 $homeStamp = Get-HomeStamp $cfg $TargetHome
-if (-not $Force -and -not (Test-Path $failed) -and (Test-Path $stamp) -and (Test-Path -LiteralPath $homeStamp)) {
+if (-not $Force -and -not (Test-Path $failed) -and -not (Test-Path $guardFailed) -and (Test-Path $stamp) -and (Test-Path -LiteralPath $homeStamp)) {
     $last = (Get-Item $stamp).LastWriteTimeUtc
     $c = New-Object System.Collections.Generic.List[object]
     foreach ($f in $files)  { $p = Join-Path $src $f;  if (Test-Path $p) { $c.Add((Get-Item $p)) } }
@@ -329,6 +329,14 @@ try {
         foreach ($f in $files) {
             $from = Join-Path $src $f; $to = Join-Path $dst $f
             if (Test-Held $from) { continue }
+            if ($f -eq 'settings.json' -and (Test-Path $from)) {
+                $safe = Get-SettingsForBackup ([IO.File]::ReadAllText($from))
+                if ($safe.Left.Count) {
+                    [IO.File]::WriteAllText($to, $safe.Text, [Text.UTF8Encoding]::new($false))
+                    foreach ($name in $safe.Left) { $notSaved.Add("~/.claude/settings.json: env.$name is left out, its name says it is a key or password. Copies saved before this rule may still hold it in this repository's history") }
+                    continue
+                }
+            }
             if (Test-Path $from) { Copy-Item $from $to -Force } elseif (Test-Path $to) { Remove-Item $to -Force }
         }
         foreach ($d in $dirs) {

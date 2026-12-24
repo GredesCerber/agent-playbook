@@ -4,11 +4,14 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
-// The config-backup expansion leaves <config>/.sync-failed when a commit or push failed; the config
-// folder comes from the playbook pointer. Read once per call; any error just hides the warning.
+// The config-backup expansion leaves ~/.agent-playbook/backup-failed when it could not start, and
+// <config>/.sync-failed when a run failed; the config folder comes from the playbook pointer. Read once
+// per call; any error just hides the warning.
 function backupFailed() {
+  const notes = path.join(os.homedir(), '.agent-playbook');
+  if (fs.existsSync(path.join(notes, 'backup-failed'))) return true;
   try {
-    const ptr = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.agent-playbook', 'config.json'), 'utf8'));
+    const ptr = JSON.parse(fs.readFileSync(path.join(notes, 'config.json'), 'utf8'));
     return Boolean(ptr.configDir) && fs.existsSync(path.join(ptr.configDir, '.sync-failed'));
   } catch { return false; }
 }

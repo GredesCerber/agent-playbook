@@ -66,6 +66,9 @@ if (-not $upToDate) {
     } catch { }
     $hit = @(git -C $repo diff --name-only $head $target -- expansions | ForEach-Object { ($_ -split '/')[1] } | Select-Object -Unique | Where-Object { $on -contains $_ })
     if ($hit) { "Switched on here and changed by this update: $($hit -join ', ')." }
+    # the hook entry in settings.json is a copy made by enable, so an update does not renew it
+    $stale = @($hit | Where-Object { git -C $repo diff --name-only $head $target -- "expansions/$_/settings.json" })
+    if ($stale) { "Their entry in ~/.claude/settings.json changed too. After the update, renew it: $(($stale | ForEach-Object { "pwsh -File scripts/expansion.ps1 enable $_" }) -join '; '). If it stops, it names the value that differs; -Force replaces it, also when you had set it yourself." }
     "Hooks run straight from this clone: once the update is taken, their new code is active, also before install.ps1."
     if (-not $take) {
         "Nothing was changed. To take exactly this: pwsh -File scripts/update.ps1 -Apply -To $(git -C $repo rev-parse --short $target)"

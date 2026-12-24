@@ -130,6 +130,22 @@ function Test-KnownHome([string]$ConfigDir, [string]$TargetHome = $HOME) {
     (Test-Path -LiteralPath $last) -and (Test-Path -LiteralPath $ptr) -and (Get-Item -LiteralPath $ptr).CreationTimeUtc -lt (Get-Item -LiteralPath $last -Force).LastWriteTimeUtc
 }
 
+# settings.json as the backup keeps it: env entries named like a key or password are left out (Left names
+# them). Text without such entries, or that is not JSON, comes back as it is. One function, so backup.ps1
+# and restore.ps1 cannot disagree.
+$secretEnvName = '(?i)(TOKEN|SECRET|PASSWORD|PASSWD|KEY|CREDENTIALS?|_PAT|_HEADERS)$'
+# -Rewrite: the text is written out anew even when nothing is left out, to compare two files by content.
+function Get-SettingsForBackup([string]$text, [switch]$Rewrite) {
+    $left = @()
+    try { $json = $text | ConvertFrom-Json -AsHashtable -DateKind String } catch { $json = $null }
+    if ($json -is [Collections.IDictionary] -and $json['env'] -is [Collections.IDictionary]) {
+        $left = @(@($json['env'].Keys) | Where-Object { $_ -match $secretEnvName })
+        foreach ($name in $left) { $json['env'].Remove($name) }
+        if (($left.Count -or $Rewrite) -and -not $json['env'].Count) { $json.Remove('env') }
+    }
+    [pscustomobject]@{ Text = $(if ($left.Count -or ($Rewrite -and $null -ne $json)) { (ConvertTo-Json -InputObject $json -Depth 100) + "`n" } else { $text }); Left = $left }
+}
+
 # Files install.ps1 put at home: lowercase full path -> hash (empty when there is no record yet).
 function Get-InstallRecords([string]$ConfigDir, [string]$TargetHome = $HOME) {
     $map = @{}; $f = Join-Path (Get-StateDir $ConfigDir $TargetHome) 'installed.json'

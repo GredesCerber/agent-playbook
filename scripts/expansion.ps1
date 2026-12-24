@@ -7,8 +7,8 @@
 #                   folder's full path (forward slashes). Hooks are appended per event and recognised
 #                   later by that path; env, enabledPlugins and extraKnownMarketplaces are merged
 #                   entry by entry; other top-level keys are set only when absent or equal. A
-#                   different existing value (key or entry) stops the enable unless -Force, which
-#                   replaces only that key or entry. Disable removes only what equals the expansion's.
+#                   different existing value (key, entry or this expansion's own hooks of an event) stops
+#                   the enable unless -Force, which replaces only that. Disable removes only what equals the expansion's.
 #   rules.md      - rules appended to both agents' instructions by deploy-instructions.ps1, after the
 #                   playbook rules and before my/rules.md.
 # The enabled list is <config>\expansions.txt. settings.json is backed up to settings.json.bak before
@@ -84,11 +84,19 @@ if ($Action -eq 'enable' -and $fragment) {
             foreach ($event in @($fragment.hooks.Keys)) {
                 $existing = [Collections.Generic.List[object]]::new()
                 if ($settings.hooks.Contains($event)) { foreach ($g in @($settings.hooks[$event])) { $existing.Add($g) } }
-                foreach ($group in @($fragment.hooks[$event])) {
-                    $json = Get-Json $group
-                    if (@($existing | Where-Object { (Get-Json $_) -eq $json }).Count) { continue }
-                    $existing.Add($group); $changes.Add("add hook $event")
-                }
+                # an older or tuned version of our hook is replaced, never doubled: both would run
+                $ours = @($existing | Where-Object { Test-Ours $_ })
+                $new = @($fragment.hooks[$event])
+                if ($ours.Count) {
+                    if ((Get-Json $ours) -eq (Get-Json $new)) { continue }
+                    if (-not $Force) { "STOP - $settingsFile already has a different 'hooks.$event' entry of this expansion. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
+                    foreach ($group in $ours) {
+                        $theirs = @($group.hooks | Where-Object { -not (Test-Ours @{ hooks = @($_) }) })   # the user's own command in the same group stays
+                        if ($theirs.Count) { $group.hooks = $theirs } else { $null = $existing.Remove($group) }
+                    }
+                    $changes.Add("replace hook $event")
+                } else { $changes.Add("add hook $event") }
+                foreach ($group in $new) { $existing.Add($group) }
                 $settings.hooks[$event] = $existing.ToArray()
             }
         } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
@@ -155,6 +163,10 @@ if ($changes.Count) {
 $enabled = Get-Enabled
 if ($Action -eq 'enable') { Save-Enabled (@($enabled) + $Name) } else { Save-Enabled @($enabled | Where-Object { $_ -ne $Name }) }
 "$(if ($DryRun) { 'would be' } else { 'now' }) $(if ($Action -eq 'enable') { 'on' } else { 'off' }): $Name"
+if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
+    # no later run would clear them, and the status line would say "backup failed" forever
+    Remove-Item (Join-Path $ConfigDir '.sync-failed'), (Join-Path $TargetHome '.agent-playbook\backup-failed') -ErrorAction SilentlyContinue
+}
 if ($Action -eq 'enable' -and -not $DryRun) {
     'It works almost out of the box. Use it in real work for a while and tune what gets in the way: settings in ~/.claude/settings.json (disable leaves values you changed alone), rules in my/rules.md or my/rules.claude.md (they come after and win). Its README lists the usual knobs.'
 }

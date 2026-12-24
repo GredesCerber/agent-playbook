@@ -224,10 +224,21 @@ try {
             if (-not $DryRun) { New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null; [IO.File]::WriteAllText($dst, $text, $utf8) }
             $script:restored.Add($label); return
         }
-        if ((Get-Norm ([IO.File]::ReadAllText($dst, $utf8))) -eq (Get-Norm $text)) { Say "ok: $dst is already the restored one"; Clear-Held $dst; return }
+        # the backup leaves out env entries that hold keys: they are no difference, and -Force keeps them
+        $safe = Get-SettingsForBackup ([IO.File]::ReadAllText($dst, $utf8))
+        $theirs = if ($safe.Left.Count) { (Get-SettingsForBackup $text -Rewrite).Text } else { $text }
+        if ((Get-Norm $safe.Text) -eq (Get-Norm $theirs)) { Say "ok: $dst is already the restored one"; Clear-Held $dst; return }
         if (-not $Force) {
             Say "differs, kept: $dst (rerun with -Force to replace; the old file is kept)"
             $script:kept.Add("$dst ($(if (Hold-Back $dst $utf8.GetBytes($text)) { "$heldHint; or " })rerun with -Force to take the backup's version)"); return
+        }
+        if ($safe.Left.Count) {
+            $mine = [IO.File]::ReadAllText($dst, $utf8) | ConvertFrom-Json -AsHashtable -DateKind String
+            $merged = $text | ConvertFrom-Json -AsHashtable -DateKind String
+            if ($merged['env'] -isnot [Collections.IDictionary]) { $merged['env'] = [ordered]@{} }
+            foreach ($name in $safe.Left) { if (-not $merged['env'].Contains($name)) { $merged['env'][$name] = $mine['env'][$name] } }
+            $text = (ConvertTo-Json -InputObject $merged -Depth 100) + "`n"
+            Say "kept from this computer: env.$($safe.Left -join ', env.') (the backup does not hold keys)"
         }
         Say "${prefix}replace $dst (old copy kept as .bak)"
         if (-not $DryRun) { Say "your file is kept as $(Save-OwnCopy $dst)"; Copy-Item $dst "$dst.bak" -Force; [IO.File]::WriteAllText($dst, $text, $utf8); Clear-Held $dst }
@@ -372,7 +383,11 @@ try {
             $why = ($lines | Where-Object { $_ -match 'STOP' } | Select-Object -First 1)
             if (-not $why) { $why = $lines | Select-Object -Last 1 }
             # a value the person tuned (it came back with settings.json) is theirs, not a failure
-            if ($why -match "already has a different '([^']+)'") { Say "ok: ${name}: your own value of $($Matches[1]) stays"; $kept.Add("expansion ${name}: your own value of $($Matches[1]) in settings.json stays"); continue }
+            if ($why -match "already has a different '([^']+)'") {
+                $what = $Matches[1]
+                $older = if ($what -like 'hooks.*') { " (or an entry of an older playbook: scripts/expansion.ps1 enable $name -Force renews it)" } else { '' }
+                Say "ok: ${name}: your own value of $what stays$older"; $kept.Add("expansion ${name}: your own value of $what in settings.json stays$older"); continue
+            }
             Say "FAIL  expansion ${name}: $why"
             $failures.Add("expansion $name : $why")
         }

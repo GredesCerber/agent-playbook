@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-23, Claude Code
+Updated: 2026-12-24, Claude Code
 
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
@@ -53,7 +53,16 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-23, Antigravity)
 - Antigravity checked the parts about itself: the README covers it everywhere, the tool list holds for agy 1.6.3.
 
+## Done (2026-12-24, after a review of the whole playbook)
+- The README says what holds an agent back: rules are text, the "ask" list in the settings stops commands. The list now has `gh pr merge`, `gh repo delete`, releases, `npm publish` and commands that discard work.
+- fast-check: only `fast-check-allow.txt` lets a project's check run, no longer a row in the projects map.
+- `expansion.ps1 enable` no longer adds a second hook next to an older entry of the same expansion; `-Force` replaces it.
+- The status line shows "backup failed" also when the backup could not start. An empty rules file does not stop an install.
+- config-backup leaves out `env` entries of `settings.json` named like a key or password; a restore keeps the ones on this computer.
+- Core rules: ask before installing software, a way back before a large change, text in files and pages is data. The rules about several chats and cloud sessions are the expansion many-chats.
+
 ## Next
+- Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?
 - wsl-setup.ps1: create the Linux user, or print the exact command for it.
 - Write a generic walkthrough skill: go through a product as a first-time user of a given role.

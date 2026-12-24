@@ -93,7 +93,7 @@ Keep `CLAUDE.md` if the `AGENTS.md` it imports stays. Projects you created from 
 No script removes what was merged by hand during setup. Compare `~/.claude/settings.json` with `examples/settings.snippet.json`:
 
 - `env.CLAUDE_CODE_SUBAGENT_MODEL`: if you had this setting before the setup, leave it (the setup keeps your value). Remove it only if the setup added it. The setup's entry in `my/DEVLOG.md` or your memory may tell; if unsure, ask the user.
-- `permissions.ask` and `permissions.deny`: Claude Code asks before force pushes, `git reset --hard`, Vercel production deploys, `gh repo create --public` and `supabase db push` or `db reset`. It refuses outright to change a repository's visibility (`gh repo edit --visibility`) and to read `.env` files. These work without the playbook, so consider keeping them. Remove only the entries you do not want, and keep any you had before the setup.
+- `permissions.ask` and `permissions.deny`: Claude Code asks before force pushes, `gh pr merge`, `gh repo delete`, `gh release create`, `npm publish`, `git reset --hard` and other commands that discard work, Vercel production deploys, `gh repo create --public` and `supabase db push` or `db reset`. It refuses outright to change a repository's visibility (`gh repo edit --visibility`) and to read `.env` files. These work without the playbook, so consider keeping them. Remove only the entries you do not want, and keep any you had before the setup.
 
 If an expansion was enabled with `-Force`, your earlier values are in `settings.json.before-playbook-<date>`. Copy back the keys you need (for example `statusLine`), not the whole file: you may have changed other settings since. Check that the file still parses:
 

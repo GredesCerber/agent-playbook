@@ -111,6 +111,27 @@ try {
         Check ($script:code -eq 0 -and $s.env.MY_VAR -eq 'x' -and $s.env.ECC_HOOK_PROFILE -eq 'standard') '-Force replaces only the differing entry'
         $out = Exp disable ecc
         Check ((Canon $settings) -eq $mine) 'ecc off after -Force leaves only the user''s entries'
+
+        # an entry added by an older version: a second one next to it would run the check twice
+        $null = Exp enable fast-check
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable -DateKind String
+        $now = $s.hooks.Stop[-1].hooks[0].timeout
+        $s.hooks.Stop[-1].hooks[0].timeout = 99
+        $s.hooks.Stop[-1].hooks = @($s.hooks.Stop[-1].hooks) + @{ type = 'command'; command = 'echo joined' }   # the user's own command next to ours
+        [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100)); $conflict = Canon $settings
+        $out = Exp enable fast-check
+        Check ($script:code -ne 0 -and $out -match "already has a different 'hooks\.Stop'" -and (Canon $settings) -eq $conflict) 'an older hook entry: enable stops and writes nothing'
+        $out = Exp enable fast-check -Force
+        $stop = @(([IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable).hooks.Stop)
+        $fc = @($stop.hooks | Where-Object { $_.command -match 'stop-check' })
+        Check ($script:code -eq 0 -and $fc.Count -eq 1 -and $fc[0].timeout -eq $now -and @($stop.hooks.command) -contains 'echo mine' -and @($stop.hooks.command) -contains 'echo joined') '-Force renews the older hook entry: one is left, other hooks stay'
+        $out = Exp enable fast-check
+        Check ($script:code -eq 0 -and $out -match 'nothing to change') 'enable again: nothing to change'
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable -DateKind String
+        $s.hooks.Stop = @($s.hooks.Stop | Where-Object { @($_.hooks.command) -notcontains 'echo joined' })
+        [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
+        $null = Exp disable fast-check
+        Check ((Canon $settings) -eq $mine) 'fast-check off leaves only the user''s entries'
     }
 
     $out = Exp enable advisor-checkpoints
@@ -147,11 +168,30 @@ try {
         Check ($script:code -ne 0 -and $out -match 'env\.CLAUDE_CODE_SUBAGENT_MODEL') 'an existing sonnet stops lean and names the entry'
     }
 
+    # rules that left the core for many-chats: whoever had them is told once
+    $rulesFile = Join-Path $homeDir '.claude\CLAUDE.md'
+    function Deploy { & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude -Force *>&1 | Out-String }
+    Set-Content $rulesFile "# old`n`n## Other projects belong to their own sessions`n"
+    $out = Deploy
+    Check ($out -match 'enable many-chats' -and (Get-Content $rulesFile -Raw) -match '(?m)^## Other projects\r?$') 'rules that moved to many-chats: the deploy says how to keep them'
+    Check ((Deploy) -notmatch 'enable many-chats') 'said once'
+    $null = Exp enable many-chats
+    Set-Content $rulesFile "# old`n`n## Other projects belong to their own sessions`n"
+    $out = Deploy
+    Check ($out -notmatch 'enable many-chats' -and (Get-Content $rulesFile -Raw) -match '## Many chats at once') 'with many-chats on the rules are there and nothing is said'
+    $null = Exp disable many-chats
+
     Add-Content (Join-Path $cfg 'expansions.txt') 'backup'
     $out = Exp list
     Check ($out -match 'config-backup' -and $out -notmatch 'MISSING') 'an old ''backup'' entry is read as config-backup'
     & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude | Out-Null
     Check ($LASTEXITCODE -eq 0) 'deploy accepts the old name backup'
+
+    # a switched-off backup leaves no failure note that nothing would ever clear
+    $notes = (Join-Path $cfg '.sync-failed'), (Join-Path $homeDir '.agent-playbook\backup-failed')
+    $notes | ForEach-Object { Set-Content $_ 'x' }
+    $null = Exp disable config-backup
+    Check (-not ($notes | Where-Object { Test-Path $_ })) 'config-backup off clears its failure notes'
 
     $out = Exp enable no-such-thing
     Check ($script:code -ne 0) 'an unknown expansion is refused'

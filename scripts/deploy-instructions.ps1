@@ -105,6 +105,11 @@ foreach ($t in $targets) {
     $new = $new.Replace('<playbook>', $playbookFwd) + "`n"
     $stateFile = Join-Path $stateDir "$($t.Name).sha256"
     $current = if (Test-Path $t.Out) { [IO.File]::ReadAllText($t.Out, $utf8) } else { $null }
+    if ($null -ne $current -and -not $current.Trim() -and -not (Test-Path $stateFile)) { $current = $null }   # an empty file holds no rules
+    # these rules were part of the core until 2026-12-24
+    if ($current -match '(?m)^## Other projects belong to their own sessions' -and $new -notmatch '(?m)^## Many chats at once') {
+        "$($t.Name): note - the rules about several chats and cloud sessions are now the add-on many-chats and are left out here. To keep them: pwsh -File scripts/expansion.ps1 enable many-chats, then deploy again."
+    }
     if ($t.MaxBytes -and $utf8.GetByteCount($new) -gt $t.MaxBytes) {
         "$($t.Name): STOP - $($utf8.GetByteCount($new)) bytes is over the $($t.MaxBytes)-byte cap of this agent's rule files; it would cut the end (your own rules) off. Shorten my/rules*.md, then rerun."
         $status = 2; continue
