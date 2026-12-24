@@ -120,7 +120,7 @@ $snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
 "Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
 "(The .env rules stop Claude Code's file tools and the file commands it recognizes. In the folder you work in, .env and every .env.* are blocked except .env.example; elsewhere only the listed names, so other .env.* files there stay readable. A script or program that opens the file itself, a search that does not name it, and other agents are not stopped. The Claude Code docs describe the command check for Bash only; for PowerShell these rules rest on the Read rules, which the docs do not promise.)"
 $snippet
-"Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>."
+"Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>. With update-reminder the agent tells you when a newer playbook is out."
 ""
 $left = [Collections.Generic.List[string]]::new()
 if ($deployStatus -ne 0) { $left.Add('the global rules are not in place (see STOP under "Global instructions")') }

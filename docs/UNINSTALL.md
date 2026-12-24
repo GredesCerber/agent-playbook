@@ -36,6 +36,7 @@ Some expansions leave more behind:
 | ecc | `claude plugin uninstall ecc@ecc` removes the plugin's files. If you had ECC before the playbook, keep it: put your entries back from the settings copy (step 5). If there is no copy, set `enabledPlugins["ecc@ecc"]` back to `true` by hand (and your `ECC_HOOK_PROFILE`, if you had one) and do not run the uninstall command. |
 | config-backup | The private GitHub repository and the backup in it stay. See step 8. |
 | cleanup-mcp | Its log is `~/.claude/cleanup-mcp.log`. |
+| update-reminder | Delete `~/.agent-playbook/update-checked`. |
 | fast-check | Delete `~/.claude/stop-check.off` if you made it, and the `Edit(**/scripts/check.ps1)` entry in `permissions.ask` if you added it. |
 | wsl-ci | The tools stay in WSL (nvm, rustup, apt packages), and so does `~/dev/work` there. Remove them only if nothing else uses them. |
 
