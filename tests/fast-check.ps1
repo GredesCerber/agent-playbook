@@ -39,7 +39,8 @@ try {
     Set-Content (Join-Path $cfg 'my\projects.md') "| p | ``$viaMap`` |"
     $extMap = Join-Path $root 'elsewhere-projects.md'
     Set-Content $extMap "| q | ``$viaSetup`` |"
-    Check ((Hook $viaMap) -eq 0 -and (Test-Path (Join-Path $viaMap 'out.log'))) 'a folder in my/projects.md counts as listed'
+    Check ((Hook $viaMap) -eq 0 -and -not (Test-Path (Join-Path $viaMap 'out.log')) -and $script:out -match 'fast-check-allow\.txt' -and $script:out -match 'ask the user') 'a folder only in my/projects.md: the check does not run, one message says how to allow it'
+    Check ((Hook $viaMap) -eq 0 -and -not $script:out.Trim()) 'the message comes once'
     Add-Content (Join-Path $cfg 'my\setup.md') "- **Projects map:** ``$extMap``."
 
     Check ((Hook $none) -eq 0) 'no scripts/check.ps1: nothing runs'
@@ -47,7 +48,9 @@ try {
     Check ((Hook (Join-Path $listedRepo 'src')) -eq 0 -and (Test-Path (Join-Path $listedRepo 'out.log'))) 'listed, passing: runs (from a subfolder too) and exits 0'
     Remove-Item (Join-Path $listedRepo 'out.log')
     Check ((Hook $listedRepo) -eq 0 -and -not (Test-Path (Join-Path $listedRepo 'out.log'))) 'same tree again: cached, not rerun'
-    Check ((Hook $viaSetup) -eq 0 -and (Test-Path (Join-Path $viaSetup 'out.log'))) 'a folder in the map named in my/setup.md counts as listed'
+    Check ((Hook $viaSetup) -eq 0 -and -not (Test-Path (Join-Path $viaSetup 'out.log')) -and $script:out -match 'fast-check-allow\.txt') 'a folder only in the map named in my/setup.md: the same'
+    Add-Content (Join-Path $cfg 'fast-check-allow.txt') $viaSetup
+    Check ((Hook $viaSetup) -eq 0 -and (Test-Path (Join-Path $viaSetup 'out.log'))) 'added to the allow-list: it runs'
 
     Set-Content (Join-Path $listedRepo 'src\a.txt') 'bad'
     $c = Hook $listedRepo
@@ -74,6 +77,10 @@ try {
     Set-Content (Join-Path $listedRepo 'src\a.txt') 'bad'
     Check ((Hook $listedRepo) -eq 0) 'kill switch: nothing runs'
 } finally {
+    foreach ($r in $viaMap, $viaSetup | Where-Object { $_ }) {
+        $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath("$(git -C $r rev-parse --show-toplevel 2>$null)").ToLowerInvariant()))).Substring(0, 16)
+        Remove-Item (Join-Path ([IO.Path]::GetTempPath()) "agent-playbook-stop-check\map-$id") -ErrorAction SilentlyContinue
+    }
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 }
 if ($failures.Count) { "$($failures.Count) check(s) failed."; exit 1 }

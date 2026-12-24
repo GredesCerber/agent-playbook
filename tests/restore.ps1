@@ -140,6 +140,19 @@ try {
     Check ($c -eq 0 -and (Test-Path "$sB.bak") -and (Utf8 $sB) -match '"theme": "dark"' -and (Utf8 "$sB.bak") -match '"theme": "light"') '-Force replaces it and keeps a .bak'
     Check ((& $groups (Utf8 $sB)) -eq 1) 'settings.json: still one backup hook group after -Force'
 
+    # ---- keys the backup does not hold ----
+    $asRestored = Utf8 $sB
+    $j = Utf8 $sB | ConvertFrom-Json -AsHashtable -DateKind String; $j['env'] = [ordered]@{ MY_TOKEN = 'short-1'; OTHER = 'x' }
+    Put $sB ((ConvertTo-Json $j -Depth 100))
+    $c = Run-Restore @('-ConfigDir', $cfgB, '-TargetHome', $homeB, '-Force')
+    Check ($c -eq 0 -and (Utf8 $sB) -match 'short-1' -and (Utf8 $sB) -notmatch 'OTHER') '-Force takes the backup''s settings and keeps this computer''s keys'
+    $c = Run-Restore @('-ConfigDir', $cfgB, '-TargetHome', $homeB)
+    Check ($c -eq 0 -and $out -notmatch 'differs, kept: .*settings\.json') 'a key only this computer has is no difference'
+    . (Join-Path $repo 'scripts\lib\config.ps1')
+    $compact = (Get-SettingsForBackup '{"a":{"b":1},"env":{}}' -Rewrite).Text
+    Check ((Get-SettingsForBackup "{`n  `"a`": { `"b`": 1 },`n  `"env`": { `"OPENAI_KEY`": `"x`" }`n}").Text -eq $compact) 'also when the two files are laid out differently'
+    Put $sB $asRestored
+
     # ---- a dirty config folder is never touched ----
     Put (Join-Path $cfgB 'unsaved.md') 'work in progress'
     $c = Run-Restore @('-ConfigDir', $cfgB, '-TargetHome', $homeB)

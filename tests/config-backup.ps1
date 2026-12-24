@@ -241,6 +241,27 @@ try {
     Check ((Run-Backup $cfg @('-NoPush')) -eq 0 -and (Head $cfg) -ne $hb -and (Head $bare) -eq $hb) '-NoPush commits but does not push'
     Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -eq (Head $bare)) 'the next normal run pushes what is ahead'
 
+    # --- env entries named like a key never leave, however short; the rest of the file does ---
+    Start-Sleep -Milliseconds 1200
+    Set-Content (Join-Path $homeDir '.claude\settings.json') '{"env":{"MY_TOKEN":"short-1","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"8000"},"theme":"env"}'
+    $copy = { Get-Content (Join-Path $cfg 'backup\claude\settings.json') -Raw }
+    Check ((Run-Backup $cfg) -eq 0 -and (& $copy) -notmatch 'short-1|MY_TOKEN' -and (& $copy) -match 'MAX_OUTPUT_TOKENS' -and (& $copy) -match '"env"') 'a short key in env is left out of the copy, a limit named TOKENS stays'
+    $ns = Get-Content (Join-Path $cfg 'backup\not-saved.md') -Raw
+    Check ($ns -match 'env\.MY_TOKEN' -and $ns -notmatch 'short-1') 'not-saved.md names the entry, not its value'
+    Check ((Get-Content (Join-Path $homeDir '.claude\settings.json') -Raw) -match 'short-1') 'the file at home is untouched'
+
+    # --- a backup that could not start shows in the status line until a run passes ---
+    $lockFile = Join-Path $cfg '.git\hooks\pre-push'; $lockBytes = [IO.File]::ReadAllBytes($lockFile)
+    function Status-Line {
+        $old = $env:USERPROFILE; $env:USERPROFILE = $homeDir
+        try { '{"cwd":"C:/x"}' | node (Join-Path $repo 'expansions\statusline\statusline.js') } finally { $env:USERPROFILE = $old }
+    }
+    Remove-Item $lockFile; $null = Run-Backup $cfg
+    Remove-Item (Join-Path $cfg '.sync-failed') -ErrorAction SilentlyContinue   # leaves only ~/.agent-playbook/backup-failed
+    Check ((Status-Line) -match 'backup failed') 'the status line shows a backup that could not start'
+    [IO.File]::WriteAllBytes($lockFile, $lockBytes)
+    Check ((Run-Backup $cfg) -eq 0 -and (Status-Line) -notmatch 'backup failed') 'the next good run clears it, also when nothing changed'
+
     # --- root guards: refuse, and write nothing into a foreign folder ---
     $pb = New-Config 'cfg-pb' 'https://example.invalid/someone/agent-playbook.git'
     Check ((Run-Backup $pb.Cfg) -eq 1 -and $script:out -match 'public playbook' -and -not (Test-Path (Join-Path $pb.Cfg 'backup')) -and -not (Test-Path (Join-Path $pb.Cfg '.sync-failed'))) 'guard: origin is an agent-playbook URL -> refused, nothing written'

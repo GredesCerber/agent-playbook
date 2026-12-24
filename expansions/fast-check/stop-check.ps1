@@ -3,9 +3,8 @@
 #
 # - Opt-in twice: runs only when the git repo of the session's folder has scripts/check.ps1 AND that
 #   repo is on your allow-list, so a cloned foreign repo never gets its script run. The allow-list is
-#   <config>\fast-check-allow.txt (one repo folder per line) plus the folders in backticks in your
-#   projects map, if you keep one: the file named on the "Projects map" line of my\setup.md, or
-#   <config>\my\projects.md. Kill switch: create ~/.claude/stop-check.off.
+#   <config>\fast-check-allow.txt (one repo folder per line). The projects map is not one: agents add
+#   rows to it as they work, and a row must not let code run. Kill switch: create ~/.claude/stop-check.off.
 # - Skips a checkout that holds someone else's commits (a pull request from a fork): the check runs the
 #   code of the branch, tests included, with your rights and without a permission prompt. A commit is
 #   trusted when it is on a branch of origin or was made on this computer; see Get-ForeignCommit.
@@ -44,13 +43,20 @@ try {
     $listed = @()
     $allowFile = Join-Path $config 'fast-check-allow.txt'
     if (Test-Path $allowFile) { $listed += Get-Content $allowFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } }
-    # Projects map: the one named in my/setup.md ("Projects map" line), else my/projects.md.
-    $map = Get-ProjectsMap $config
-    if ($map) { $listed += [regex]::Matches((Get-Content $map -Raw), '`([A-Za-z]:\\[^`]+)`') | ForEach-Object { $_.Groups[1].Value } }
-    $listed = $listed | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') }
     $common = (& git -C $root rev-parse --path-format=absolute --git-common-dir 2>$null).Trim()
     $mainRoot = [IO.Path]::GetFullPath((Split-Path $common -Parent))
-    if (-not ($listed | Where-Object { $_ -ieq $mainRoot.TrimEnd('\') -or $_ -ieq $root.TrimEnd('\') })) { exit 0 }
+    function Test-Listed([string[]]$folders) { [bool]($folders | Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') } | Where-Object { $_ -ieq $mainRoot.TrimEnd('\') -or $_ -ieq $root.TrimEnd('\') }) }
+    $stateDir = Join-Path ([IO.Path]::GetTempPath()) 'agent-playbook-stop-check'
+    $repoId = (Get-Hash $root.ToLowerInvariant()).Substring(0, 16)
+    if (-not (Test-Listed $listed)) {
+        # until 2026-12-24 a row in the projects map was enough: say once that it no longer is
+        $told = Join-Path $stateDir "map-$repoId"
+        $map = Get-ProjectsMap $config
+        if (-not $map -or (Test-Path $told)) { exit 0 }
+        if (-not (Test-Listed @([regex]::Matches((Get-Content $map -Raw), '`([A-Za-z]:\\[^`]+)`') | ForEach-Object { $_.Groups[1].Value }))) { exit 0 }
+        New-Item -ItemType Directory -Force $stateDir | Out-Null; Set-Content $told ''
+        Say "stop-check: not checked. This project is only in the projects map, and the map no longer switches the check on. If the user wants scripts/check.ps1 to run by itself here, add this line to ${allowFile}: $mainRoot. Agent: ask the user first."
+    }
 
     # The first commit of HEAD that is neither on a branch of origin (only people with write access put
     # commits there) nor made here according to the reflogs, which exist only on this computer. A fetched
@@ -84,9 +90,7 @@ try {
         Get-Hash "$head`n$diff`n$($untracked -join ',')`n$uh"
     }
 
-    $stateDir = Join-Path ([IO.Path]::GetTempPath()) 'agent-playbook-stop-check'
     New-Item -ItemType Directory -Force $stateDir | Out-Null
-    $repoId = (Get-Hash $root.ToLowerInvariant()).Substring(0, 16)
     $repoFile = Join-Path $stateDir "repo-$repoId.json"        # last verdict for this tree
     $sessFile = Join-Path $stateDir "sess-$((Get-Hash "$($in.session_id)|$repoId").Substring(0, 16)).json"   # attempts
     $verdict = if (Test-Path $repoFile) { Get-Content $repoFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{ key = ''; ok = $false } }

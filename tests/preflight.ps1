@@ -41,6 +41,11 @@ try {
     Check ((Snap $h1) -eq $before) 'it writes nothing'
     Check (@($out -split "`n" | Where-Object { $_.Trim() }).Count -le 25) 'it stays short'
 
+    # --- an empty rules file holds nothing to lose ---
+    $h4 = Join-Path $root 'h4'; $c4 = Join-Path $root 'c4'; Put "$h4\.claude\CLAUDE.md" "`n"; New-Cfg $c4 $h4
+    $out = Run 'install.ps1' @{ TargetHome = $h4 }
+    Check ($script:code -eq 0 -and $out -match 'RESULT: complete' -and (Txt "$h4\.claude\CLAUDE.md") -match 'GENERATED') 'an empty CLAUDE.md does not stop the install'
+
     # --- a broken settings file is reported, not a crash ---
     $h2 = Join-Path $root 'h2'; Put "$h2\.claude\settings.json" '{ broken'
     $out = Run 'preflight.ps1' @{ TargetHome = $h2; NoGitHub = $true }

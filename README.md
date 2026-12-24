@@ -9,7 +9,7 @@ agent-playbook gives **Claude Code**, **Codex** and **Google Antigravity** one s
 
 **Windows only.** You need PowerShell 7.5 or later (`pwsh`), git, and Claude Code, Codex or Google Antigravity.
 
-**In plain words:** Claude Code, Codex and Antigravity are agents, programs that work on your computer by themselves. The playbook is a set of ready instructions for them. The agent installs it: it makes a private folder for your settings, writes the rules file it reads at the start of every chat, and adds helpers. You answer a few questions. After that every chat asks before risky steps, checks its work and can continue where the last one stopped.
+**In plain words:** Claude Code, Codex and Antigravity are agents, programs that work on your computer by themselves. The playbook is a set of ready instructions for them. The agent installs it: it makes a private folder for your settings, writes the rules file it reads at the start of every chat, and adds helpers. You answer a few questions. After that every chat has the same rules: ask before risky steps, check the work, continue where the last one stopped.
 
 ![You write to one project chat. It follows the rules, asks helpers and keeps project notes. Your private agent-config folder feeds the rules; the backup add-on saves it to your private GitHub.](docs/images/how-it-works.svg)
 
@@ -126,7 +126,7 @@ flowchart TD
 | `scripts/preflight.ps1` | Shows what is on this computer and what an install would change; changes nothing |
 | `scripts/restore.ps1`, `scripts/find-config.ps1` | Find your config folder and restore your setup on a new machine |
 | `tests/install-flow.ps1` | End-to-end check of the init, install and update flow (CI runs it) |
-| `examples/` | Templates for `my/`, settings to merge (Sonnet subagents, "ask first" for force-push / prod deploy / DB reset, a deny list for `.env` files) |
+| `examples/` | Templates for `my/`, settings to merge (Sonnet subagents, "ask first" for force-push / merging a pull request / discarding work / prod deploy / DB reset, a deny list for `.env` files) |
 | `docs/optional-modules.md` | Optional modules, see below |
 | `docs/UNINSTALL.md` | How to go back |
 
@@ -173,6 +173,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: you have many projects and drafts on one computer and want one page a week about what piles up.
 - **config-backup:** after every turn, copies your Claude Code and Codex config, your own skills and Claude's notes about your projects into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
   Who needs this: you use Claude Code and want your agent settings saved to a private GitHub repository after every turn.
+- **many-chats:** rules for several chats at once: work goes to the chat that owns the project, and that chat starts and checks its cloud sessions.
+  Who needs this: you keep several chats open, use cloud sessions or pass work from one chat to another.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
   Who needs this: your agent skips the advisor and you want it consulted at fixed points.
 - **ecc** (Claude Code): installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugin with extra agents and skills (language reviewers, build fixers and more), pinned to one commit. ECC's hooks run with its default `standard` profile, including a gate that stops the first edit of each file, the first shell command of a session that is not read-only, and destructive commands until the agent states facts; the expansion's README shows how to turn them down. It takes context in every session.
@@ -205,6 +207,7 @@ Parts of the same working setup that depend on your machine or accounts, so they
 - **State lives in the repository, not in a chat.** `AGENTS.md` + `docs/STATUS.md` let any session (Claude, Codex or Antigravity, today or next month) pick up a project without the old conversation.
 - **A report is a claim.** Subagent output is checked against the diff or the command output before the user hears "done".
 - **The user approves; the agent checks.** Risky actions need an explicit "yes", while tests and checks run without asking, and their evidence goes into the report.
+- **What really stops an agent.** The rules are text: they tell the agent to ask, and it can still slip. If you merged the offered settings, Claude Code itself also stops before the listed commands (force-push, `gh pr merge`, `git clean`, a production deploy and others, see `examples/settings.snippet.json`). Deleting files, a plain `git push` and everything in Codex and Antigravity rest on the rules alone.
 
 ## License
 
