@@ -28,12 +28,16 @@ jobs:
         run: ./tests/preflight.ps1
       - name: Expansions merge settings safely
         run: ./tests/expansions.ps1
+      - name: All expansions together
+        run: ./tests/all-on.ps1
       - name: Update reminder
         run: ./tests/update-reminder.ps1
       - name: Fast-check hook
         run: ./tests/fast-check.ps1
       - name: Fast-check hook skips other people's commits
         run: ./tests/fast-check-foreign.ps1
+      - name: Blotfolk installer
+        run: ./tests/blotfolk.ps1
       - name: Weekly report
         run: ./tests/weekly-report.ps1
       - name: Backup guards
