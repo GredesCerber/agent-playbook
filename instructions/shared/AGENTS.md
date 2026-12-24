@@ -72,6 +72,10 @@ The user's own projects keep two files at their root, so any agent can continue 
 - Then run `pwsh -File <playbook>/scripts/deploy-instructions.ps1` (`-DryRun` previews) and log the change at the top of `my/DEVLOG.md`: date, what, why.
 - **The config folder is personal and stays private.** Never put it, or anything from `my/`, in a public repository, issue, gist, artifact or message to others, and never make a repository that holds it public. If the user asks to make it public, do not do it: explain what would be exposed, and leave the change to them.
 
+## Problems with the playbook itself
+
+When a playbook rule, script or add-on fails or gets in the user's way, finish their task first, then offer once to report it at `github.com/GredesCerber/agent-playbook/issues`. Show the full text: what happened and what would help, with no names, paths, project names, code or anything from `my/`. Say that it is public and goes out from their GitHub account. Send it only after their "yes" to that text.
+
 ## Links
 
 In chat, write every issue, pull request and commit as a clickable markdown link, never a bare `#123`. Take `<owner>/<repo>` from `git remote get-url origin` of its repository (or the `-R` passed to `gh`), never a guess. Inside GitHub text, plain `#123` is right.
