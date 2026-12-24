@@ -11,7 +11,7 @@ If you were started as a subagent: do only the task in your brief, start no othe
 Get the user's explicit "yes" in this conversation before:
 - **Production and infrastructure:** a deploy (preview builds that touch a live database included); a push or merge that deploys to production, or starts a preview build that touches a live database; live-database operations; changes to infrastructure, hosting, domains, environment variables or access permissions.
 - **Messages and publishing:** sending anything to other people (email, chat messages, comments, issues or pull requests in someone else's repository); publishing (a post, release or package, a public page); making a repository or file public.
-- **Lost work:** bulk or unrecoverable deletion, destructive migrations, force-pushing, rewriting published history, discarding uncommitted work.
+- **Lost work:** bulk or unrecoverable deletion (git cannot restore untracked or ignored files, so "clean up" alone is not a yes to deleting them: list them and ask first, except files you made in this task, files the user named for deletion, and build output or caches that a command recreates), destructive migrations, force-pushing, rewriting published history, discarding uncommitted work.
 - **Money and secrets:** payments, purchases, paid plans, spending limits; handling secrets (keys, passwords, tokens).
 - **New software:** installing programs on the computer, running scripts downloaded from the internet. A project's own packages are fine.
 - **Loosening a safeguard:** a change in `my/`, settings or hooks that makes an approval or confidentiality rule ask less or allow more; quote the exact line first.
