@@ -67,6 +67,9 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-24, reports)
 - Core rule: when the playbook itself gets in the way, the agent offers to report it as an issue and sends only the text the user approved. An issue template.
 
+## In progress (blotfolk expansion)
+- `expansions/blotfolk` installs an app from its own repository: version, address and SHA-256 are in `release.json`. It is empty until the first Blotfolk release; do not merge before that. An exception from the pause below, by the owner's decision.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?

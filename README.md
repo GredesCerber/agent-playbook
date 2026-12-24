@@ -159,7 +159,7 @@ The agent does this for you with the sentence at the top. By hand you also need 
 
 ## Expansions
 
-Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enable <name>` (`list` shows them, `disable` turns one off; weekly-report also has a scheduled task, see its README). Hooks, settings and the status line work in Claude Code only; rules that an expansion adds reach every agent. Each lives in its own folder under [expansions/](expansions/) with a README that says what it gives and what it needs. The script merges an expansion's settings into `~/.claude/settings.json` (a `.bak` is kept, `-DryRun` previews) and the deploy adds its rules. Each works almost out of the box and is meant to be tuned as you work: change its values in your settings or add rules in `my/`. The list:
+Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enable <name>` (`list` shows them, `disable` turns one off; weekly-report also has a scheduled task and blotfolk an installer, see their READMEs). Hooks, settings and the status line work in Claude Code only; rules that an expansion adds reach every agent. Each lives in its own folder under [expansions/](expansions/) with a README that says what it gives and what it needs. The script merges an expansion's settings into `~/.claude/settings.json` (a `.bak` is kept, `-DryRun` previews) and the deploy adds its rules. Each works almost out of the box and is meant to be tuned as you work: change its values in your settings or add rules in `my/`. The list:
 
 - **statusline:** model, context %, 5-hour and 7-day limits, folder in a line under the chat, plus the branch in a git worktree session.
   Who needs this: you use Claude Code and want the model, context and plan limits in view while you work.
@@ -179,6 +179,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: you keep several chats open, use cloud sessions or pass work from one chat to another.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
   Who needs this: your agent skips the advisor and you want it consulted at fixed points.
+- **blotfolk** (Windows): installs [Blotfolk](https://github.com/GredesCerber/blotfolk), an app from its own repository where your subagents are pixel creatures in an office or a D&D guild hall: who works on what, who failed, which chat waits for you. One pinned version, checked by SHA-256; it reads the transcripts and has no network code.
+  Who needs this: you use Claude Code on Windows, your chats start subagents and you want to see what they are doing.
 - **ecc** (Claude Code): installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugin with extra agents and skills (language reviewers, build fixers and more), pinned to one commit. ECC's hooks run with its default `standard` profile, including a gate that stops the first edit of each file, the first shell command of a session that is not read-only, and destructive commands until the agent states facts; the expansion's README shows how to turn them down. It takes context in every session.
   Who needs this: you use Claude Code, your plan has room to spare and you want ready language reviewers and build fixers from a third-party plugin.
 - **lean:** for Claude Pro and other tight plans: subagents default to Haiku and the rules keep the code in a Sonnet main chat, the advisor to once per task. Pair it with the ECC `minimal` hook profile.
