@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "startup|resume", "hooks": [ { "type": "command", "command": "pwsh -NoProfile -NonInteractive -File \"<EXPANSION>/update-reminder.ps1\"", "timeout": 60, "async": true } ] }
+    ]
+  }
+}

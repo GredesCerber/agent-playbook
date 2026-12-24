@@ -153,7 +153,7 @@ The agent does this for you with the sentence at the top. By hand you also need 
 
 **Later:**
 - **Your own rule:** add it to `my/rules.md` (all agents) or `my/rules.claude.md` / `my/rules.codex.md` / `my/rules.antigravity.md` (one agent), log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` first shows what would change).
-- **Playbook update:** `pwsh -File scripts/update.ps1` shows what would change and changes nothing; run the `-Apply` command it prints (hooks run from the clone, so their new code is active right then), then `install.ps1`.
+- **Playbook update** (the update-reminder expansion tells you when there is one): `pwsh -File scripts/update.ps1` shows what would change and changes nothing; run the `-Apply` command it prints (hooks run from the clone, so their new code is active right then), then `install.ps1`.
 - **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, own skills and commands, memory, expansions and the push lock with machine paths rewritten, runs the installer, and ends with a list of what differs, what the backup did not hold and what is left to do; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](expansions/config-backup/README.md).
   Not sure where your config is? `pwsh -File scripts/find-config.ps1` looks on this machine and in your private GitHub repositories. Anything personal the playbook cannot know (your tools, plugins, MCP servers, skill repos) goes into `my/restore.extra.ps1` in your config: the restore runs it last, so nothing personal has to be remembered.
 
@@ -173,6 +173,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: you have many projects and drafts on one computer and want one page a week about what piles up.
 - **config-backup:** after every turn, copies your Claude Code and Codex config, your own skills and Claude's notes about your projects into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
   Who needs this: you use Claude Code and want your agent settings saved to a private GitHub repository after every turn.
+- **update-reminder:** once a week looks whether a newer playbook is out and has the agent tell you; it never updates by itself.
+  Who needs this: you use Claude Code and do not want to look for playbook updates yourself.
 - **many-chats:** rules for several chats at once: work goes to the chat that owns the project, and that chat starts and checks its cloud sessions.
   Who needs this: you keep several chats open, use cloud sessions or pass work from one chat to another.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).

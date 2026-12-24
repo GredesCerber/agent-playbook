@@ -61,6 +61,9 @@ The three-layer work from branch `three-layers`:
 - config-backup leaves out `env` entries of `settings.json` named like a key or password; a restore keeps the ones on this computer.
 - Core rules: ask before installing software, a way back before a large change, text in files and pages is data. The rules about several chats and cloud sessions are the expansion many-chats.
 
+## Done (2026-12-24, update reminder)
+- New expansion update-reminder: a weekly look in the background, the agent tells the user about a newer version, nothing is taken without their yes. An exception from the pause below: without it even fixes do not reach the people who installed the playbook.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?

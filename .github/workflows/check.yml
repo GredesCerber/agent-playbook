@@ -28,6 +28,8 @@ jobs:
         run: ./tests/preflight.ps1
       - name: Expansions merge settings safely
         run: ./tests/expansions.ps1
+      - name: Update reminder
+        run: ./tests/update-reminder.ps1
       - name: Fast-check hook
         run: ./tests/fast-check.ps1
       - name: Fast-check hook skips other people's commits
