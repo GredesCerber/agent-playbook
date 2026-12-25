@@ -71,6 +71,9 @@ The three-layer work from branch `three-layers`:
 - `expansions/blotfolk` installs an app from its own repository: version, address and SHA-256 are in `release.json`. A new version: check its release, change the three values, run `tests/blotfolk.ps1`. An exception from the pause below, by the owner's decision.
 - `tests/all-on.ps1` switches all expansions on together, in both orders and on top of the offered settings.
 
+## Done (2026-12-25, updates of skills and plugins)
+- update-reminder also names copied skills (`my/skill-sources.json`) and plugins that changed on GitHub; `sources.ps1` shows the difference and takes one file after a yes. Asked for by the owner during the pause below.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?

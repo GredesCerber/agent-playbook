@@ -37,7 +37,7 @@ Some expansions leave more behind:
 | blotfolk | `pwsh -File expansions/blotfolk/install.ps1 -Remove` deletes the app and its shortcut (close it first). Do this even if `list` shows it off. Its small file with numbers stays in `%LOCALAPPDATA%\Blotfolk`. |
 | config-backup | The private GitHub repository and the backup in it stay. See step 8. |
 | cleanup-mcp | Its log is `~/.claude/cleanup-mcp.log`. |
-| update-reminder | Delete `~/.agent-playbook/update-checked`. |
+| update-reminder | Delete `update-checked`, `sources-checked` and `plugins-told` in `~/.agent-playbook`. |
 | fast-check | Delete `~/.claude/stop-check.off` if you made it, and the `Edit(**/scripts/check.ps1)` entry in `permissions.ask` if you added it. |
 | wsl-ci | The tools stay in WSL (nvm, rustup, apt packages), and so does `~/dev/work` there. Remove them only if nothing else uses them. |
 

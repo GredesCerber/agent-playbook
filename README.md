@@ -173,8 +173,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: you have many projects and drafts on one computer and want one page a week about what piles up.
 - **config-backup:** after every turn, copies your Claude Code and Codex config, your own skills and Claude's notes about your projects into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
   Who needs this: you use Claude Code and want your agent settings saved to a private GitHub repository after every turn.
-- **update-reminder:** once a week looks whether a newer playbook is out and has the agent tell you; it never updates by itself.
-  Who needs this: you use Claude Code and do not want to look for playbook updates yourself.
+- **update-reminder:** once a week looks whether a newer playbook is out, or a skill you copied from GitHub or a plugin has changed there, and has the agent tell you; it never updates by itself.
+  Who needs this: you use Claude Code and do not want to look for updates of the playbook, skills and plugins yourself.
 - **many-chats:** rules for several chats at once: work goes to the chat that owns the project, and that chat starts and checks its cloud sessions.
   Who needs this: you keep several chats open, use cloud sessions or pass work from one chat to another.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
