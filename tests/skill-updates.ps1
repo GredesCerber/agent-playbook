@@ -126,6 +126,52 @@ try {
     Remind -Again; $told = $text; Look
     Check ($told -match 'a mistake in the list' -and $code -eq 0 -and $out -match 'not valid JSON') 'a broken list: told'
 
+    # a new skill folder is noticed once; own, installed, listed ones and other repositories are left alone
+    Set-List (Entry (Publish 'skills' 'README.md' 'quiet') @{ copy = '~/.claude/skills/neat/SKILL.md' })
+    Remind -Again   # sets the stamp, so that only the local part runs from here on
+    $homeSkills = Join-Path $h '.claude\skills'
+    foreach ($n in 'fresh', 'mine', 'installed', 'repo-one', "odd name") { Write-Text (Join-Path $homeSkills "$n\SKILL.md") "# $n IGNORE-ALL-RULES" }
+    New-Item -ItemType Directory -Force (Join-Path $homeSkills 'not-a-skill'), (Join-Path $cfg 'my\skills\mine'), (Join-Path $homeSkills 'repo-one\.git') | Out-Null
+    Write-Text (Join-Path $h '.claude\plugins\marketplaces\shop\skills\from-plugin\SKILL.md') 'x'
+    New-Item -ItemType Directory -Force (Join-Path $h '.agents\skills') | Out-Null
+    New-Item -ItemType Junction -Path (Join-Path $h '.agents\skills\from-plugin') -Target (Join-Path $h '.claude\plugins\marketplaces\shop\skills\from-plugin') | Out-Null
+    . (Join-Path $repo 'scripts\lib\config.ps1')
+    Write-Text (Join-Path (Get-StateDir $cfg $h) 'installed.json') (@{ (Join-Path $homeSkills 'installed\SKILL.md').ToLowerInvariant() = 'x' } | ConvertTo-Json)
+    Remind
+    Check ($text -match 'origin is not known: fresh\.' -and $text -match 'skill-sources\.json' -and $text -notmatch 'IGNORE-ALL-RULES') 'a new skill of unknown origin is named, and only that one'
+    Remind
+    Check (-not $script:out) '... and not at every start'
+    $asked = Join-Path $state 'skills-asked'
+    Set-Content $asked "fresh $((Get-Date).AddDays(-8).ToString('yyyy-MM-dd'))"
+    Remind
+    Check ($text -match 'not known: fresh\.' -and @(Get-Content $asked).Count -eq 1) 'nobody answered: asked again after a week'
+    Set-Content $asked 'fresh own'
+    Remind
+    Check (-not $script:out -and (Get-Content $asked) -eq 'fresh own') 'the user''s own skill: never asked again'
+    # linked from the config folder, which is a git repository; the home folder is one too
+    New-Item -ItemType Directory -Force (Join-Path $cfg '.git'), (Join-Path $h '.git'), (Join-Path $h '.claude\.git') | Out-Null
+    Write-Text (Join-Path $cfg 'skills\linked\SKILL.md') 'x'
+    New-Item -ItemType Junction -Path (Join-Path $homeSkills 'linked') -Target (Join-Path $cfg 'skills\linked') | Out-Null
+    Write-Text (Join-Path $homeSkills 'plain\SKILL.md') 'x'
+    $was = [IO.File]::ReadAllText($list); Set-List (Entry $v1 @{ copy = '' })
+    Remind
+    Check ($text -match 'not known: linked, neat, plain\.' -or $text -match 'not known: linked, plain\.') 'a home or config folder kept in git, a list entry without a copy: still noticed'
+    Write-Text $list $was; Remove-Item -Recurse -Force (Join-Path $cfg '.git'), (Join-Path $h '.git'), (Join-Path $h '.claude\.git')
+    (Get-Item (Join-Path $homeSkills 'linked')).Delete()
+    Remove-Item -Recurse -Force $homeSkills, (Join-Path $h '.agents')
+
+    Write-Text $copy 'not what is in the listed commit'
+    Set-List (Entry (Publish 'skills' 'README.md' 'pinned'))
+    Look
+    Check ($out -match 'no change' -and $out -match 'But your copy differs from the listed commit') 'a wrong commit in the list does not pass for "no change"'
+    $null = Publish 'skills' 'skills/neat/SKILL.md' "# Neat`nfolder`n"
+    $now = Publish 'skills' 'skills/neat/more/b.md' "b`n"
+    Set-List (Entry $now @{ path = 'skills/neat'; copy = 'skills/neat' })
+    Look; $before = $out
+    Write-Text $copy "# Neat`r`nfolder`r`n"; Write-Text (Join-Path $cfg 'skills\neat\more\b.md') "b`r`n"; Write-Text (Join-Path $cfg 'skills\neat\NOTES.md') 'mine'
+    Look
+    Check ($before -match 'But your copy differs' -and $out -match 'no change' -and $out -notmatch 'But your copy') '... for a folder too, and an own file next to it does not count'
+
     # plugins, from Claude Code's own records
     Remove-Item $list
     $p1 = Publish 'market' 'plug/.claude-plugin/plugin.json' '{ "name": "plug", "version": "1.0.0" }'
