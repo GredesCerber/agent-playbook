@@ -30,33 +30,26 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 function Test-Late { $Seconds -and $clock.Elapsed.TotalSeconds -ge $Seconds }   # -Seconds: start nothing new after that
 
 # One bare repository per address, without file contents: git fetches a file only when it is shown.
+# The newest commit is fetched, not asked for with ls-remote: that lists every branch and pull request first,
+# 10-15 s for a large repository, and sometimes GitHub does not answer in time.
 function Get-Repo([string]$url, [string]$ref = 'HEAD') {
     $key = "$url $ref"
     if (-not $repos[$key]) {
-        $line = if (-not (Test-Late)) { @(& git.exe -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 ls-remote -- $url $ref 2>$null)[0] }
-        $repos[$key] = @{ url = $url; tip = $(if ("$line" -match '^([0-9a-f]{40})\s') { $Matches[1] }); dir = $null; have = @() }
+        $r = $repos[$key] = @{ dir = (Join-Path $temp "$($repos.Count)"); url = $url; tip = $null }
+        New-Item -ItemType Directory -Force $r.dir | Out-Null
+        $null = Invoke-RepoGit $r init -q --bare
+        # written at once: four runs of git for every repository are slow on a busy computer
+        [IO.File]::AppendAllText((Join-Path $r.dir 'config'), "[remote `"origin`"]`n`turl = $url`n`tpromisor = true`n`tpartialclonefilter = blob:none`n")
+        if ((Get-Commit $r $ref) -eq 'ok') { $r.tip = "$(Invoke-RepoGit $r rev-parse FETCH_HEAD)" }
     }
     $repos[$key]
 }
 function Invoke-RepoGit($r) { & git.exe --no-pager -C $r.dir -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 @args 2>$null }
 # ok | lost (GitHub says it has no such commit) | unreachable
-function Get-Commits($r, [string[]]$commits) {
-    if (-not $r.dir) {
-        $r.dir = Join-Path $temp "$($repos.Count)-$([guid]::NewGuid().ToString('N').Substring(0, 6))"
-        New-Item -ItemType Directory -Force $r.dir | Out-Null
-        $null = Invoke-RepoGit $r init -q --bare
-        $null = Invoke-RepoGit $r remote add origin $r.url
-        $null = Invoke-RepoGit $r config remote.origin.promisor true
-        $null = Invoke-RepoGit $r config remote.origin.partialclonefilter blob:none
-    }
-    $missing = @($commits | Where-Object { $r.have -notcontains $_ })
-    if ($missing) {
-        if (Test-Late) { return 'unreachable' }
-        $said = & git.exe -C $r.dir -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 fetch -q --depth 1 --filter=blob:none origin @missing 2>&1 | Out-String
-        if ($LASTEXITCODE) { return $(if ($said -match 'not our ref|remote ref') { 'lost' } else { 'unreachable' }) }
-        $r.have += $missing
-    }
-    'ok'
+function Get-Commit($r, [string]$commit) {
+    if (Test-Late) { return 'unreachable' }
+    $said = & git.exe -C $r.dir -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 fetch -q --no-tags --depth 1 --filter=blob:none origin $commit 2>&1 | Out-String
+    if (-not $LASTEXITCODE) { 'ok' } elseif ($said -match 'not our ref|remote ref') { 'lost' } else { 'unreachable' }
 }
 # file (a regular one) | folder | other (a link, a submodule)
 function Get-Kind($r, [string]$commit, [string]$path) { switch -Regex ("$(Invoke-RepoGit $r ls-tree $commit -- $path)") { '^100(644|755) blob' { 'file' } '^040000 tree' { 'folder' } default { 'other' } } }
@@ -69,9 +62,8 @@ function Compare-Source($s) {
     elseif ($r.tip -eq $s.commit) { 'same' }
     elseif ($Changed -and -not $s.path) { 'changed' }   # the whole repository is the plugin: a new commit is a change, nothing to download
     else {
-        $got = Get-Commits $r $r.tip, $s.commit
-        if ($got -eq 'lost') { $got = Get-Commits $r $r.tip; if ($got -eq 'ok') { $got = 'lost' } else { $got = 'unreachable' } }
-        if ($got -ne 'unreachable') { $s.newId = Get-ObjectId $r $r.tip $s.path }
+        $got = Get-Commit $r $s.commit
+        $s.newId = Get-ObjectId $r $r.tip $s.path
         if ($got -eq 'ok') { $s.oldId = Get-ObjectId $r $s.commit $s.path }
         if ($got -eq 'unreachable') { $got } elseif (-not $s.newId) { 'gone' } elseif (-not $s.oldId) { 'lost' } elseif ($s.oldId -eq $s.newId) { 'same' } else { 'changed' }
     }

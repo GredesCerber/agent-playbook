@@ -173,6 +173,12 @@ try {
     Check ($late.Count -eq 4 -and -not ($late | Where-Object reached) -and $fast.Elapsed.TotalSeconds -lt 10) 'nothing new is started after -Seconds'
     Set-List (Entry $v1)
 
+    $now = Publish 'skills' 'README.md' 'more'
+    Set-List @((Entry $now), (Entry $v1 @{ name = 'silent'; repo = 'https://github.com/me/no1' }))
+    Remind -Again
+    Check (-not $script:out -and (Test-Tomorrow)) 'one of them did not answer, nothing to tell: tried again in a day'
+    Set-List (Entry $v1)
+
     # the playbook's own news goes first and alone; the skills follow at the next start
     foreach ($f in 'scripts/lib/config.ps1', 'expansions/update-reminder/sources.ps1', 'expansions/update-reminder/update-reminder.ps1') { $null = Publish 'playbook' $f ([IO.File]::ReadAllText((Join-Path $repo $f))) }
     $pb = Join-Path $root 'playbook'; git clone -q (Join-Path $hub 'me\playbook.git') $pb 2>$null

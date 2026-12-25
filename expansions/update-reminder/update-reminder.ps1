@@ -30,7 +30,7 @@ function Get-SourceNews {
     $withPlugins = Test-Due 'plugins-told' $PluginDays   # a busy plugin changes every day: once a month is enough
     Set-Stamp 'sources-checked' (Get-Date).AddDays(1 - $Days)   # offline or stopped half-way: tried again in a day, not at every start
     $all = @(& (Join-Path $PSScriptRoot 'sources.ps1') -Changed -Seconds 30 -NoPlugins:(-not $withPlugins) -TargetHome $TargetHome)
-    if ($all -and -not ($all | Where-Object reached)) { return }
+    if (($all | Where-Object { -not $_.reached }) -and -not ($all | Where-Object changed)) { return }   # someone did not answer and there is nothing to tell yet
     Set-Stamp 'sources-checked'
     $skills = @($all | Where-Object { $_.changed -and $_.kind -eq 'skill' }).name; $plugins = @($all | Where-Object { $_.changed -and $_.kind -eq 'plugin' }).name
     if ($plugins) { Set-Stamp 'plugins-told' }
