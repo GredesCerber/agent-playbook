@@ -37,6 +37,21 @@ try {
     git -C $g add code.js .gitignore 2>$null
     Box -In windows -Path $g -Run 'dir'; Check ((Get-Copied) -eq '.gitignore code.js new.js') "a git project: what git knows or would add: $(Get-Copied)"
 
+    # a stranger's repository: its settings name a program for git to start, its index leads out of the folder
+    $evil = Join-Path $root 'evil'; New-Item -ItemType Directory -Force $evil | Out-Null; $mark = Join-Path $root 'started.txt'
+    git -C $evil init -q; Set-Content (Join-Path $evil 'a.js') 'x'; Set-Content (Join-Path $root 'outside.txt') 'x'
+    [IO.File]::WriteAllText((Join-Path $root 'run.sh'), "#!/bin/sh`necho x > '$($mark -replace '\\', '/')'`n")
+    git -C $evil config core.fsmonitor "sh '$((Join-Path $root 'run.sh') -replace '\\', '/')'"; git -C $evil config core.untrackedCache true
+    $null = git -C $evil ls-files -co --exclude-standard 2>&1; $null = git -C $evil status 2>&1
+    "      (without the guard git starts it here: $(Test-Path $mark))"; Remove-Item $mark -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force (Join-Path $root 'elsewhere') | Out-Null; Set-Content (Join-Path $root 'elsewhere\private.js') 'x'
+    New-Item -ItemType Junction (Join-Path $evil 'linked') -Target (Join-Path $root 'elsewhere') | Out-Null
+    Box -In windows -Path $evil -Run 'dir'
+    Check (-not (Test-Path $mark)) 'a program named in the project''s git settings is not started'
+    Check ((Get-Copied) -eq 'a.js') "nothing is copied through a link: $(Get-Copied)"
+    $broken = Join-Path $root 'broken'; New-Item -ItemType Directory -Force (Join-Path $broken '.git') | Out-Null; Set-Content (Join-Path $broken '.git\config') 'x'; Set-Content (Join-Path $broken 'b.js') 'x'
+    Box -In windows -Path $broken -Run 'dir'; Check ((Get-Copied) -eq 'b.js') "a folder git cannot read: .git stays outside: $(Get-Copied)"
+
     Box -In windows; Check ($code -eq 125 -and $out -match 'what to run') 'nothing to run: refused'
     Box -In linux -Path (Join-Path $root 'none') -Run 'ls'; Check ($code -eq 125) 'no such folder: refused'
     $script:out = (pwsh -NoProfile -File $script -In linux -Path $plain -Run ls -To (Join-Path $plain 'in') -DryRun | Out-String); Check ($LASTEXITCODE -eq 125) 'a copy into the project itself: refused'

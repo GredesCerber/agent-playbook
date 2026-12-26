@@ -14,7 +14,7 @@
 | Good for | projects, scripts, tests; with `-Clean` on a bare Ubuntu | installers and Windows programs |
 | Starts in | seconds | about 10 seconds |
 | Tools inside | what WSL has: Node, Rust and so on; with `-Clean` none | only Windows itself |
-| Needs | WSL and one small package | Windows 11 24H2, Pro, Enterprise or Education |
+| Needs | WSL and one small package; `-Clean` needs bubblewrap 0.11, which Ubuntu 26.04 has and 24.04 has not | Windows 11 24H2, Pro, Enterprise or Education |
 
 ```powershell
 pwsh -File expansions/sandbox/sandbox.ps1 -In linux -Path C:\x\project -Run "npm test"
