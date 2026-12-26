@@ -59,3 +59,4 @@ try {
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 if ($failures.Count) { "`n$($failures.Count) FAILED"; exit 1 }
 "`nall ok"
+exit 0   # the last case is a refusal: GitHub would take its exit code for the result of this file
