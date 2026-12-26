@@ -213,6 +213,7 @@ Parts of the same working setup that depend on your machine or accounts, so they
 - **Generic in public, personal in private.** The playbook holds the method; your config folder holds your values, map and history.
 - **State lives in the repository, not in a chat.** `AGENTS.md` + `docs/STATUS.md` let any session (Claude, Codex or Antigravity, today or next month) pick up a project without the old conversation.
 - **A report is a claim.** Subagent output is checked against the diff or the command output before the user hears "done".
+- **Findings do not get lost.** A subagent does not fix what is outside its task, it reports it; the main chat fixes the small ones in files it already changes, writes the rest into `docs/STATUS.md` where it may change that file (never a security hole of a public repository) and tells the user.
 - **The user approves; the agent checks.** Risky actions need an explicit "yes", while tests and checks run without asking, and their evidence goes into the report.
 - **What really stops an agent.** The rules are text: they tell the agent to ask, and it can still slip. If you merged the offered settings, Claude Code itself also stops before the listed commands (force-push, `gh pr merge`, `git clean`, a production deploy and others, see `examples/settings.snippet.json`). Deleting files, a plain `git push` and everything in Codex and Antigravity rest on the rules alone.
 

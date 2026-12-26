@@ -22,3 +22,4 @@ Report (at most ~400 words; never drop decisive contrary evidence to fit):
 - **Inferred:** conclusions not directly quoted, each with the reasoning in one line.
 - **Coverage:** what you read in full, what you only searched, and the search patterns used.
 - **Not found / not checked:** what is missing and where you looked.
+- **Noticed on the way:** only if you came across a problem outside the question: what, where, how serious. Do not go looking for more.
