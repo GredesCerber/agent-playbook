@@ -40,6 +40,7 @@ Some expansions leave more behind:
 | update-reminder | Delete `update-checked`, `sources-checked`, `plugins-told` and `skills-asked` in `~/.agent-playbook`. |
 | dispatcher | Delete the folder `dispatcher-chats` in `~/.agent-playbook`. |
 | fast-check | Delete `~/.claude/stop-check.off` if you made it, and the `Edit(**/scripts/check.ps1)` entry in `permissions.ask` if you added it. |
+| sandbox | Copies and logs are in `agent-sandbox` in your temp folder: delete it. The bare Ubuntu is `~/.local/share/agent-sandbox` inside WSL. Windows Sandbox, WSL and bubblewrap stay switched on. |
 | wsl-ci | The tools stay in WSL (nvm, rustup, apt packages), and so does `~/dev/work` there. Remove them only if nothing else uses them. |
 
 ## 2. Agents and skills

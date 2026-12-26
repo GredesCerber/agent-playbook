@@ -40,6 +40,8 @@ jobs:
         run: ./tests/fast-check-foreign.ps1
       - name: Dispatcher chat
         run: ./tests/dispatcher.ps1
+      - name: Sandbox
+        run: ./tests/sandbox.ps1
       - name: Weekly report
         run: ./tests/weekly-report.ps1
       - name: Backup guards

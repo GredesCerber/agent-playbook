@@ -169,6 +169,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: your projects have tests and you want Claude Code to run them before it says it is done.
 - **wsl-ci:** runs a project's full CI on a clean copy of a commit inside WSL before you push, plus a WSL toolchain installer (`-Check`, `-Update`).
   Who needs this: your project's CI runs on Linux and you want to run it on your computer before you push.
+- **sandbox** (Windows): starts a copy of a project or program on a bare Linux (WSL) or in a throwaway Windows (Windows Sandbox), so you see what it is missing; also keeps a stranger's code away from your disk and network.
+  Who needs this: you give your projects to other people and want to see them start on a clean computer, or you try other people's code.
 - **weekly-report:** a weekly Markdown report: old drafts to clean (moved to a trash folder only with -Apply), big build folders, unpushed projects, Codex instruction size, GitHub Actions minutes.
   Who needs this: you have many projects and drafts on one computer and want one page a week about what piles up.
 - **config-backup:** after every turn, copies your Claude Code and Codex config, your own skills and Claude's notes about your projects into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.

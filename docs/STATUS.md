@@ -85,6 +85,9 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-26, blotfolk is no longer an expansion)
 - `expansions/blotfolk` is gone, by the owner's decision: it did not change how agents work, and every version of the app needed a pull request here. The app lives in its own repository.
 
+## Done (2026-12-26, sandbox)
+- New expansion sandbox: a copy of a project runs in Linux behind bubblewrap (WSL), on a bare Ubuntu with `-Clean`, or in Windows Sandbox, without network by default. CI checks the copy and the prepared start; real runs of all three were checked by hand. Asked for by the owner during the pause below.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?
