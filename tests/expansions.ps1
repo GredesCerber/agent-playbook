@@ -183,7 +183,7 @@ try {
 
     Add-Content (Join-Path $cfg 'expansions.txt') 'backup'
     $out = Exp list
-    Check ($out -match 'config-backup' -and $out -notmatch 'MISSING') 'an old ''backup'' entry is read as config-backup'
+    Check ($out -match 'config-backup' -and $out -cnotmatch 'MISSING') 'an old ''backup'' entry is read as config-backup'
     & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $homeDir -Target claude | Out-Null
     Check ($LASTEXITCODE -eq 0) 'deploy accepts the old name backup'
 
