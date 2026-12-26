@@ -80,6 +80,9 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-26, dispatcher)
 - New expansion dispatcher: one chat of the user's choice passes work to the projects' chats. Its role text goes only to that chat; a hook stops subagents that do work there unless the user's own words say "do it here". Checked live: without the role a "yes, compare them" was built on the spot, with it the chat wrote a brief for the project's chat. Asked for by the owner during the pause below; it stays apart from the core and from many-chats.
 
+## Done (2026-12-26, ECC in its latest version)
+- The ecc expansion is no longer pinned to one commit and has auto-update on, by the owner's decision: with the pin nobody heard about updates (update-reminder skips a pinned marketplace). The risk and the way to pin are in its README.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?

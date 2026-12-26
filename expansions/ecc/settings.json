@@ -3,9 +3,9 @@
     "ecc": {
       "source": {
         "source": "git",
-        "url": "https://github.com/affaan-m/ECC.git",
-        "ref": "794513ac4b188d2bca645a9e44e258c89c8ba92e"
-      }
+        "url": "https://github.com/affaan-m/ECC.git"
+      },
+      "autoUpdate": true
     }
   },
   "enabledPlugins": {
