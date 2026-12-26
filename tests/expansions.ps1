@@ -181,6 +181,13 @@ try {
     Check ($out -notmatch 'enable many-chats' -and (Get-Content $rulesFile -Raw) -match '## Many chats at once') 'with many-chats on the rules are there and nothing is said'
     $null = Exp disable many-chats
 
+    $was = Get-Content (Join-Path $cfg 'expansions.txt') -Raw
+    Add-Content (Join-Path $cfg 'expansions.txt') 'gone-one'
+    Check ((Deploy) -match 'disable gone-one') 'an expansion taken out of the playbook: the deploy says what to run'
+    $out = Exp disable gone-one
+    Check ($script:code -eq 0 -and (Get-Content (Join-Path $cfg 'expansions.txt') -Raw) -eq $was) 'and that works: only its line is gone'
+    $out = Exp disable never-there; Check ($script:code -ne 0) 'a name that was never on is refused'
+
     Add-Content (Join-Path $cfg 'expansions.txt') 'backup'
     $out = Exp list
     Check ($out -match 'config-backup' -and $out -notmatch 'MISSING') 'an old ''backup'' entry is read as config-backup'
