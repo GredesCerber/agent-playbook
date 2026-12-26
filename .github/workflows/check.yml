@@ -38,6 +38,8 @@ jobs:
         run: ./tests/fast-check.ps1
       - name: Fast-check hook skips other people's commits
         run: ./tests/fast-check-foreign.ps1
+      - name: Dispatcher chat
+        run: ./tests/dispatcher.ps1
       - name: Blotfolk installer
         run: ./tests/blotfolk.ps1
       - name: Weekly report
