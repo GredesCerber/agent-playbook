@@ -177,6 +177,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: you use Claude Code and do not want to look for updates of the playbook, skills and plugins yourself.
 - **many-chats:** rules for several chats at once: work goes to the chat that owns the project, and that chat starts and checks its cloud sessions.
   Who needs this: you keep several chats open, use cloud sessions or pass work from one chat to another.
+- **dispatcher** (Claude Code): turns one chat you choose into the one you talk to about everything: it passes each request to the project's own chat and brings back the result. A hook stops it from starting subagents that would do the project's work there. Other chats do not change.
+  Who needs this: you run several projects in separate chats and your main chat keeps doing their work itself.
 - **advisor-checkpoints:** turns the soft advisor rule into fixed checkpoints (before big plans, after a failed fix, before a large change is called done).
   Who needs this: your agent skips the advisor and you want it consulted at fixed points.
 - **blotfolk** (Windows): installs [Blotfolk](https://github.com/GredesCerber/blotfolk), an app from its own repository where your subagents are pixel creatures in an office or a D&D guild hall: who works on what, who failed, which chat waits for you. One pinned version, checked by SHA-256; it reads the transcripts and has no network code.

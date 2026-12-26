@@ -74,6 +74,9 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-25, updates of skills and plugins)
 - update-reminder also names copied skills (`my/skill-sources.json`) and plugins that changed on GitHub; `sources.ps1` shows the difference and takes one file after a yes. Asked for by the owner during the pause below.
 
+## Done (2026-12-26, dispatcher)
+- New expansion dispatcher: one chat of the user's choice passes work to the projects' chats. Its role text goes only to that chat; a hook stops subagents that do work there unless the user's own words say "do it here". Checked live: without the role a "yes, compare them" was built on the spot, with it the chat wrote a brief for the project's chat. Asked for by the owner during the pause below; it stays apart from the core and from many-chats.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?
