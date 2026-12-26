@@ -176,9 +176,9 @@ try {
     Remove-Item $list
     $p1 = Publish 'market' 'plug/.claude-plugin/plugin.json' '{ "name": "plug", "version": "1.0.0" }'
     $claude = Join-Path $h '.claude'; $clone = Join-Path $claude 'plugins\marketplaces\shop'
-    function Set-Plugin([hashtable]$source, [string]$commit, [bool]$on = $true) {
-        Write-Text (Join-Path $claude 'settings.json') (@{ enabledPlugins = @{ 'plug@shop' = $on } } | ConvertTo-Json -Depth 5)
-        Write-Text (Join-Path $claude 'plugins\installed_plugins.json') (@{ version = 2; plugins = @{ 'plug@shop' = @(@{ scope = 'project'; gitCommitSha = '1' * 40 }, @{ scope = 'user'; gitCommitSha = $commit }) } } | ConvertTo-Json -Depth 6)
+    function Set-Plugin([hashtable]$source, [string]$commit, [bool]$on = $true, [bool]$auto = $false, [string]$version = '1.0.0') {
+        Write-Text (Join-Path $claude 'settings.json') (@{ enabledPlugins = @{ 'plug@shop' = $on }; extraKnownMarketplaces = @{ shop = @{ source = $source; autoUpdate = $auto } } } | ConvertTo-Json -Depth 5)
+        Write-Text (Join-Path $claude 'plugins\installed_plugins.json') (@{ version = 2; plugins = @{ 'plug@shop' = @(@{ scope = 'project'; gitCommitSha = '1' * 40 }, @{ scope = 'user'; gitCommitSha = $commit; version = $version }) } } | ConvertTo-Json -Depth 6)
         Write-Text (Join-Path $claude 'plugins\known_marketplaces.json') (@{ shop = @{ source = $source; installLocation = $clone } } | ConvertTo-Json -Depth 5)
         Remove-Item (Join-Path $state 'plugins-told') -ErrorAction SilentlyContinue
     }
@@ -195,7 +195,17 @@ try {
     Check (-not $out) '... once in 30 days, not every week'
     Look
     Check ($out -match 'A\s+plug/skill\.md' -and $out -match 'plugin uninstall plug@shop' -and $out -match 'would do nothing') 'the same version number: the look says to install it again'
+    Set-Plugin $source $p1 $true $true; Remind -Again
+    Check ($text -match 'plugins: plug\)') 'auto-update is on, the code changed without a new version number: named, Claude Code would not notice'
     $null = Publish 'market' 'plug/.claude-plugin/plugin.json' '{ "name": "plug", "version": "1.1.0" }'
+    # the number stands only in the marketplace's own list
+    $null = Publish 'market' 'plug/.claude-plugin/plugin.json' '{ "name": "plug" }'; $null = Publish 'market' '.claude-plugin/marketplace.json' '{ "name": "shop", "plugins": [ { "name": "plug", "source": "./plug", "version": "1.0.0" } ] }'
+    Set-Plugin $source $p1 $true $true; Remind -Again
+    Check ($text -match 'plugins: plug\)') '... the same when only the marketplace names the number'
+    $null = Publish 'market' 'plug/.claude-plugin/plugin.json' '{ "name": "plug", "version": "1.1.0" }'
+    Set-Plugin $source $p1 $true $true; Remind -Again; $quiet = -not $out; Look
+    Check ($quiet -and $out -match 'takes it by itself' -and $out -notmatch 'plugin uninstall') 'auto-update is on and the number is new: silent, the look says why'
+    Set-Plugin $source $p1
     Look
     Check ($out -match 'claude plugin update plug@shop' -and $out -notmatch 'uninstall') 'a new version number: the look says to update'
     $one = Join-Path $clone '.claude-plugin\marketplace.json'; $was = [IO.File]::ReadAllText($one); Write-Text $one $was.Replace('./plug"', './"')

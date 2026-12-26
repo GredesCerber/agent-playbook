@@ -35,7 +35,7 @@ A skill is an instruction to your agent, so a change by someone else changes how
 
 ## Plugins
 
-Nothing to list: Claude Code's own records are read. A changed plugin is mentioned at most once in 30 days, because some change every day. The look shows the changed files and the commands to update; the script never runs them. Not checked: plugins switched off or installed for one project only, a marketplace pinned to one commit (the playbook's `ecc` expansion does that), one that updates itself, and anything not on github.com.
+Nothing to list: Claude Code's own records are read. A changed plugin is mentioned at most once in 30 days, because some change every day. The look shows the changed files and the commands to update; the script never runs them. Not checked: plugins switched off or installed for one project only, a marketplace pinned to one commit, Claude Code's own, and anything not on github.com. With auto-update on (the playbook's `ecc` expansion) Claude Code takes every new version number by itself; you hear only about a change that came without one.
 
 **Works in Claude Code only.** In Codex or Antigravity ask from time to time: "check agent-playbook for updates with scripts/update.ps1, explain what would change and ask me".
 
