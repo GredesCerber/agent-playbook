@@ -178,7 +178,7 @@ $keep = $false
 try {
     $as = 'System'
     if ($Show) {
-        $null = & wsb.exe connect --id $id
+        Start-Process wsb.exe -ArgumentList "connect --id $id" -WindowStyle Hidden   # with & it waits until the window closes
         $as = 'ExistingLogin'
         for ($i = 0; $i -lt 45; $i++) { $null = & wsb.exe exec --id $id -r $as -c 'cmd.exe /c exit 0' 2>&1; if (-not $LASTEXITCODE) { break }; Start-Sleep 2 }
         $keep = $true
