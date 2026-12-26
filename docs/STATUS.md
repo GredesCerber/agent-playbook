@@ -95,6 +95,7 @@ The three-layer work from branch `three-layers`:
 
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
+- `restore.ps1 -TargetHome <test home>` with the config folder in use rewrites the home paths inside that folder (`my/setup.md`, the projects map, `fast-check-allow.txt`). It should refuse, or work on a copy.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?
 - wsl-setup.ps1: create the Linux user, or print the exact command for it.
 - Write a generic walkthrough skill: go through a product as a first-time user of a given role.
