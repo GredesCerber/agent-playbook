@@ -82,7 +82,7 @@ try {
         $plain = Canon $settings
         $out = Exp enable ecc
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable
-        Check ($script:code -eq 0 -and $s.enabledPlugins['ecc@ecc'] -eq $true -and $s.extraKnownMarketplaces.ecc.source.ref -match '^[0-9a-f]{40}$' -and $s.env.ECC_HOOK_PROFILE -eq 'standard' -and $s.skillListingBudgetFraction -eq 0.02) "ecc on a file without those keys sets them, pinned to a full SHA (exit $script:code)"
+        Check ($script:code -eq 0 -and $s.enabledPlugins['ecc@ecc'] -eq $true -and -not $s.extraKnownMarketplaces.ecc.source.ref -and $s.extraKnownMarketplaces.ecc.autoUpdate -eq $true -and $s.env.ECC_HOOK_PROFILE -eq 'standard' -and $s.skillListingBudgetFraction -eq 0.02) "ecc on a file without those keys sets them, the latest version with auto-update (exit $script:code)"
         $out = Exp disable ecc
         Check ((Canon $settings) -eq $plain) 'ecc off removes the keys it created'
 
@@ -180,6 +180,13 @@ try {
     $out = Deploy
     Check ($out -notmatch 'enable many-chats' -and (Get-Content $rulesFile -Raw) -match '## Many chats at once') 'with many-chats on the rules are there and nothing is said'
     $null = Exp disable many-chats
+
+    $was = Get-Content (Join-Path $cfg 'expansions.txt') -Raw
+    Add-Content (Join-Path $cfg 'expansions.txt') 'gone-one'
+    Check ((Deploy) -match 'disable gone-one') 'an expansion taken out of the playbook: the deploy says what to run'
+    $out = Exp disable gone-one
+    Check ($script:code -eq 0 -and (Get-Content (Join-Path $cfg 'expansions.txt') -Raw) -eq $was) 'and that works: only its line is gone'
+    $out = Exp disable never-there; Check ($script:code -ne 0) 'a name that was never on is refused'
 
     Add-Content (Join-Path $cfg 'expansions.txt') 'backup'
     $out = Exp list

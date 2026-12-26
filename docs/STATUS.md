@@ -67,8 +67,7 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-24, reports)
 - Core rule: when the playbook itself gets in the way, the agent offers to report it as an issue and sends only the text the user approved. An issue template.
 
-## Done (2026-12-24, blotfolk and all expansions together)
-- `expansions/blotfolk` installs an app from its own repository: version, address and SHA-256 are in `release.json`. A new version: check its release, change the three values, run `tests/blotfolk.ps1`. An exception from the pause below, by the owner's decision.
+## Done (2026-12-24, all expansions together)
 - `tests/all-on.ps1` switches all expansions on together, in both orders and on top of the offered settings.
 
 ## Done (2026-12-25, updates of skills and plugins)
@@ -79,6 +78,12 @@ The three-layer work from branch `three-layers`:
 
 ## Done (2026-12-26, dispatcher)
 - New expansion dispatcher: one chat of the user's choice passes work to the projects' chats. Its role text goes only to that chat; a hook stops subagents that do work there unless the user's own words say "do it here". Checked live: without the role a "yes, compare them" was built on the spot, with it the chat wrote a brief for the project's chat. Asked for by the owner during the pause below; it stays apart from the core and from many-chats.
+
+## Done (2026-12-26, ECC in its latest version)
+- The ecc expansion is no longer pinned to one commit and has auto-update on, by the owner's decision: with the pin nobody heard about updates (update-reminder skips a pinned marketplace). The risk and the way to pin are in its README.
+
+## Done (2026-12-26, blotfolk is no longer an expansion)
+- `expansions/blotfolk` is gone, by the owner's decision: it did not change how agents work, and every version of the app needed a pull request here. The app lives in its own repository.
 
 ## Done (2026-12-26, sandbox)
 - New expansion sandbox: a copy of a project runs in Linux behind bubblewrap (WSL), on a bare Ubuntu with `-Clean`, or in Windows Sandbox, without network by default. CI checks the copy and the prepared start; real runs of all three were checked by hand. Asked for by the owner during the pause below.
