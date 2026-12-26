@@ -88,8 +88,14 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-26, sandbox)
 - New expansion sandbox: a copy of a project runs in Linux behind bubblewrap (WSL), on a bare Ubuntu with `-Clean`, or in Windows Sandbox, without network by default. CI checks the copy and the prepared start; real runs of all three were checked by hand. Asked for by the owner during the pause below.
 
+## Done (2026-12-26, defects found by a review of all add-ons)
+- update-reminder checks plugins with auto-update too: a change without a new version number is named, a new number is left to Claude Code.
+- fast-check: a check over 2 minutes is not repeated every turn (an hour, then a day), the agent of each chat hears once that nothing was checked, two chats in one folder do not run it together. On one computer 44 turns had waited 2 minutes for nothing.
+- One rule for the full CI: public repository in GitHub Actions, private one in WSL.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
+- `restore.ps1 -TargetHome <test home>` with the config folder in use rewrites the home paths inside that folder (`my/setup.md`, the projects map, `fast-check-allow.txt`). It should refuse, or work on a copy.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?
 - wsl-setup.ps1: create the Linux user, or print the exact command for it.
 - Write a generic walkthrough skill: go through a product as a first-time user of a given role.

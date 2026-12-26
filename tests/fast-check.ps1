@@ -71,6 +71,35 @@ try {
     Set-Content (Join-Path $listedRepo 'src\a.txt') 'good'
     Check ((Hook $listedRepo $true) -eq 0) 'fixed: exits 0'
 
+    # another chat edits a file while the check runs: what was checked is not what is there now
+    $race = New-Repo 'race' '$a = Join-Path $PSScriptRoot ''..\src\a.txt''; if ((Get-Content $a -Raw).Trim() -eq ''bad'') { exit 1 }; Set-Content $a ''bad''; exit 0'
+    Add-Content (Join-Path $cfg 'fast-check-allow.txt') $race
+    $c = Hook $race; $c2 = Hook $race
+    Check ($c -eq 0 -and $c2 -eq 2) 'a file changed during the run: the new state is not taken for checked'
+
+    # a check that is too slow: stopped once, then left alone, and the agent of each chat hears it
+    $slow = New-Repo 'slow' 'Add-Content (Join-Path $PSScriptRoot ''..\ran.log'') ''x''; Start-Sleep 60'; Set-Content (Join-Path $slow '.gitignore') 'ran.log'
+    Add-Content (Join-Path $cfg 'fast-check-allow.txt') $slow
+    function Get-Runs { @(Get-Content (Join-Path $slow 'ran.log') -ErrorAction SilentlyContinue).Count }
+    $repoState = Join-Path ([IO.Path]::GetTempPath()) "agent-playbook-stop-check\repo-$([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath("$(git -C $slow rev-parse --show-toplevel)").ToLowerInvariant()))).Substring(0, 16)).json"
+    $env:AGENT_PLAYBOOK_TEST_TIMEOUT = '15000'
+    try {
+        $c = Hook $slow; Check ($c -eq 2 -and $script:out -match 'NOTHING was checked' -and (Get-Runs) -eq 1) 'over the time limit: stopped, the agent hears that nothing was checked'
+        Set-Content (Join-Path $slow 'src\a.txt') 'two'
+        $c = Hook $slow $true; Check ($c -eq 0 -and -not $script:out.Trim() -and (Get-Runs) -eq 1) 'the next turn does not wait again, and is not told again'
+        $c = Hook $slow $false 's2'; Check ($c -eq 2 -and (Get-Runs) -eq 1) 'another chat is told too, without a run'
+        $v = Get-Content $repoState -Raw | ConvertFrom-Json; $first = $v.hours; $v.at = (Get-Date).AddHours(-2).ToString('o'); $v | ConvertTo-Json | Set-Content $repoState
+        $null = Hook $slow $false 's3'; Check ($first -eq 1 -and (Get-Runs) -eq 2 -and (Get-Content $repoState -Raw | ConvertFrom-Json).hours -eq 24) 'an hour later it is tried again; slow again: a day'
+        Add-Content (Join-Path $slow 'scripts\check.ps1') '# edited, not faster'
+        $n = Get-Runs; $c = Hook $slow $true 's3'; Check ($c -eq 0 -and (Get-Runs) -eq $n + 1) 'check.ps1 was edited and is still slow: the turn ends'
+        Set-Content (Join-Path $slow 'scripts\check.ps1') 'exit 0'
+        $c = Hook $slow $false 's3'; Check ($c -eq 0 -and (Get-Content $repoState -Raw | ConvertFrom-Json).ok) 'check.ps1 was made faster: it runs at once'
+        Set-Content (Join-Path $slow 'src\a.txt') 'three'
+        $busy = [IO.FileStream]::new(($repoState -replace 'repo-([0-9A-F]+)\.json$', '$1.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try { $c = Hook $slow $false 's4' } finally { $busy.Dispose() }
+        Check ($c -eq 0 -and $script:out -match 'another chat is running') 'another chat checks the same folder: not started twice'
+    } finally { Remove-Item Env:AGENT_PLAYBOOK_TEST_TIMEOUT; Remove-Item $repoState, ($repoState -replace 'repo-([0-9A-F]+)\.json$', '$1.lock') -ErrorAction SilentlyContinue }
+
     Check ((Hook $root) -eq 0) 'not a git folder: nothing runs'
     New-Item -ItemType Directory -Force (Join-Path $homeDir '.claude') | Out-Null
     Set-Content (Join-Path $homeDir '.claude\stop-check.off') ''

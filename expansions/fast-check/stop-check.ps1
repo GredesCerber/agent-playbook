@@ -12,10 +12,13 @@
 #   since a formatter in the check may change files). The same tree is never checked twice.
 # - Fail: exit 2 with the output tail on stderr; Claude Code feeds it back and the agent continues.
 #   At most 3 attempts per chain (a chain starts at a turn the user began: stop_hook_active false).
-# - Never blocks on a timeout (2 min) or on its own errors: it says so and lets the turn end.
+# - Too slow (2 min): stopped and left alone for an hour, the second time in a row for a day, or until check.ps1
+#   changes: else every turn would wait 2 minutes for nothing. The agent of each chat hears once that nothing was checked.
+# - Two chats in one folder: only one runs the check at a time.
+# - Never blocks on its own errors: it says so and lets the turn end.
 $ErrorActionPreference = 'Stop'
 $MaxAttempts = 3
-$TimeoutMs = 120000
+$TimeoutMs = if ($env:AGENT_PLAYBOOK_TEST_TIMEOUT) { [int]$env:AGENT_PLAYBOOK_TEST_TIMEOUT } else { 120000 }
 $homeDir = if ($env:AGENT_PLAYBOOK_TEST_HOME) { $env:AGENT_PLAYBOOK_TEST_HOME } else { $HOME }   # tests only
 
 function Say([string]$msg) { [Console]::Out.WriteLine((@{ systemMessage = $msg } | ConvertTo-Json -Compress)); exit 0 }
@@ -105,23 +108,36 @@ try {
         Say "stop-check: check skipped, this branch holds commits that were not made on this computer and are not on origin (first: $($foreign.Substring(0, 7))), for example a pull request from a fork. Running scripts/check.ps1 would run that code. Read the changes first, then run the check yourself if you trust them."
     }
 
+    $checkId = (Get-FileHash -LiteralPath $check).Hash
+    function Stop-Slow([string]$what) {
+        if ($sess.slow -eq $checkId -or ($in.stop_hook_active -and $sess.slow)) { exit 0 }   # the second: check.ps1 was edited and is still slow
+        $sess | Add-Member slow $checkId -Force; $sess | ConvertTo-Json | Set-Content $sessFile
+        [Console]::Error.WriteLine("$what NOTHING was checked, and the hook leaves this project alone for a while (an hour, then a day) or until scripts/check.ps1 changes. If you changed code: run the check yourself in the background and wait for it before you say done, or say plainly that it was not checked. Offer the user to make the check faster (under 2 minutes).")
+        exit 2
+    }
+    if ($verdict.slow -eq $checkId -and $verdict.at -and ((Get-Date) - [datetime]$verdict.at).TotalHours -lt $verdict.hours) { Stop-Slow 'scripts/check.ps1 takes over 2 minutes here.' }
+
     $key = Get-TreeKey
     if ($key -eq $verdict.key) {
         if ($verdict.ok) { exit 0 }
         Say "stop-check: scripts/check.ps1 already failed on this exact code and nothing changed since; not rerun."
     }
 
+    try { $lock = [IO.FileStream]::new((Join-Path $stateDir "$repoId.lock"), 'OpenOrCreate', 'ReadWrite', 'None', 1, [IO.FileOptions]::DeleteOnClose) }
+    catch { Say 'stop-check: another chat is running scripts/check.ps1 in this folder right now; not started a second time, so this turn was not checked.' }
     $log = Join-Path $stateDir "$repoId.log"; $errLog = "$log.err"
     $proc = Start-Process pwsh -ArgumentList '-NoProfile', '-NonInteractive', '-File', "`"$check`"" -WorkingDirectory $root `
         -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
     if (-not $proc.WaitForExit($TimeoutMs)) {
         try { $proc.Kill($true) } catch {}
-        Say "stop-check: scripts/check.ps1 ran over 2 minutes and was stopped; not checked. Make it faster."
+        @{ slow = $checkId; at = (Get-Date -Format o); hours = ($verdict.slow -eq $checkId ? 24 : 1) } | ConvertTo-Json | Set-Content $repoFile
+        Stop-Slow 'scripts/check.ps1 ran over 2 minutes and was stopped.'
     }
     $code = $proc.ExitCode
     $tail = @((Get-Content $log -ErrorAction SilentlyContinue) + (Get-Content $errLog -ErrorAction SilentlyContinue)) | Select-Object -Last 40
     $after = Get-TreeKey
-    @{ key = $after; ok = ($code -eq 0) } | ConvertTo-Json | Set-Content $repoFile
+    # files changed during the run (another chat, a formatter): the verdict belongs to no tree, the next turn runs it again
+    @{ key = ($after -eq $key ? $after : ''); ok = ($code -eq 0) } | ConvertTo-Json | Set-Content $repoFile
 
     $touched = @(& git -C $root diff --name-only HEAD 2>$null) -contains 'scripts/check.ps1'
     $warn = if ($touched) { ' Note: scripts/check.ps1 itself was changed in this tree; the user should look at that change.' } else { '' }
