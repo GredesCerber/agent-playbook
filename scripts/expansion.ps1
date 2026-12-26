@@ -54,7 +54,15 @@ if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an exp
 $resolved = Resolve-ExpansionName $Name
 if ($resolved -ne $Name) { "note: '$Name' is now '$resolved'"; $Name = $resolved }
 $dir = Join-Path $expRoot $Name
-if (-not (Test-Path $dir)) { "STOP - no expansion '$Name' in $expRoot."; exit 1 }
+if (-not (Test-Path $dir)) {
+    # taken out of the playbook while the user had it on: the list must let go of it, or no later deploy works
+    if ($Action -eq 'disable' -and (Get-Enabled) -contains $Name) {
+        Save-Enabled @(Get-Enabled | Where-Object { $_ -ne $Name })
+        "$(if ($DryRun) { 'would be' } else { 'now' }) off: $Name (it is no longer in the playbook; docs/UNINSTALL.md says what it may have left)"
+        exit 0
+    }
+    "STOP - no expansion '$Name' in $expRoot."; exit 1
+}
 $dirFwd = (Get-FullPath $dir) -replace '\\', '/'
 
 # The expansion's settings fragment with the placeholder filled in, or $null.
@@ -169,10 +177,6 @@ if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
 }
 if ($Action -eq 'enable' -and -not $DryRun) {
     'It works almost out of the box. Use it in real work for a while and tune what gets in the way: settings in ~/.claude/settings.json (disable leaves values you changed alone), rules in my/rules.md or my/rules.claude.md (they come after and win). Its README lists the usual knobs.'
-}
-if (Test-Path (Join-Path $dir 'install.ps1')) {
-    if ($Action -eq 'enable') { "It needs a program that is NOT installed yet. Show the user its README, and after their yes run: pwsh -File expansions/$Name/install.ps1" }
-    else { "Its program stays until you run: pwsh -File expansions/$Name/install.ps1 -Remove" }
 }
 if (Test-Path (Join-Path $dir 'rules.md')) {
     "This expansion has rules: run scripts/deploy-instructions.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) them."

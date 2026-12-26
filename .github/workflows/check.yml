@@ -40,8 +40,6 @@ jobs:
         run: ./tests/fast-check-foreign.ps1
       - name: Dispatcher chat
         run: ./tests/dispatcher.ps1
-      - name: Blotfolk installer
-        run: ./tests/blotfolk.ps1
       - name: Weekly report
         run: ./tests/weekly-report.ps1
       - name: Backup guards

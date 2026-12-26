@@ -67,8 +67,7 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-24, reports)
 - Core rule: when the playbook itself gets in the way, the agent offers to report it as an issue and sends only the text the user approved. An issue template.
 
-## Done (2026-12-24, blotfolk and all expansions together)
-- `expansions/blotfolk` installs an app from its own repository: version, address and SHA-256 are in `release.json`. A new version: check its release, change the three values, run `tests/blotfolk.ps1`. An exception from the pause below, by the owner's decision.
+## Done (2026-12-24, all expansions together)
 - `tests/all-on.ps1` switches all expansions on together, in both orders and on top of the offered settings.
 
 ## Done (2026-12-25, updates of skills and plugins)
@@ -82,6 +81,9 @@ The three-layer work from branch `three-layers`:
 
 ## Done (2026-12-26, ECC in its latest version)
 - The ecc expansion is no longer pinned to one commit and has auto-update on, by the owner's decision: with the pin nobody heard about updates (update-reminder skips a pinned marketplace). The risk and the way to pin are in its README.
+
+## Done (2026-12-26, blotfolk is no longer an expansion)
+- `expansions/blotfolk` is gone, by the owner's decision: it did not change how agents work, and every version of the app needed a pull request here. The app lives in its own repository.
 
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
