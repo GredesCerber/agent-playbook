@@ -22,6 +22,7 @@ Two files per project, both in the repository:
 Rewrite `docs/STATUS.md` so it is true now (do not append a diary):
 - Updated: date and agent (Claude / Codex).
 - Goal, In progress (branch, PR as links, who), Done since last update (short), Decisions (date - decision - why), Next steps (ordered), Open questions, Gotchas.
+- Defects noticed on the way stay under Next steps or Open questions until they are fixed or the user dismisses them.
 - Move durable rules you discovered into `AGENTS.md` instead.
 - While the work has an open pull request, put the status update into it, worded so that it is true after the merge. No separate pull request only for the status.
 - Never write secrets, tokens, `.env` values or private chat content.
