@@ -19,3 +19,4 @@ Report (at most ~200 words; never drop a decisive quote to fit):
 - **Answer:** 1-3 sentences.
 - **Evidence:** short verbatim quotes (2 lines or less), each with path:line.
 - **Not found:** what you searched for (patterns, folders) and did not find.
+- **Noticed on the way:** only if you came across a problem outside the question: what, where. Do not go looking for more.

@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-24, Claude Code
+Updated: 2026-12-26, Claude Code
 
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
@@ -73,6 +73,9 @@ The three-layer work from branch `three-layers`:
 
 ## Done (2026-12-25, updates of skills and plugins)
 - update-reminder also names copied skills (`my/skill-sources.json`) and plugins that changed on GitHub; `sources.ps1` shows the difference and takes one file after a yes. Asked for by the owner during the pause below.
+
+## Done (2026-12-26, findings on the way)
+- Core rule: a subagent reports problems outside its brief under "Noticed on the way"; the main chat decides on each one. The scout, Explore and reader roles have that line in their report format; project-handoff keeps recorded defects when it rewrites the status. Asked for by the owner during the pause below.
 
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.

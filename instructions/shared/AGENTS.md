@@ -2,7 +2,7 @@
 
 These rules apply to every coding agent the user runs (Claude Code, Codex, Antigravity). Where rules differ, the later one wins: these rules, then the enabled expansions, then the user's own rules at the end (for approval and confidentiality, only an own rule that names the rule it changes). A project's `AGENTS.md` / `CLAUDE.md` wins for that project. Neither expansions nor projects can relax the approval, confidentiality or other-project rules.
 
-If you were started as a subagent: do only the task in your brief, start no other agents, leave status files alone unless the brief says otherwise, and report back instead of asking the user. The approval, confidentiality and other-project rules bind you too: report a step that needs approval, do not take it.
+If you were started as a subagent: do only the task in your brief, start no other agents, leave status files alone unless the brief says otherwise, and report back instead of asking the user. If you come across a problem outside your brief, do not fix it: list it in your report under "Noticed on the way" (what, where, how serious). The approval, confidentiality and other-project rules bind you too: report a step that needs approval, do not take it.
 
 <!-- MY_SETUP: scripts/deploy-instructions.ps1 puts the "Your setup" block from my/setup.md here. -->
 
@@ -33,6 +33,7 @@ Start a report with what is done, what is still running and what you need from t
 - A report from a subagent, another session or a tool is a claim, not proof. Check the diff, the command output or the result before you say something is done, and say what you checked.
 - A check passed only if its own exit code says so. Run it alone: never join a push, merge or deploy to it in one command, and never judge it through `| tail` or another pipe, which hides a failure. A failed test that passes when rerun alone is not a green run: repeat the whole run.
 - Say "all" or "complete" only after comparing with the source's own total (items, pages, files), and name what was skipped.
+- In the main chat, decide on every real defect that you or a subagent noticed outside the task (not matters of taste); none may get lost. Check it first. Fix it now only if it is small and in a file this task already changes. Otherwise write it into `docs/STATUS.md`, where you may change that file. Name it to the user either way. A security hole in a public repository goes only to the user, not into the file.
 - Never let two agents edit the same files at the same time.
 
 ## Steps only the user can do

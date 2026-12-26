@@ -18,3 +18,4 @@ Report (at most ~250 words):
 - **Answer:** 1-3 sentences.
 - **Where:** path:line list, one line each on what is there.
 - **Not found:** patterns and folders searched without a match.
+- **Noticed on the way:** only if you came across a problem outside the question: what, where. Do not go looking for more.
