@@ -4,7 +4,7 @@
 
 **Who needs this:** you use Claude Code and do not want to look for updates of the playbook, skills and plugins yourself.
 
-**Check first:** does `git fetch` work in the playbook clone? Without a connection to GitHub it stays silent. Which skills in `~/.claude/skills` were copied from GitHub? They need the list below.
+**Check first:** does `git fetch` work in the playbook clone? Without a connection to GitHub it stays silent. Which skills in `~/.claude/skills` were copied from GitHub? Offer to list them now (below).
 
 Without it nothing tells you about a new version: `scripts/update.ps1` has to be run by hand.
 
@@ -12,7 +12,7 @@ Without it nothing tells you about a new version: `scripts/update.ps1` has to be
 
 ## Copied skills
 
-A skill copied from someone's repository stays as it was on the day you copied it. To hear about changes, list it in `my/skill-sources.json` of your config folder. Your agent can write the list: "find which of my skills were copied from GitHub and put them into my/skill-sources.json".
+A skill copied from someone's repository stays as it was on the day you copied it. To hear about changes it has to be listed in `my/skill-sources.json` of your config folder. You do not have to think of it: when a new skill appears in `~/.claude/skills` or `~/.agents/skills`, the agent adds it if its folder names the source, or asks you whether it came from GitHub: at the start of a chat, again after a week if nobody answered, never again for a skill you call your own. Skills in your config folder's `my/skills`, in plugins and in repositories of their own are left alone. A folder name with spaces or letters outside English is not noticed: list such a skill yourself.
 
 ```json
 [
@@ -20,7 +20,7 @@ A skill copied from someone's repository stays as it was on the day you copied i
     "name": "example",
     "repo": "https://github.com/someone/skills",
     "path": "skills/example/SKILL.md",
-    "commit": "the full 40-character commit you copied from",
+    "commit": "the full 40-character commit it was copied from, not simply the newest one",
     "copy": "skills/example/SKILL.md"
   }
 ]
@@ -44,6 +44,6 @@ Nothing to list: Claude Code's own records are read. A changed plugin is mention
 - If the check falls into an automatic run that nobody reads (`claude -p`), that week's reminder is lost.
 - A clone with commits of its own gets no reminder.
 
-**Adds:** `settings.json`, an async `SessionStart` hook running `update-reminder.ps1`. The times of the last checks are in `~/.agent-playbook/`: `update-checked`, `sources-checked` and `plugins-told`. Delete them to check again at the next start.
+**Adds:** `settings.json`, an async `SessionStart` hook running `update-reminder.ps1`. The times of the last checks are in `~/.agent-playbook/`: `update-checked`, `sources-checked` and `plugins-told`; `skills-asked` holds the skills you were asked about (`<name> own`: never ask again). Delete them to check or ask again at the next start.
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable update-reminder` (off: `disable`).
