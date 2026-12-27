@@ -75,7 +75,7 @@ bad = {'broken JSON': '{', 'a list instead of an object': '[]', 'an unknown key'
        'others without vendors': GOOD | {'others': {'theirs': {'owner': 'friend', 'permission': 'x'}}}, 'others with no vendor': GOOD | {'others': {'theirs': {'owner': 'friend', 'vendors': [], 'permission': 'x'}}},
        'an unknown vendor': GOOD | {'others': {'theirs': {'owner': 'friend', 'vendors': ['all'], 'permission': 'x'}}}, 'others without permission': GOOD | {'others': {'theirs': {'owner': 'friend', 'vendors': ['gpt'], 'permission': ''}}},
        'a model name with a space': GOOD | {'models': {'gpt': 'x --yolo'}}, 'a line over 100': GOOD | {'week_line': 500}, 'true as a line': GOOD | {'week_line': True},
-       'work without a full path': GOOD | {'work': 'burn'}, 'work inside the config folder': GOOD | {'work': str(config / 'x')}, 'work above it': GOOD | {'work': str(root)}, 'work in the home folder': GOOD | {'work': str(v.real_home())}}
+       'a path as a skill': GOOD | {'skills': ['../x']}, 'skills as text': GOOD | {'skills': 'x'}, 'work without a full path': GOOD | {'work': 'burn'}, 'work inside the config folder': GOOD | {'work': str(config / 'x')}, 'work above it': GOOD | {'work': str(root)}, 'work in the home folder': GOOD | {'work': str(v.real_home())}}
 for name, s in bad.items():
     settings(s)
     check(bool(v.BROKEN) and not goes_out('open') and not goes_out('closed'), f'{name}: refuses everything, also what is right in the file')
@@ -195,6 +195,23 @@ if os.name == 'nt':
     subprocess.run(['cmd', '/c', 'mklink', '/J', str(disk / 'linked'), str(own / 'skills/mine')], check=True, capture_output=True)
     check(refused(v.skills, ['linked']) and not asked, 'a link into the config folder: refused')
     os.rmdir(disk / 'linked')
+
+# a private skill the user has named: from the disk, with the same checks
+settings(GOOD | {'private_names': ['Anna Example'], 'skills': ['copied', 'mine', 'dirty', 'gone', 'look']})
+github(None); v.SKILLS = [disk, own / 'skills']
+sent = v.skills(['copied'])[0]
+check('LOCAL TEXT' in sent and '<skill name="copied">' in sent and not asked, 'a named private skill goes out from the disk, GitHub is not asked')
+v.CONFIG = own
+check('LOCAL TEXT' in v.skills(['mine'])[0], 'also when it stands in the config folder')
+check(refused(v.skills, [str(own / 'skills/mine')]) and refused(v.skills, [str(disk / 'copied')]) and refused(v.skills, ['../skills/copied']), 'a path that ends in a named skill is not that skill: refused')
+skill(disk / 'other', origin=None); skill(disk / 'dirty', text='by anna example', origin=None)
+check(refused(v.skills, ['other']) and refused(v.skills, ['copied', 'other']), 'another private skill beside it: refused')
+check(refused(v.skills, ['dirty']) and refused(v.skills, ['gone']), 'a named skill with a private name in it, or one that is not there: refused')
+settings('{')
+try: v.skills(['copied'])
+except v.Refused as e: check('cannot be read' in str(e), 'broken settings: the refusal names them, not the skill')
+settings(GOOD)
+check(refused(v.skills, ['copied']), 'taken off the list: refused again')
 
 # what is taken out of a repository: a real one, only its address is changed to a folder here
 settings(GOOD)

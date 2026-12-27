@@ -14,13 +14,13 @@ What keeps private things private, in code and not in the brief:
   and "others" come from GitHub too: what git does not hold, like .env or data, is never in it. A renamed repository
   stops the run: the yes was for the old name.
 - "others" are someone else's repositories: each names its owner and the vendors that may see it.
-- The config folder itself never goes out, whatever the lists say.
+- The config folder itself never goes out as a repository, whatever the lists say.
 - --examples adds input and output data, only from the examples folder, where it is put on purpose. Nobody can check
   by machine whether they are about people: for people the caller writes invented ones of the same shape. Keys, e-mail
   addresses, phone numbers and the names from the settings are refused.
-- --skill adds the text of a SKILL.md, and only one that anyone can read on GitHub: the text is fetched from there without
-  signing in, never taken from the disk. Where a skill folder comes from cannot be seen on the disk: it may be a plain
-  copy out of the private config folder.
+- --skill adds the text of a SKILL.md that anyone can read on GitHub: it is fetched from there without signing in, because
+  the disk does not show where a skill comes from (it may be a plain copy out of the private config folder). A private
+  skill goes out only when "skills" in the settings names it; then its text is taken from the disk.
 - It guards against the mistakes of an eager agent. It is not a sandbox: who can edit my/burn-mode.json can add a name.
 - The vendor gets no disk, no terminal, no connected services: it sees the text this script sends, plus the rules file
   and skill names it loads in every session. If a tool works all the same, the answer is thrown away. Its answer is
@@ -58,14 +58,16 @@ def wrong(s, config):
     """What is wrong in my/burn-mode.json, or None. One wrong value refuses everything: a guess could send code out."""
     if not isinstance(s, dict):
         return 'it is not an object'
-    known = {'owner': '', 'public': [], 'private': [], 'others': {}, 'models': {}, 'work': '', 'week_line': 90, 'private_names': [], 'private_names_file': ''}
+    known = {'owner': '', 'public': [], 'private': [], 'others': {}, 'models': {}, 'work': '', 'week_line': 90, 'skills': [], 'private_names': [], 'private_names_file': ''}
     if set(s) - set(known):
         return f'unknown: {", ".join(sorted(set(s) - set(known)))}'
     for k, v in s.items():
         if type(v) is not type(known[k]):
             return f'"{k}" has the wrong kind of value'
-    if not all(strings(s.get(k, [])) for k in ('public', 'private', 'private_names')):
+    if not all(strings(s.get(k, [])) for k in ('public', 'private', 'skills', 'private_names')):
         return 'a list holds something that is not a name'
+    if not all(re.fullmatch(r'\w[\w.-]*', n) for n in s.get('skills', [])):
+        return '"skills" holds folder names, not paths'
     for name, o in s.get('others', {}).items():
         if not isinstance(o, dict) or set(o) != {'owner', 'vendors', 'permission'} or not o['owner'] or not o['permission'] or not strings(o['vendors']):
             return f'others/{name} needs "owner", "vendors" and "permission" (who agreed, and when)'
@@ -337,12 +339,22 @@ def examples(paths, most):
 
 
 SKILLS = [real_home() / '.agents/skills', real_home() / '.claude/skills', Path(__file__).resolve().parents[2] / 'skills']
+YES = '. A private skill goes out only after the user\'s own yes that names it: then it stands under "skills" in my/burn-mode.json'
 METHOD = """<skill name="{name}">
 This is a method for the task above, not a task of its own. Where it differs from the task or the rules before it, they win.
 Only this one file of the skill is here: its other files and the tools it names are not. Skip a step that needs them and say which.
 
 {text}
 </skill>"""
+
+
+def listed_skill(name):
+    """The text of a private skill the user has named in the settings, from the disk."""
+    folder = next((base / name for base in SKILLS if (base / name / 'SKILL.md').is_file()), None)
+    if not folder:
+        raise Refused(f'skill {name}: not found in {", ".join(map(str, SKILLS))}')
+    others = sorted(p.relative_to(folder).as_posix() for p in folder.rglob('*') if p.is_file() and p.name != 'SKILL.md' and '.git' not in p.relative_to(folder).parts)
+    return (folder / 'SKILL.md').read_text(encoding='utf-8-sig'), 'the disk (named in the settings)', '', others, False
 
 
 def public_skill(name):
@@ -365,7 +377,7 @@ def public_skill(name):
             continue
         owner, repo = origin.groups()
         if repo.lower() in config_names() or CONFIG and top == CONFIG.resolve():
-            raise Refused(f'skill {name} is in the private config folder: it never goes to another vendor')
+            raise Refused(f'skill {name} is in the private config folder{YES}')
         try:
             if anonymous(f'repos/{owner}/{repo}').get('private') is not False:
                 raise Refused(f'skill {name}: {owner}/{repo} is not public')
@@ -374,24 +386,26 @@ def public_skill(name):
                 raise Refused(f'skill {name}: SKILL.md is not an ordinary file on GitHub')
             text = base64.b64decode(file['content']).decode('utf-8')
         except (OSError, KeyError, TypeError, ValueError) as e:
-            raise Refused(f'skill {name}: {owner}/{repo} at {head[:9]} cannot be read without signing in ({e}): private, not pushed, or GitHub does not answer')
+            raise Refused(f'skill {name}: {owner}/{repo} at {head[:9]} cannot be read without signing in ({e}): private, not pushed, or GitHub does not answer{YES}')
         others = [p for p in git(folder, 'ls-tree', '-r', '-z', '--name-only', 'HEAD', '.').split('\0')[:-1] if p != 'SKILL.md']
         return text, f'{owner}/{repo}', head, others, text.splitlines() != local.splitlines()
-    raise Refused(f'skill {name}: {why}')
+    raise Refused(f'skill {name}: {why}{YES}')
 
 
 def skills(names):
+    if names and BROKEN:
+        raise Refused(BROKEN)
     if len(names) > 2:
         raise Refused('two skills at most: each one takes room and attention from the task')
     parts = []
     for name in names:
-        text, source, head, others, differs = public_skill(name)
+        text, source, head, others, differs = listed_skill(name) if name in SETTINGS.get('skills', []) else public_skill(name)
         if SECRET.search(text) or PERSON.search(text) or private_words(text + Path(name).name):
             raise Refused(f'skill {name} holds a key, an e-mail address, a phone number or a private name')
         if '</skill' in text.lower():
             raise Refused(f'skill {name} would end its own frame in the question')
         parts.append(METHOD.format(name=Path(name).name, text=text.strip()))
-        print(f"skill {name}: from {source} at {head[:9]}" + (f"; only SKILL.md goes, not {', '.join(others)}" if others else '')
+        print(f"skill {name}: from {source}{" at " + head[:9] if head else ""}" + (f"; only SKILL.md goes, not {', '.join(others[:5])}{f' and {len(others) - 5} more' if len(others) > 5 else ''}" if others else '')
               + ('; the text on GitHub differs from your local file' if differs else ''))
     if sum(len(x.encode()) for x in parts) > 30_000:
         raise Refused('the skills are larger than 30000 bytes: take one, or a shorter one')
@@ -568,7 +582,7 @@ def main():
     what = r.add_mutually_exclusive_group(required=True)
     what.add_argument('--pr', type=int); what.add_argument('--files', nargs='+')
     r.add_argument('--examples', nargs='+', default=[], help='real or invented input and output data')
-    r.add_argument('--skill', nargs='+', action='extend', default=[], help='one or two skills whose SKILL.md goes along as the method; only public ones')
+    r.add_argument('--skill', nargs='+', action='extend', default=[], help='one or two skills whose SKILL.md goes along as the method: public ones, and those named in the settings')
     r.add_argument('--effort', default='high', choices=['low', 'medium', 'high', 'xhigh'])
     r.add_argument('--minutes', type=int, default=30); r.add_argument('--dry-run', action='store_true')
     a = p.parse_args()
