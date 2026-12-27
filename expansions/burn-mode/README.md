@@ -37,10 +37,10 @@ Optional: `week_line` (percent of the week to stop at in the last 3 days, 50-100
 
 **Before the first use:** `python expansions/burn-mode/vendors.py probe gpt` (or `gemini`). It asks the program to read a test file in every way it can and refuses to work with it if one succeeds. The same after each new version.
 
-**What the script refuses:** a repository that is not in the list, has another owner, was renamed, or stands under "public" and is not; your config folder, whatever the list says; keys, `.env` files, e-mail addresses and phone numbers in questions and examples; a key in the code of a closed repository; work past the stop line; a sign-in that is paid per use. One mistake in the settings file, and it refuses everything.
+**What the script refuses:** a repository that is not in the list, has another owner, was renamed, or stands under "public" and is not; your config folder, whatever the list says; keys, e-mail addresses and phone numbers in questions and examples; a closed repository with a key in the code that is sent; work past the stop line; a sign-in that is paid per use. One mistake in the settings file, and it refuses everything. Files named like `.env`, `*.pem` or `id_rsa` stay out of what is sent.
 
 **What it cannot do:**
 - It guards against mistakes of an eager agent and is not a lock: an agent that edits `my/burn-mode.json` can add a name. The rules forbid it without your "yes".
-- It finds keys by their usual look. A password in the middle of the code goes out with the code.
+- It finds keys by their usual look and key files by their usual names. A password in the middle of the code, or a key in a file called `settings.txt`, goes out with the code. In your open repositories it does not look for keys at all: they are open.
 - It reads the limits through interfaces of the two programs that are not promised to stay. When one changes, it refuses.
 - Read the terms of your plans: whether they allow use through a script is between you and the vendor.

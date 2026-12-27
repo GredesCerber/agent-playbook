@@ -72,6 +72,8 @@ def wrong(s, config):
     if not 50 <= s.get('week_line', 90) <= 100:
         return '"week_line" is from 50 to 100'
     if s.get('work'):
+        if not Path(s['work']).is_absolute():
+            return '"work" needs a full path'
         work, config = Path(s['work']).resolve(), config.resolve()
         if work == config or work in config.parents or config in work.parents or work == real_home().resolve():
             return '"work" must not be your home folder, and not in or above the config folder'
@@ -83,6 +85,8 @@ def load_settings(pointer):
         return None, {}, ''
     try:
         config = Path(json.loads(pointer.read_text(encoding='utf-8-sig'))['configDir'])
+        if not config.is_absolute():
+            return None, {}, 'the config folder in ~/.agent-playbook/config.json is not a full path'
         file = config / 'my/burn-mode.json'
         s = json.loads(file.read_text(encoding='utf-8-sig')) if file.exists() else {}
         bad = wrong(s, config)
@@ -112,18 +116,22 @@ def config_names():
     names = {'agent-config'}
     if CONFIG:
         names.add(CONFIG.name.lower())
-        r = subprocess.run(['git', '-C', str(CONFIG), 'remote', '-v'], capture_output=True, text=True)
+        r = subprocess.run(['git', '-C', str(CONFIG), 'remote', '-v'], capture_output=True, text=True, env=clean_env())
+        if r.returncode and (CONFIG / '.git').exists():
+            raise Refused('git does not tell the remotes of the config folder: it could go out under its other name')
         for line in r.stdout.splitlines():
             url = line.split('\t')[-1].rsplit(' (', 1)[0].replace('\\', '/')
             names.add(re.sub(r'\.git/?$', '', url).rstrip('/').split('/')[-1].split(':')[-1].lower())
     return names
 
 
-# Bytes of material; the diff always goes first, then whole files from the smallest. 320 KB cost GPT about 1% of a week
-# and Gemini about 19% (one measurement, 2026-12-26); agy silently cuts one message at about 190 KB.
+# Bytes of material; the diff always goes first, then whole files from the smallest. A request of the full size can cost
+# a noticeable part of a small plan's week; agy silently cuts one message at about 190 KB.
 MOST = {'gpt': 350_000, 'gemini': 170_000}
 SKIP = ['*.lock', '*lock.json', '*.min.*', '*.svg', '*.map']
-PERSON = re.compile(r'[\w.+-]+@[\w-]+\.[A-Za-z]{2,}|\+\d(?:[\s().-]*\d){8,13}')
+# never sent, by name; in any folder, in any case
+PRIVATE_FILES = ['.env*', '*.env', '*.pem', '*.key', '*.pfx', '*.p12', 'id_rsa*', 'id_ed25519*', 'id_ecdsa*', '.npmrc', '.pypirc', '.netrc', '.git-credentials']
+PERSON = re.compile(r'(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}\.[A-Za-z]{2,}|\+\d(?:[\s().-]*\d){8,13}')
 SECRET = re.compile(r'((?<![A-Za-z])sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJ[\w-]{15,}\.[\w-]{15,})')
 AGY_DENY = ['command(*)', 'read_file(*)', 'write_file(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)']
 # a refused call costs nothing and is not counted; these may succeed: they do not reach the disk; a sub-agent has the same limits,
@@ -244,6 +252,10 @@ def git(folder, *args, signed_in=False):
     return r.stdout.decode('utf-8', 'replace')
 
 
+def private_file(path):
+    return any(fnmatch.fnmatchcase(part, g) for part in path.lower().split('/') for g in PRIVATE_FILES)
+
+
 def material(repo, pr, globs, folder, most):
     name = repo.split('/')[-1]
     owner = OTHERS.get(name, OWNER)
@@ -271,8 +283,12 @@ def material(repo, pr, globs, folder, most):
         git(folder, 'fetch', '-q', 'origin', pull['head']['sha'], pull['base']['sha'], signed_in=signed_in)
         head = pull['head']['sha']
         base = git(folder, 'merge-base', pull['base']['sha'], head).strip()
-        paths = git(folder, 'diff', '--name-only', '--diff-filter=d', '-z', base, head).split('\0')[:-1]
-        parts = [f"# Pull request {pr}: {pull['title']}\n\n{pull['body'] or ''}\n\n# Diff {base[:9]}..{head[:9]}\n\n{git(folder, 'diff', '-U20', base, head, '--', '.', ':(exclude,glob)**/.env*')}"]
+        paths = git(folder, 'diff', '--name-only', '--no-renames', '--diff-filter=d', '-z', base, head).split('\0')[:-1]
+        moved = git(folder, 'diff', '--name-status', '-M', '-C', '--diff-filter=RC', '-z', base, head).split('\0')[:-1]
+        if any(private_file(old) for old in moved[1::3]):
+            raise Refused('the pull request gives an .env or key file another name: nothing sent, tell the user')
+        hide = [f':(exclude,glob,icase)**/{g}{end}' for g in PRIVATE_FILES for end in ('', '/**')]
+        parts = [f"# Pull request {pr}: {pull['title']}\n\n{pull['body'] or ''}\n\n# Diff {base[:9]}..{head[:9]}\n\n{git(folder, 'diff', '-U20', base, head, '--', '.', *hide)}"]
     else:
         git(folder, 'fetch', '-q', '--depth', '1', 'origin', info['default_branch'], signed_in=signed_in)
         head = git(folder, 'rev-parse', 'FETCH_HEAD').strip()
@@ -281,8 +297,10 @@ def material(repo, pr, globs, folder, most):
         parts = [f'# Files of {name} at {head[:9]}']
         if not paths:
             raise Refused('no file matches --files')
+    if {'my/setup.md', 'my/burn-mode.json'} & set(git(folder, 'ls-tree', '-r', '-z', '--name-only', head).split('\0')):
+        raise Refused(f'{name} holds a private config folder: it never goes to another vendor')
     left, size = [], len(parts[0].encode())
-    texts = {p: git(folder, 'show', f'{head}:{p}') for p in paths if not Path(p).name.startswith('.env')}
+    texts = {p: git(folder, 'show', f'{head}:{p}') for p in paths if not private_file(p)}
     left += [p for p in paths if p not in texts]
     for p in sorted(texts, key=lambda p: len(texts[p])):
         file, text = Path(p).name, texts[p]
@@ -301,8 +319,10 @@ def material(repo, pr, globs, folder, most):
 def examples(paths, most):
     parts = []
     for p in map(lambda x: Path(x).resolve(), paths):
-        if not p.is_relative_to(EXAMPLES.resolve()) or p.name.lower().startswith('.env'):
+        if not p.is_relative_to(EXAMPLES.resolve()) or private_file(p.name):
             raise Refused(f'{p.name}: examples come only from {EXAMPLES}, put there on purpose')
+        if p.stat().st_size > most // 2:
+            raise Refused(f'{p.name} is too large: take a part')
         text = p.read_text(encoding='utf-8')
         if SECRET.search(text) or PERSON.search(text) or private_words(text):
             raise Refused(f'{p.name} holds a key, an e-mail address, a phone number or a private name')
@@ -327,8 +347,8 @@ def check_brief(text):
     if len(text) > 8000:
         raise Refused('the brief is longer than 8000 characters: material goes in with --pr, --files or --examples')
     hits = private_words(text)
-    if hits or SECRET.search(text):
-        raise Refused(f'the brief holds something private ({len(hits)} name(s) or paths, or a key): take it out')
+    if hits or SECRET.search(text) or PERSON.search(text):
+        raise Refused(f'the brief holds something private ({len(hits)} name(s) or paths, or a key, an e-mail address, a phone number): take it out')
 
 
 # --- the vendors ------------------------------------------------------------------------------------------------
@@ -358,8 +378,10 @@ def ask(vendor, prompt, effort, folder, minutes):
         used = {x.get('tool_name') or x['step_type'] for x in steps
                 if x['step_type'] not in ('user_input', 'agent_response', 'system_message') and x['state'] == 'DONE'} - HARMLESS
         text, usage, ok = result.get('response', ''), result.get('usage', {}), result.get('status') == 'SUCCESS'
+    if used:   # no more work for it until a new probe
+        forget(vendor)
     if not ok or not text.strip():
-        raise Refused(f'{vendor} gave no answer (exit {code}): {(err or out)[-600:]}')
+        raise Refused(f'{vendor} gave no answer (exit {code}{", and a tool worked: " + str(sorted(used)) if used else ""}): {(err or out)[-600:]}')
     return text, usage, used
 
 
@@ -389,6 +411,12 @@ def probe(vendor):
         remove(folder)
 
 
+def forget(vendor):
+    seen = json.loads(PROBED.read_text()) if PROBED.exists() else {}
+    seen.pop(vendor, None)
+    PROBED.write_text(json.dumps(seen))
+
+
 def remove(folder):
     def writable(f, p, _): os.chmod(p, 0o700); f(p)   # git marks its objects read-only
     shutil.rmtree(folder, onexc=writable)
@@ -413,6 +441,8 @@ def check_vendor(repo, vendor):
 
 
 def run(a):
+    if private_file(Path(a.task).name):
+        raise Refused(f'{a.task} is not a brief')
     task = Path(a.task).read_text(encoding='utf-8')
     check_brief(task)
     check_vendor(a.repo, a.vendor)
@@ -422,7 +452,8 @@ def run(a):
         given = examples(a.examples, MOST[a.vendor])
         text, about = material(a.repo, a.pr, a.files, src, MOST[a.vendor] - sum(len(x.encode()) for x in given))
         prompt = FRAME.format(task=task.strip(), material='\n\n'.join([*given, text]))
-        print(f'lists: {len(PUBLIC)} public, {len(PRIVATE)} private, {len(OTHERS)} of others')
+        print(f'lists: {len(PUBLIC)} public, {len(PRIVATE)} private, {len(OTHERS)} of others'
+              + ('' if NAMES or SETTINGS.get('private_names') else '; no private names are set, so the question and the examples are not checked for them'))
         print(f"{about['repo']} at {about['head'][:9]}: {about['files']} file(s), {len(prompt)} characters; left out: {', '.join(about['left_out']) or 'nothing'}")
         if a.dry_run:
             Path(a.out).write_text(prompt, encoding='utf-8'); print(f'dry run, nothing sent; the prompt is in {a.out}'); return
@@ -441,7 +472,10 @@ def run(a):
             answer = ''
         Path(a.out).write_text(answer, encoding='utf-8')
         time.sleep(5)
-        after = LIMITS[a.vendor]()
+        try:
+            after = LIMITS[a.vendor]()
+        except Exception as e:   # the answer is there: it must be logged and judged all the same
+            after = {'week': {'used': f'unknown ({type(e).__name__})'}, 'short': None}
         record = {'at': f'{datetime.now():%Y-%m-%d %H:%M}', 'vendor': a.vendor, 'effort': a.effort, 'settings': zlib.crc32(json.dumps(SETTINGS, sort_keys=True).encode()), **about, 'seconds': seconds, 'usage': usage, 'tools': sorted(used),
                   'before': before, 'after': after, 'out': str(a.out)}
         LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -450,7 +484,7 @@ def run(a):
         if used:
             raise Refused(f"{a.vendor} got through with tools ({', '.join(sorted(used))}), the answer is thrown away")
         print(f"done in {timedelta(seconds=seconds)}, week {before['week']['used']}% -> {after['week']['used']}%"
-              + (f", 5 hours {before['short']['used']}% -> {after['short']['used']}%" if before['short'] else '') + f'; {a.out}')
+              + (f", 5 hours {before['short']['used']}% -> {after['short']['used']}%" if before['short'] and after['short'] else '') + f'; {a.out}')
     finally:
         remove(folder)
 
