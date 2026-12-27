@@ -40,6 +40,8 @@ jobs:
         run: ./tests/fast-check-foreign.ps1
       - name: Dispatcher chat
         run: ./tests/dispatcher.ps1
+      - name: Burn mode refuses what it must
+        run: ./tests/burn-mode.ps1
       - name: Sandbox
         run: ./tests/sandbox.ps1
       - name: Weekly report

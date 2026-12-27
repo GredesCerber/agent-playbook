@@ -93,6 +93,9 @@ The three-layer work from branch `three-layers`:
 - fast-check: a check over 2 minutes is not repeated every turn (an hour, then a day), the agent of each chat hears once that nothing was checked, two chats in one folder do not run it together. On one computer 44 turns had waited 2 minutes for nothing.
 - One rule for the full CI: public repository in GitHub Actions, private one in WSL.
 
+## Done (2026-12-27, burn mode)
+- New expansion burn-mode: the order of work in `mode.md`, `vendors.py` for GPT and Gemini with the user's lists in `my/burn-mode.json` (empty: nothing goes out). An expansion cannot install a skill, so a rule of three lines points to `mode.md`. Asked for by the owner during the pause below.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - `restore.ps1 -TargetHome <test home>` with the config folder in use rewrites the home paths inside that folder (`my/setup.md`, the projects map, `fast-check-allow.txt`). It should refuse, or work on a copy.
