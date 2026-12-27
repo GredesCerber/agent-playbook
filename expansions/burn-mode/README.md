@@ -37,6 +37,8 @@ Optional: `week_line` (percent of the week to stop at in the last 3 days, 50-100
 
 **Before the first use:** `python expansions/burn-mode/vendors.py probe gpt` (or `gemini`). It asks the program to read a test file in every way it can and refuses to work with it if one succeeds. The same after each new version.
 
+**Skills:** GPT and Gemini do not see your skills here. `--skill <name>` puts the text of one or two into the question. The script takes that text from GitHub without signing in, so a private skill, or one that is only on your disk, is refused, and so is one with an e-mail address in its examples. Other files of the skill do not go along; the script names them.
+
 **What the script refuses:** a repository that is not in the list, has another owner, was renamed, or stands under "public" and is not; your config folder, whatever the list says; keys, e-mail addresses and phone numbers in questions and examples; a closed repository with a key in the code that is sent; work past the stop line; a sign-in that is paid per use. One mistake in the settings file, and it refuses everything. Files named like `.env`, `*.pem` or `id_rsa` stay out of what is sent.
 
 **What it cannot do:**

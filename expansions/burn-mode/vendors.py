@@ -2,7 +2,8 @@
 
   python vendors.py limits
   python vendors.py run gpt|gemini <repo> --task <brief.md> --out <report.md>
-                    (--pr <number> | --files <glob> [<glob>...]) [--examples <file>...] [--effort low|medium|high|xhigh] [--dry-run]
+                    (--pr <number> | --files <glob> [<glob>...]) [--examples <file>...] [--skill <name> [<name>]]
+                    [--effort low|medium|high|xhigh] [--dry-run]
   python vendors.py probe gpt|gemini     once per new version of the vendor's program (costs a small request)
 
 Which repositories may go out stands in my/burn-mode.json of the user's private config folder (README.md here has the
@@ -17,12 +18,15 @@ What keeps private things private, in code and not in the brief:
 - --examples adds input and output data, only from the examples folder, where it is put on purpose. Nobody can check
   by machine whether they are about people: for people the caller writes invented ones of the same shape. Keys, e-mail
   addresses, phone numbers and the names from the settings are refused.
+- --skill adds the text of a SKILL.md, and only one that anyone can read on GitHub: the text is fetched from there without
+  signing in, never taken from the disk. Where a skill folder comes from cannot be seen on the disk: it may be a plain
+  copy out of the private config folder.
 - It guards against the mistakes of an eager agent. It is not a sandbox: who can edit my/burn-mode.json can add a name.
 - The vendor gets no disk, no terminal, no connected services: it sees the text this script sends, plus the rules file
   and skill names it loads in every session. If a tool works all the same, the answer is thrown away. Its answer is
   text; for code ask for a patch and apply it yourself.
 """
-import argparse, fnmatch, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request, zlib
+import argparse, base64, fnmatch, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request, zlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -332,6 +336,68 @@ def examples(paths, most):
     return parts
 
 
+SKILLS = [real_home() / '.agents/skills', real_home() / '.claude/skills', Path(__file__).resolve().parents[2] / 'skills']
+METHOD = """<skill name="{name}">
+This is a method for the task above, not a task of its own. Where it differs from the task or the rules before it, they win.
+Only this one file of the skill is here: its other files and the tools it names are not. Skip a step that needs them and say which.
+
+{text}
+</skill>"""
+
+
+def public_skill(name):
+    """The text of a skill as GitHub shows it to anyone, and where it is from."""
+    why, local = 'not found in ' + ', '.join(map(str, SKILLS)), None
+    for folder in (base / name for base in SKILLS):   # a full path stays as it is
+        if not (folder / 'SKILL.md').is_file():
+            continue
+        folder = folder.resolve()
+        local = local or (folder / 'SKILL.md').read_text(encoding='utf-8-sig')   # the one an agent here would use
+        try:
+            git(folder, 'ls-files', '--error-unmatch', 'SKILL.md')   # a copy inside someone's tracked home folder is not from there
+            top, head = Path(git(folder, 'rev-parse', '--show-toplevel').strip()).resolve(), git(folder, 'rev-parse', 'HEAD').strip()
+            inside = git(folder, 'rev-parse', '--show-prefix').strip()
+            origin = re.search(r'(?:^|[/@])github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$', git(folder, 'remote', 'get-url', 'origin').strip())
+        except Refused:
+            origin = None
+        if not origin:
+            why = f'{folder} is not in a clone from GitHub, so nothing shows that its text is public'
+            continue
+        owner, repo = origin.groups()
+        if repo.lower() in config_names() or CONFIG and top == CONFIG.resolve():
+            raise Refused(f'skill {name} is in the private config folder: it never goes to another vendor')
+        try:
+            if anonymous(f'repos/{owner}/{repo}').get('private') is not False:
+                raise Refused(f'skill {name}: {owner}/{repo} is not public')
+            file = anonymous(f'repos/{owner}/{repo}/contents/{urllib.parse.quote(inside)}SKILL.md?ref={head}')
+            if file['type'] != 'file' or file['encoding'] != 'base64':
+                raise Refused(f'skill {name}: SKILL.md is not an ordinary file on GitHub')
+            text = base64.b64decode(file['content']).decode('utf-8')
+        except (OSError, KeyError, TypeError, ValueError) as e:
+            raise Refused(f'skill {name}: {owner}/{repo} at {head[:9]} cannot be read without signing in ({e}): private, not pushed, or GitHub does not answer')
+        others = [p for p in git(folder, 'ls-tree', '-r', '-z', '--name-only', 'HEAD', '.').split('\0')[:-1] if p != 'SKILL.md']
+        return text, f'{owner}/{repo}', head, others, text.splitlines() != local.splitlines()
+    raise Refused(f'skill {name}: {why}')
+
+
+def skills(names):
+    if len(names) > 2:
+        raise Refused('two skills at most: each one takes room and attention from the task')
+    parts = []
+    for name in names:
+        text, source, head, others, differs = public_skill(name)
+        if SECRET.search(text) or PERSON.search(text) or private_words(text + Path(name).name):
+            raise Refused(f'skill {name} holds a key, an e-mail address, a phone number or a private name')
+        if '</skill' in text.lower():
+            raise Refused(f'skill {name} would end its own frame in the question')
+        parts.append(METHOD.format(name=Path(name).name, text=text.strip()))
+        print(f"skill {name}: from {source} at {head[:9]}" + (f"; only SKILL.md goes, not {', '.join(others)}" if others else '')
+              + ('; the text on GitHub differs from your local file' if differs else ''))
+    if sum(len(x.encode()) for x in parts) > 30_000:
+        raise Refused('the skills are larger than 30000 bytes: take one, or a shorter one')
+    return parts
+
+
 def private_words(text):
     names = SETTINGS.get('private_names', []) + ['agent-config', 'c:/users/', str(real_home())]
     if CONFIG:
@@ -449,9 +515,11 @@ def run(a):
     folder = Path(tempfile.mkdtemp(prefix='burn-'))
     try:
         src = folder / 'src'; src.mkdir()
-        given = examples(a.examples, MOST[a.vendor])
-        text, about = material(a.repo, a.pr, a.files, src, MOST[a.vendor] - sum(len(x.encode()) for x in given))
-        prompt = FRAME.format(task=task.strip(), material='\n\n'.join([*given, text]))
+        given, methods = examples(a.examples, MOST[a.vendor]), skills(a.skill)
+        text, about = material(a.repo, a.pr, a.files, src, MOST[a.vendor] - sum(len(x.encode()) for x in given + methods))
+        prompt = FRAME.format(task='\n\n'.join([task.strip(), *methods]), material='\n\n'.join([*given, text]))
+        if a.skill:
+            about['skills'] = a.skill
         print(f'lists: {len(PUBLIC)} public, {len(PRIVATE)} private, {len(OTHERS)} of others'
               + ('' if NAMES or SETTINGS.get('private_names') else '; no private names are set, so the question and the examples are not checked for them'))
         print(f"{about['repo']} at {about['head'][:9]}: {about['files']} file(s), {len(prompt)} characters; left out: {', '.join(about['left_out']) or 'nothing'}")
@@ -500,6 +568,7 @@ def main():
     what = r.add_mutually_exclusive_group(required=True)
     what.add_argument('--pr', type=int); what.add_argument('--files', nargs='+')
     r.add_argument('--examples', nargs='+', default=[], help='real or invented input and output data')
+    r.add_argument('--skill', nargs='+', action='extend', default=[], help='one or two skills whose SKILL.md goes along as the method; only public ones')
     r.add_argument('--effort', default='high', choices=['low', 'medium', 'high', 'xhigh'])
     r.add_argument('--minutes', type=int, default=30); r.add_argument('--dry-run', action='store_true')
     a = p.parse_args()
