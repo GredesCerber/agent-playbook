@@ -38,6 +38,7 @@ Some expansions leave more behind:
 | config-backup | The private GitHub repository and the backup in it stay. See step 8. |
 | cleanup-mcp | Its log is `~/.claude/cleanup-mcp.log`. |
 | update-reminder | Delete `update-checked`, `sources-checked`, `plugins-told` and `skills-asked` in `~/.agent-playbook`. |
+| burn-mode | Its log and examples are in `~/.agent-playbook/burn-mode` (or the folder named as `work` in `my/burn-mode.json`). |
 | dispatcher | Delete the folder `dispatcher-chats` in `~/.agent-playbook`. |
 | fast-check | Delete `~/.claude/stop-check.off` if you made it, and the `Edit(**/scripts/check.ps1)` entry in `permissions.ask` if you added it. |
 | sandbox | Copies and logs are in `agent-sandbox` in your temp folder: delete it. The bare Ubuntu is `~/.local/share/agent-sandbox` inside WSL. Windows Sandbox, WSL and bubblewrap stay switched on. |

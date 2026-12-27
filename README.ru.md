@@ -52,6 +52,7 @@
 | [weekly-report](expansions/weekly-report/README.md) | раз в неделю одна страница: старые черновики, большие папки, несохранённые проекты |
 | [cleanup-mcp](expansions/cleanup-mcp/README.md) | останавливает программы отладки браузера, забытые закрытыми чатами |
 | [ecc](expansions/ecc/README.md) | ставит ECC, большой чужой набор проверяющих агентов и навыков |
+| [burn-mode](expansions/burn-mode/README.md) | по вашему слову превращает лимиты, которые скоро сгорят, в готовую работу |
 | [lean](expansions/lean/README.md) | бережёт лимиты на дешёвых планах вроде Claude Pro |
 
 Описания дополнений на английском.

@@ -161,6 +161,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: your agent skips the advisor and you want it consulted at fixed points.
 - **ecc** (Claude Code): installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugin with extra agents and skills (language reviewers, build fixers and more), always its latest version. ECC's hooks run with its default `standard` profile, including a gate that stops the first edit of each file, the first shell command of a session that is not read-only, and destructive commands until the agent states facts; the expansion's README shows how to turn them down. It takes context in every session.
   Who needs this: you use Claude Code, your plan has room to spare and you want ready language reviewers and build fixers from a third-party plugin.
+- **burn-mode:** when you say "burn mode", the agent spends plan limits that are about to reset on unfinished work in your projects, one chat per project, and stops at the lines you set. Work for GPT and Gemini goes through a script that sends only repositories you have named; the list is empty at first.
+  Who needs this: you often leave part of a weekly limit unused and have projects with unfinished work.
 - **lean:** for Claude Pro and other tight plans: subagents default to Haiku and the rules keep the code in a Sonnet main chat, the advisor to once per task. Pair it with the ECC `minimal` hook profile.
   Who needs this: you use Claude Code on Claude Pro or another plan where limits run out fast.
 
