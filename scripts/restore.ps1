@@ -377,7 +377,7 @@ try {
         $code = $LASTEXITCODE
         $lines = @($out -split "`r?`n" | Where-Object { $_.Trim() })
         if ($code -eq 0) {
-            Say "ok: $prefix$name enabled ($(($lines | Where-Object { $_ -match '^settings\.json:' }) -join ' '))"
+            Say "ok: $prefix$name enabled ($(($lines | Where-Object { $_ -match '^(settings|Codex hooks|Antigravity hooks)\.json:' }) -join ' '))"
             $restored.Add("expansion $name")
         } else {
             $why = ($lines | Where-Object { $_ -match 'STOP' } | Select-Object -First 1)
@@ -386,7 +386,7 @@ try {
             if ($why -match "already has a different '([^']+)'") {
                 $what = $Matches[1]
                 $older = if ($what -like 'hooks.*') { " (or an entry of an older playbook: scripts/expansion.ps1 enable $name -Force renews it)" } else { '' }
-                Say "ok: ${name}: your own value of $what stays$older"; $kept.Add("expansion ${name}: your own value of $what in settings.json stays$older"); continue
+                Say "ok: ${name}: your own value of $what stays$older"; $kept.Add("expansion ${name}: your own value of $what stays$older"); continue
             }
             Say "FAIL  expansion ${name}: $why"
             $failures.Add("expansion $name : $why")

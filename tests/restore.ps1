@@ -62,7 +62,10 @@ try {
     Put (Join-Path $homeA '.claude\keybindings.json') ([ordered]@{ note = "$(Fwd $homeA)/k" } | ConvertTo-Json)
     Put (Join-Path $homeA '.claude\agents\mine.md') 'my own agent'
     Put (Join-Path $homeA '.claude\projects\p1\memory\note.md') 'remember one'
-    Put (Join-Path $homeA '.codex\hooks.json') ([ordered]@{ hooks = @([ordered]@{ command = "$(Fwd $homeA)/.codex/run.ps1" }) } | ConvertTo-Json -Depth 5)
+    # the hook of config-backup, as enable writes it, next to one of the person's own
+    $codexHooks = (Utf8 (Join-Path $repo 'expansions\config-backup\codex-hooks.json')).Replace('<EXPANSION>', (Fwd (Get-FullPath (Join-Path $repo 'expansions\config-backup')))) | ConvertFrom-Json -AsHashtable
+    $codexHooks.hooks.Stop = @([ordered]@{ hooks = @([ordered]@{ type = 'command'; command = "$(Fwd $homeA)/.codex/run.ps1" }) }) + @($codexHooks.hooks.Stop)
+    Put (Join-Path $homeA '.codex\hooks.json') ($codexHooks | ConvertTo-Json -Depth 8)
     Put (Join-Path $homeA '.codex\config.toml') "model = `"m1`"`n[desktop]`nwindow = 1`n[features]`nfast = true`n"
     & (Join-Path $repo 'scripts\install.ps1') -TargetHome $homeA -ConfigDir $cfgA | Out-Null
     Check ((Test-Path (Join-Path $homeA '.claude\agents\advisor.md'))) 'setup: machine A has the playbook agents installed'

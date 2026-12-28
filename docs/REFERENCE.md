@@ -141,7 +141,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: you use Claude Code and want the model, context and plan limits in view while you work.
 - **cleanup-mcp** (Windows): stops chrome-devtools MCP servers left over from closed sessions.
   Who needs this: you use the chrome-devtools MCP server with Claude Code and its processes stay in memory after sessions close.
-- **fast-check:** before a turn ends, runs the project's `scripts/check.ps1` and sends a failure back to the agent (allow-listed projects only).
+- **guard:** a hook in Codex and Antigravity that stops a dangerous command (force-push, a merge, a production deploy) by the list from your Claude Code settings. It guards against mistakes and is not a wall.
+- **fast-check:** in all three agents: before a turn ends, runs the project's `scripts/check.ps1` and sends a failure back to the agent (allow-listed projects only).
   Who needs this: your projects have tests and you want Claude Code to run them before it says it is done.
 - **wsl-ci:** runs a project's full CI on a clean copy of a commit inside WSL before you push, plus a WSL toolchain installer (`-Check`, `-Update`).
   Who needs this: your project's CI runs on Linux and you want to run it on your computer before you push.
@@ -193,4 +194,4 @@ Parts of the same working setup that depend on your machine or accounts, so they
 - **A report is a claim.** Subagent output is checked against the diff or the command output before the user hears "done".
 - **Findings do not get lost.** A subagent does not fix what is outside its task, it reports it; the main chat fixes the small ones in files it already changes, writes the rest into `docs/STATUS.md` where it may change that file (never a security hole of a public repository) and tells the user.
 - **The user approves; the agent checks.** Risky actions need an explicit "yes", while tests and checks run without asking, and their evidence goes into the report.
-- **What really stops an agent.** The rules are text: they tell the agent to ask, and it can still slip. If you merged the offered settings, Claude Code itself also stops before the listed commands (force-push, `gh pr merge`, `git clean`, a production deploy and others, see `examples/settings.snippet.json`). Deleting files, a plain `git push` and everything in Codex and Antigravity rest on the rules alone.
+- **What really stops an agent.** The rules are text: they tell the agent to ask, and it can still slip. If you merged the offered settings, Claude Code itself also stops before the listed commands (force-push, `gh pr merge`, `git clean`, a production deploy and others, see `examples/settings.snippet.json`). In Codex and Antigravity the guard add-on stops the same commands. Deleting files and a plain `git push` rest on the rules alone.

@@ -43,6 +43,7 @@ All off at first. The agent offers the ones that fit you, or you ask for one by 
 | [statusline](expansions/statusline/README.md) | shows the model, context and plan limits under the chat |
 | [config-backup](expansions/config-backup/README.md) | saves your agent settings to your private GitHub after every answer; looks for keys and passwords first |
 | [update-reminder](expansions/update-reminder/README.md) | says when the playbook, a copied skill or a plugin has a newer version |
+| [guard](expansions/guard/README.md) | stops dangerous commands in Codex and Antigravity by the list Claude Code already has |
 | [fast-check](expansions/fast-check/README.md) | does not let the agent stop while the quick tests fail |
 | [advisor-checkpoints](expansions/advisor-checkpoints/README.md) | makes the second opinion of the strongest model a fixed step |
 | [wsl-ci](expansions/wsl-ci/README.md) | runs the full tests on Linux on your computer, without GitHub minutes |
@@ -57,7 +58,7 @@ All off at first. The agent offers the ones that fit you, or you ask for one by 
 
 ## What it cannot do
 
-- Rules are text. The agent can still slip. In Claude Code the offered settings also stop the listed commands, such as a force-push; in Codex and Antigravity only the text holds.
+- Rules are text. The agent can still slip. In Claude Code the offered settings also stop the listed commands, such as a force-push; in Codex and Antigravity the guard add-on does that.
 - Most add-ons work in Claude Code only.
 - It is young and changes often. Updates never install themselves: you see the difference first.
 

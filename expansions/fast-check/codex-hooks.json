@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "pwsh -NoProfile -NonInteractive -File \"<EXPANSION>/stop-check.ps1\"", "timeout": 150, "statusMessage": "Running scripts/check.ps1" } ] }
+    ]
+  }
+}

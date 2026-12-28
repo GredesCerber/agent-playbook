@@ -9,6 +9,11 @@
 #                   entry by entry; other top-level keys are set only when absent or equal. A
 #                   different existing value (key, entry or this expansion's own hooks of an event) stops
 #                   the enable unless -Force, which replaces only that. Disable removes only what equals the expansion's.
+#   codex-hooks.json, antigravity-hooks.json - the same for ~/.codex/hooks.json and ~/.gemini/config/hooks.json,
+#                   when that agent is on this computer; "<PLAYBOOK>" is this clone. Hooks start in the
+#                   project's folder. Codex starts them with PowerShell (pwsh or the old 5.1: no "&&" there).
+#                   Antigravity uses cmd, which looks for programs in that folder first: its commands begin with
+#                   "set NoDefaultCurrentDirectoryInExePath=1&&", so a node.bat in a project is not run.
 #   rules.md      - rules appended to both agents' instructions by deploy-instructions.ps1, after the
 #                   playbook rules and before my/rules.md.
 # The enabled list is <config>\expansions.txt. settings.json is backed up to settings.json.bak before
@@ -65,15 +70,10 @@ if (-not (Test-Path $dir)) {
 }
 $dirFwd = (Get-FullPath $dir) -replace '\\', '/'
 
-# The expansion's settings fragment with the placeholder filled in, or $null.
-$fragment = $null
-$fragFile = Join-Path $dir 'settings.json'
-if (Test-Path $fragFile) {
-    $fragment = ([IO.File]::ReadAllText($fragFile, $utf8).Replace('<EXPANSION>', $dirFwd)) | ConvertFrom-Json -AsHashtable -DateKind String
-}
-function Read-Settings {
-    if (-not (Test-Path $settingsFile)) { return [ordered]@{} }
-    [IO.File]::ReadAllText($settingsFile, $utf8) | ConvertFrom-Json -AsHashtable -DateKind String
+function Read-Settings([string]$file) {
+    if (-not (Test-Path $file)) { return [ordered]@{} }
+    $read = [IO.File]::ReadAllText($file, $utf8) | ConvertFrom-Json -AsHashtable -DateKind String
+    if ($null -eq $read) { [ordered]@{} } else { $read }   # an empty file
 }
 function Get-Json($value) { ConvertTo-Json -InputObject $value -Depth 100 -Compress }
 # A hook group belongs to this expansion when one of its commands names the expansion's folder.
@@ -82,91 +82,110 @@ function Test-Ours($group) { foreach ($h in @($group.hooks)) { if ("$($h.command
 # Map-like keys whose entries are merged one by one; every other key is set or removed as a whole.
 $mapKeys = @('env', 'enabledPlugins', 'extraKnownMarketplaces')
 
-$settings = Read-Settings
-$changes = [Collections.Generic.List[string]]::new()
+# What the expansion adds, per agent. Codex has hooks in Claude Code's shape; in Antigravity's file every top-level key is
+# one named set of hooks, ours are called agent-playbook-<name>. An agent that is not on this computer is left out.
+$plan = [Collections.Generic.List[object]]::new()
+foreach ($t in @{ Add = 'settings.json'; File = $settingsFile; Label = 'settings.json' },
+    @{ Add = 'codex-hooks.json'; File = Join-Path $TargetHome '.codex\hooks.json'; Label = 'Codex hooks.json'; Needs = '.codex' },
+    @{ Add = 'antigravity-hooks.json'; File = Join-Path $TargetHome '.gemini\config\hooks.json'; Label = 'Antigravity hooks.json'; Needs = '.gemini' }) {
+    $fragFile = Join-Path $dir $t.Add
+    if (-not (Test-Path $fragFile)) { continue }
+    if ($t.Needs -and -not (Test-Path (Join-Path $TargetHome $t.Needs))) { "$($t.Label): skipped, there is no ~/$($t.Needs) here (after installing that agent run this again)"; continue }
+    $fragment = ([IO.File]::ReadAllText($fragFile, $utf8).Replace('<EXPANSION>', $dirFwd).Replace('<PLAYBOOK>', ((Get-FullPath $repo) -replace '\\', '/'))) | ConvertFrom-Json -AsHashtable -DateKind String
+    $file = $t.File
+    $settings = Read-Settings $file
+    $changes = [Collections.Generic.List[string]]::new()
 
-if ($Action -eq 'enable' -and $fragment) {
-    foreach ($key in @($fragment.Keys)) {
-        if ($key -eq 'hooks') {
-            if (-not $settings.Contains('hooks')) { $settings['hooks'] = [ordered]@{} }
-            foreach ($event in @($fragment.hooks.Keys)) {
-                $existing = [Collections.Generic.List[object]]::new()
-                if ($settings.hooks.Contains($event)) { foreach ($g in @($settings.hooks[$event])) { $existing.Add($g) } }
-                # an older or tuned version of our hook is replaced, never doubled: both would run
-                $ours = @($existing | Where-Object { Test-Ours $_ })
-                $new = @($fragment.hooks[$event])
-                if ($ours.Count) {
-                    if ((Get-Json $ours) -eq (Get-Json $new)) { continue }
-                    if (-not $Force) { "STOP - $settingsFile already has a different 'hooks.$event' entry of this expansion. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
-                    foreach ($group in $ours) {
-                        $theirs = @($group.hooks | Where-Object { -not (Test-Ours @{ hooks = @($_) }) })   # the user's own command in the same group stays
-                        if ($theirs.Count) { $group.hooks = $theirs } else { $null = $existing.Remove($group) }
+    if ($Action -eq 'enable' -and $fragment) {
+        foreach ($key in @($fragment.Keys)) {
+            if ($key -eq 'hooks') {
+                if (-not $settings.Contains('hooks')) { $settings['hooks'] = [ordered]@{} }
+                if ($settings.hooks -isnot [Collections.IDictionary]) { "STOP - 'hooks' in $file is not in the form the agent reads (a map of events). Repair it first."; exit 1 }
+                foreach ($event in @($fragment.hooks.Keys)) {
+                    $existing = [Collections.Generic.List[object]]::new()
+                    if ($settings.hooks.Contains($event)) { foreach ($g in @($settings.hooks[$event])) { $existing.Add($g) } }
+                    # an older or tuned version of our hook is replaced, never doubled: both would run
+                    $ours = @($existing | Where-Object { Test-Ours $_ })
+                    $new = @($fragment.hooks[$event])
+                    if ($ours.Count) {
+                        if ((Get-Json $ours) -eq (Get-Json $new)) { continue }
+                        if (-not $Force) { "STOP - $file already has a different 'hooks.$event' entry of this expansion. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
+                        foreach ($group in $ours) {
+                            $theirs = @($group.hooks | Where-Object { -not (Test-Ours @{ hooks = @($_) }) })   # the user's own command in the same group stays
+                            if ($theirs.Count) { $group.hooks = $theirs } else { $null = $existing.Remove($group) }
+                        }
+                        $changes.Add("replace hook $event")
+                    } else { $changes.Add("add hook $event") }
+                    foreach ($group in $new) { $existing.Add($group) }
+                    $settings.hooks[$event] = $existing.ToArray()
+                }
+            } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
+                foreach ($sub in @($fragment[$key].Keys)) {
+                    if (-not $settings[$key].Contains($sub)) {
+                        $settings[$key][$sub] = $fragment[$key][$sub]; $changes.Add("set $key.$sub")
+                    } elseif ((Get-Json $settings[$key][$sub]) -ne (Get-Json $fragment[$key][$sub])) {
+                        if (-not $Force) { "STOP - $file already has a different '$key.$sub'. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
+                        $settings[$key][$sub] = $fragment[$key][$sub]; $changes.Add("replace $key.$sub")
                     }
-                    $changes.Add("replace hook $event")
-                } else { $changes.Add("add hook $event") }
-                foreach ($group in $new) { $existing.Add($group) }
-                $settings.hooks[$event] = $existing.ToArray()
-            }
-        } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
-            foreach ($sub in @($fragment[$key].Keys)) {
-                if (-not $settings[$key].Contains($sub)) {
-                    $settings[$key][$sub] = $fragment[$key][$sub]; $changes.Add("set $key.$sub")
-                } elseif ((Get-Json $settings[$key][$sub]) -ne (Get-Json $fragment[$key][$sub])) {
-                    if (-not $Force) { "STOP - $settingsFile already has a different '$key.$sub'. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
-                    $settings[$key][$sub] = $fragment[$key][$sub]; $changes.Add("replace $key.$sub")
                 }
+            } elseif (-not $settings.Contains($key)) {
+                $settings[$key] = $fragment[$key]; $changes.Add("set $key")
+            } elseif ((Get-Json $settings[$key]) -ne (Get-Json $fragment[$key])) {
+                if (-not $Force) { "STOP - $file already has a different '$key'. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
+                $settings[$key] = $fragment[$key]; $changes.Add("replace $key")
             }
-        } elseif (-not $settings.Contains($key)) {
-            $settings[$key] = $fragment[$key]; $changes.Add("set $key")
-        } elseif ((Get-Json $settings[$key]) -ne (Get-Json $fragment[$key])) {
-            if (-not $Force) { "STOP - $settingsFile already has a different '$key'. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
-            $settings[$key] = $fragment[$key]; $changes.Add("replace $key")
         }
     }
-}
-if ($Action -eq 'disable' -and $fragment) {
-    foreach ($key in @($fragment.Keys)) {
-        if ($key -eq 'hooks') {
-            if (-not $settings.Contains('hooks')) { continue }
-            foreach ($event in @($settings.hooks.Keys)) {
-                $keep = @($settings.hooks[$event] | Where-Object { -not (Test-Ours $_) })
-                $removed = @($settings.hooks[$event]).Count - $keep.Count
-                if ($removed) {
-                    $changes.Add("remove $removed hook group(s) from $event")
-                    if ($keep.Count) { $settings.hooks[$event] = $keep } else { $settings.hooks.Remove($event) }
+    if ($Action -eq 'disable' -and $fragment) {
+        foreach ($key in @($fragment.Keys)) {
+            if ($key -eq 'hooks') {
+                if ($settings['hooks'] -isnot [Collections.IDictionary]) { continue }
+                foreach ($event in @($settings.hooks.Keys)) {
+                    $keep = @($settings.hooks[$event] | Where-Object { -not (Test-Ours $_) })
+                    $removed = @($settings.hooks[$event]).Count - $keep.Count
+                    if ($removed) {
+                        $changes.Add("remove $removed hook group(s) from $event")
+                        if ($keep.Count) { $settings.hooks[$event] = $keep } else { $settings.hooks.Remove($event) }
+                    }
                 }
+                if ($settings.hooks.Count -eq 0) { $settings.Remove('hooks') }
+            } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
+                foreach ($sub in @($fragment[$key].Keys)) {
+                    if (-not $settings[$key].Contains($sub)) { continue }
+                    if ((Get-Json $settings[$key][$sub]) -eq (Get-Json $fragment[$key][$sub])) { $settings[$key].Remove($sub); $changes.Add("remove $key.$sub") }
+                    else { "  kept $key.$sub (it differs from the expansion's value, so it is yours)" }
+                }
+                if ($settings[$key].Count -eq 0) { $settings.Remove($key) }
+            } elseif ($settings.Contains($key) -and ($key -like 'agent-playbook-*' -or (Get-Json $settings[$key]) -eq (Get-Json $fragment[$key]))) {
+                $settings.Remove($key); $changes.Add("remove $key")
+            } elseif ($settings.Contains($key)) {
+                "  kept $key (it differs from the expansion's value, so it is yours)"
             }
-            if ($settings.hooks.Count -eq 0) { $settings.Remove('hooks') }
-        } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
-            foreach ($sub in @($fragment[$key].Keys)) {
-                if (-not $settings[$key].Contains($sub)) { continue }
-                if ((Get-Json $settings[$key][$sub]) -eq (Get-Json $fragment[$key][$sub])) { $settings[$key].Remove($sub); $changes.Add("remove $key.$sub") }
-                else { "  kept $key.$sub (it differs from the expansion's value, so it is yours)" }
-            }
-            if ($settings[$key].Count -eq 0) { $settings.Remove($key) }
-        } elseif ($settings.Contains($key) -and (Get-Json $settings[$key]) -eq (Get-Json $fragment[$key])) {
-            $settings.Remove($key); $changes.Add("remove $key")
-        } elseif ($settings.Contains($key)) {
-            "  kept $key (it differs from the expansion's value, so it is yours)"
         }
     }
+    $plan.Add(@{ File = $file; Label = $t.Label; Settings = $settings; Changes = $changes })
 }
 
-if ($changes.Count) {
-    "settings.json: $($changes -join '; ')"
-    if (-not $DryRun) {
-        New-Item -ItemType Directory -Force (Split-Path $settingsFile) | Out-Null
-        if (Test-Path $settingsFile) {
-            # -Force replaced a value of the user's: keep the whole file under a name no later run reuses
-            if ($changes | Where-Object { $_ -like 'replace *' }) { "your settings from before are kept as $(Save-OwnCopy $settingsFile)" }
-            Copy-Item $settingsFile "$settingsFile.bak" -Force
-        }
-        $tmp = "$settingsFile.tmp"
-        [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $settings -Depth 100), $utf8)
-        $null = [IO.File]::ReadAllText($tmp, $utf8) | ConvertFrom-Json -AsHashtable   # never leave a broken file
-        Move-Item $tmp $settingsFile -Force
+# nothing is written before every file has passed: a stop above leaves all of them as they were
+if (-not $plan.Count) { 'settings.json: nothing to change' }
+foreach ($p in $plan) {
+    if (-not $p.Changes.Count) { "$($p.Label): nothing to change"; continue }
+    "$($p.Label): $($p.Changes -join '; ')"
+    if ($DryRun) { continue }
+    New-Item -ItemType Directory -Force (Split-Path $p.File) | Out-Null
+    if (Test-Path $p.File) {
+        # -Force replaced a value of the user's: keep the whole file under a name no later run reuses
+        if ($p.Changes | Where-Object { $_ -like 'replace *' }) { "your settings from before are kept as $(Save-OwnCopy $p.File)" }
+        Copy-Item $p.File "$($p.File).bak" -Force
     }
-} else { 'settings.json: nothing to change' }
+    $tmp = "$($p.File).tmp"
+    [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $p.Settings -Depth 100), $utf8)
+    $null = [IO.File]::ReadAllText($tmp, $utf8) | ConvertFrom-Json -AsHashtable   # never leave a broken file
+    Move-Item $tmp $p.File -Force
+}
+if ($Action -eq 'enable' -and ($plan | Where-Object { $_.Label -like 'Codex*' -and $_.Changes.Count })) {
+    'Codex runs a new or changed hook only after you have trusted it once: open Codex, type /hooks and look at it. Until then it skips the hook without a word.'
+}
 
 $enabled = Get-Enabled
 if ($Action -eq 'enable') { Save-Enabled (@($enabled) + $Name) } else { Save-Enabled @($enabled | Where-Object { $_ -ne $Name }) }

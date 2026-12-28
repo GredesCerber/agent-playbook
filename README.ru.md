@@ -43,6 +43,7 @@
 | [statusline](expansions/statusline/README.md) | показывает под чатом модель, контекст и лимиты плана |
 | [config-backup](expansions/config-backup/README.md) | после каждого ответа сохраняет настройки агентов в ваш закрытый GitHub; перед этим ищет в них ключи и пароли |
 | [update-reminder](expansions/update-reminder/README.md) | говорит, когда обновились playbook, скопированный навык или плагин |
+| [guard](expansions/guard/README.md) | останавливает опасные команды в Codex и Antigravity по тому же списку, что есть у Claude Code |
 | [fast-check](expansions/fast-check/README.md) | не даёт агенту закончить, пока падают быстрые тесты |
 | [advisor-checkpoints](expansions/advisor-checkpoints/README.md) | делает второе мнение сильнейшей модели обязательным шагом |
 | [wsl-ci](expansions/wsl-ci/README.md) | гоняет все тесты на Linux у вас на компьютере, не тратя минуты GitHub |
@@ -59,7 +60,7 @@
 
 ## Чего он не может
 
-- Правила – это текст, агент всё равно может ошибиться. В Claude Code предложенные настройки ещё и останавливают команды из списка, например force-push. В Codex и Antigravity держит только текст.
+- Правила – это текст, агент всё равно может ошибиться. В Claude Code предложенные настройки ещё и останавливают команды из списка, например force-push. В Codex и Antigravity это делает дополнение guard.
 - Большинство дополнений работает только в Claude Code.
 - Он молодой и часто меняется. Обновления сами не ставятся: сначала вы видите, что изменилось.
 
