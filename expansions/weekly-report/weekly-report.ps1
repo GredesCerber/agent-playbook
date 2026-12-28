@@ -291,7 +291,7 @@ if ($gh) {
     Section "GitHub Actions minutes (private repos, $($now.ToString('yyyy-MM')))" {
         $quota = $ActionsQuota
         $from = $now.ToString('yyyy-MM-01')
-        $rows = @(); $unread = 0
+        $rows = @(); $unread = 0; $refused = 0; $refusedLast = ''
         foreach ($r in (& $gh repo list $owner --limit 300 --visibility private --json name --jq '.[].name')) {
             $runLines = & $gh api --paginate "repos/$owner/$r/actions/runs?created=>=$from&per_page=100" --jq '.workflow_runs[] | "\(.id) \(.workflow_id) \(.head_sha) \(.run_started_at)"' 2>$null
             if (-not $runLines) { continue }
@@ -310,6 +310,11 @@ if ($gh) {
             foreach ($id in $ids) {
                 $runMin = 0
                 foreach ($j in $jobsOf[$id]) {
+                    # no steps: the job never got a machine and costs nothing, for example once the free minutes are used up
+                    if (-not $j.steps) {
+                        if ($j.conclusion -eq 'failure') { $refused++; $day = ([datetime]$j.created_at).ToString('yyyy-MM-dd'); if ($day -gt $refusedLast) { $refusedLast = $day } }
+                        continue
+                    }
                     if (-not $j.started_at -or -not $j.completed_at -or $j.conclusion -eq 'skipped') { continue }
                     $sec = ([datetime]$j.completed_at - [datetime]$j.started_at).TotalSeconds
                     $lab = ($j.labels -join ',').ToLower()
@@ -317,7 +322,7 @@ if ($gh) {
                     $b = [math]::Max(1, [math]::Ceiling($sec / 60)) * $mult
                     $min += $b; $byWf[$j.workflow_name] += $b; $runMin += $b
                 }
-                if ($repeat[$id]) { $dupMin += $runMin; $dupRuns++ }
+                if ($repeat[$id] -and $runMin) { $dupMin += $runMin; $dupRuns++ }
             }
             $top = ($byWf.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 2 | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '
             $rows += [pscustomobject]@{ Repo = $r; Min = $min; Runs = @($ids).Count; Top = $top; DupMin = $dupMin; DupRuns = $dupRuns }
@@ -325,12 +330,13 @@ if ($gh) {
         $total = ($rows | Measure-Object Min -Sum).Sum; if (-not $total) { $total = 0 }
         $pace = [math]::Round($total / $now.Day * [DateTime]::DaysInMonth($now.Year, $now.Month))
         $pct = [math]::Round(100 * $total / $quota)
-        $warn = if ($pace -ge $quota) { "; AT THIS PACE THE FREE MINUTES RUN OUT before the month ends: trim CI in the top repo and check the budget in GitHub Settings > Billing" } elseif ($pct -ge 70) { '; over 70%: look at the top repo' } else { ', fine' }
+        $warn = if ($refused) { '; GitHub refused to start jobs, see below' } elseif ($pace -ge $quota) { "; AT THIS PACE THE FREE MINUTES RUN OUT before the month ends: trim CI in the top repo and check the budget in GitHub Settings > Billing" } elseif ($pct -ge 70) { '; over 70%: look at the top repo' } else { ', fine' }
         $L.Add("- about $total of $quota min used ($pct%), ~$pace by month end at this pace$warn")
+        if ($refused) { $L.Add("- GitHub did not start $refused job(s), the last on ${refusedLast}: usually the free minutes or the spending limit are used up. They are not counted, and their red checks say nothing about the code") }
         if ($unread) { $L.Add("- $unread run(s) could not be read from GitHub and are not counted") }
         foreach ($x in $rows | Sort-Object Min -Descending) {
             $dup = if ($x.DupRuns) { "; $($x.DupMin) min in $($x.DupRuns) repeat run(s) of a commit the same workflow had already checked: run heavy CI once per commit" } else { '' }
-            $L.Add("- $($x.Repo): $($x.Min) min, $($x.Runs) run(s) ($($x.Top))$dup")
+            $L.Add("- $($x.Repo): $($x.Min) min, $($x.Runs) run(s)$(if ($x.Top) { " ($($x.Top))" })$dup")
         }
     }
 }

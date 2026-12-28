@@ -21,8 +21,9 @@ function Set-Age([string]$path, [int]$days) {
     $items = @(Get-ChildItem -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue) + (Get-Item -LiteralPath $path -Force)
     foreach ($i in ($items | Sort-Object { $_.FullName.Length } -Descending)) { $i.CreationTime = $t; $i.LastWriteTime = $t }
 }
-function Run([string[]]$Extra = @()) {
-    $script:out = (& pwsh -NoProfile -NonInteractive -File $script -WorkRoot $work -ConfigDir $cfg -TargetHome $homeDir -NoGitHub -BuildMB 1 @Extra 2>&1 | Out-String)
+function Run([string[]]$Extra = @(), [switch]$GitHub) {
+    if (-not $GitHub) { $Extra += '-NoGitHub' }
+    $script:out = (& pwsh -NoProfile -NonInteractive -File $script -WorkRoot $work -ConfigDir $cfg -TargetHome $homeDir -BuildMB 1 @Extra 2>&1 | Out-String)
     $script:code = $LASTEXITCODE
     $script:report = Join-Path $work '_report\latest.md'
     $script:text = if (Test-Path $script:report) { Get-Content $script:report -Raw } else { '' }
@@ -182,6 +183,32 @@ try {
     # -ActionsQuota is accepted
     Run @('-ActionsQuota', '3000')
     Check ($code -eq 0 -and $text -notmatch 'check failed') '-ActionsQuota is accepted'
+
+    # GitHub Actions minutes, with a stand-in for gh: 125 s on Linux = 3 min, 30 s on Windows = 2 min, a job
+    # that GitHub refused to start and a cancelled one without a machine = 0, one run cannot be read
+    $bin = Join-Path $root 'bin'; New-Item -ItemType Directory -Force $bin | Out-Null
+    Set-Content (Join-Path $root 'gh.cs') @'
+class P { static int Main(string[] a) {
+  string s = string.Join(" ", a), job = "{\"jobs\":[{\"workflow_name\":\"ci\",\"created_at\":\"2026-01-05T10:00:00Z\",\"started_at\":\"2026-01-05T10:00:00Z\",\"completed_at\":\"2026-01-05T10:TIME\",\"labels\":[\"LABEL\"],\"conclusion\":\"END\",\"steps\":[STEPS]}]}";
+  System.Func<string, string, string, string, string> j = (t, l, c, st) => job.Replace("TIME", t).Replace("LABEL", l).Replace("END", c).Replace("STEPS", st);
+  string step = "{\"name\":\"x\"}", o = null;
+  if (s.StartsWith("api user")) o = "me";
+  else if (s.StartsWith("repo list")) o = "app";
+  else if (s.Contains("/actions/runs?")) o = "1 7 aaa 2026-01-05T10:00:00Z\n2 7 aaa 2026-01-05T11:00:00Z\n3 7 bbb 2026-01-05T12:00:00Z\n4 7 ccc 2026-01-05T13:00:00Z\n5 7 ddd 2026-01-05T14:00:00Z";
+  else if (s.Contains("/runs/1/jobs")) o = j("02:05Z", "ubuntu-latest", "success", step);
+  else if (s.Contains("/runs/2/jobs")) o = j("00:03Z", "ubuntu-latest", "failure", "");
+  else if (s.Contains("/runs/3/jobs")) o = j("00:30Z", "windows-latest", "failure", step);
+  else if (s.Contains("/runs/4/jobs")) o = j("00:03Z", "ubuntu-latest", "cancelled", "");
+  if (o == null) return 1;
+  System.Console.WriteLine(o); return 0; } }
+'@
+    powershell.exe -NoProfile -Command "Add-Type -Path '$root\gh.cs' -OutputType ConsoleApplication -OutputAssembly '$bin\gh.exe'"
+    if (-not (Test-Path (Join-Path $bin 'gh.exe'))) { throw 'the stand-in for gh was not built; the real one must not be called' }
+    $path = $env:PATH; $env:PATH = "$bin;$path"
+    try { Run -GitHub } finally { $env:PATH = $path }
+    Check ($text -match '- about 5 of 2000 min used [^\r\n]*; GitHub refused to start jobs, see below' -and $text -match '- app: 5 min, 5 run\(s\) \(ci 5\)\r?\n') 'Actions minutes: rounded up, Windows doubled, a repeat that never started is not a repeat'
+    Check ($text -match 'GitHub did not start 1 job\(s\), the last on 2026-01-05') 'a job GitHub refused to start is named and not counted'
+    Check ($text -match '- 1 run\(s\) could not be read from GitHub') 'a run that cannot be read is named'
 
     # personal checks: my/weekly-report.extra.ps1 runs and its lines land in the report
     $extraFile = Join-Path $cfg 'my\weekly-report.extra.ps1'
