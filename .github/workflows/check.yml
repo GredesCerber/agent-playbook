@@ -46,6 +46,8 @@ jobs:
         run: ./tests/burn-mode.ps1
       - name: Sandbox
         run: ./tests/sandbox.ps1
+      - name: Cleanup of leftovers
+        run: ./tests/cleanup-mcp.ps1
       - name: Weekly report
         run: ./tests/weekly-report.ps1
       - name: Backup guards

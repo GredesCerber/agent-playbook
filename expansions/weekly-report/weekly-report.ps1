@@ -60,9 +60,21 @@ $moved = 0L; $wouldMove = 0L; $purged = 0L
 
 function Test-Link($e) { [bool]($e.Attributes -band [IO.FileAttributes]::ReparsePoint) }
 function MB([long]$b) { [math]::Round($b / 1MB) }
+# Written after every section: Task Scheduler stops a long run, and what is ready must not be lost with it.
+$report = Join-Path $reportDir "report-$stamp.md"
+$times = [ordered]@{}
+function Save-Report([string]$unfinished) {
+    New-Item -ItemType Directory -Force $reportDir | Out-Null
+    $text = if ($unfinished) { @($L[0], "**NOT FINISHED: the run stopped after: $unfinished.**") + @($L | Select-Object -Skip 1) } else { $L }
+    [IO.File]::WriteAllLines($report, [string[]]$text, [Text.UTF8Encoding]::new($false))
+    Copy-Item -LiteralPath $report (Join-Path $reportDir 'latest.md') -Force
+}
 function Section([string]$title, [scriptblock]$body) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     $L.Add(''); $L.Add("## $title")
     try { & $body } catch { $L.Add("- check failed: $($_.Exception.Message)") }
+    $times[$title] = $clock.Elapsed
+    try { Save-Report $title } catch { }   # the file is open elsewhere: the next save has everything
 }
 
 # Walks an item without following links: newest time, size, and whether it holds .git or .keep.
@@ -159,6 +171,8 @@ function Find-BuildDirs([string]$base, [long]$limit) {
 
 $L.Add("# Weekly report $($now.ToString('yyyy-MM-dd HH:mm'))")
 $L.Add("Work folder: $root. Mode: $(if ($Apply) { 'APPLY (old items go to _trash)' } else { 'report only' }). Drafts older than $Days d, misc older than $MiscDays d, trash purged after $TrashDays d.")
+
+try { Save-Report 'the start' } catch { }
 
 # --- Work folder ---------------------------------------------------------------------------------
 Section 'Work folder' {
@@ -277,7 +291,7 @@ if ($gh) {
     Section "GitHub Actions minutes (private repos, $($now.ToString('yyyy-MM')))" {
         $quota = $ActionsQuota
         $from = $now.ToString('yyyy-MM-01')
-        $rows = @()
+        $rows = @(); $unread = 0
         foreach ($r in (& $gh repo list $owner --limit 300 --visibility private --json name --jq '.[].name')) {
             $runLines = & $gh api --paginate "repos/$owner/$r/actions/runs?created=>=$from&per_page=100" --jq '.workflow_runs[] | "\(.id) \(.workflow_id) \(.head_sha) \(.run_started_at)"' 2>$null
             if (-not $runLines) { continue }
@@ -288,10 +302,14 @@ if ($gh) {
                 if ($seen[$k]) { $repeat[$p[0]] = $true } else { $seen[$k] = $true }
             }
             $min = 0; $byWf = @{}; $dupMin = 0; $dupRuns = 0
+            # about a second per call and hundreds of runs a month: eight at a time
+            $jobsOf = @{}
+            $ids | ForEach-Object -ThrottleLimit 8 -Parallel {
+                [pscustomobject]@{ Id = $_; Jobs = (& $using:gh api "repos/$using:owner/$using:r/actions/runs/$_/jobs?per_page=100" 2>$null | ConvertFrom-Json).jobs }
+            } | ForEach-Object { $jobsOf[$_.Id] = $_.Jobs; if ($null -eq $_.Jobs) { $unread++ } }
             foreach ($id in $ids) {
                 $runMin = 0
-                $jobs = (& $gh api "repos/$owner/$r/actions/runs/$id/jobs?per_page=100" 2>$null | ConvertFrom-Json).jobs
-                foreach ($j in $jobs) {
+                foreach ($j in $jobsOf[$id]) {
                     if (-not $j.started_at -or -not $j.completed_at -or $j.conclusion -eq 'skipped') { continue }
                     $sec = ([datetime]$j.completed_at - [datetime]$j.started_at).TotalSeconds
                     $lab = ($j.labels -join ',').ToLower()
@@ -309,6 +327,7 @@ if ($gh) {
         $pct = [math]::Round(100 * $total / $quota)
         $warn = if ($pace -ge $quota) { "; AT THIS PACE THE FREE MINUTES RUN OUT before the month ends: trim CI in the top repo and check the budget in GitHub Settings > Billing" } elseif ($pct -ge 70) { '; over 70%: look at the top repo' } else { ', fine' }
         $L.Add("- about $total of $quota min used ($pct%), ~$pace by month end at this pace$warn")
+        if ($unread) { $L.Add("- $unread run(s) could not be read from GitHub and are not counted") }
         foreach ($x in $rows | Sort-Object Min -Descending) {
             $dup = if ($x.DupRuns) { "; $($x.DupMin) min in $($x.DupRuns) repeat run(s) of a commit the same workflow had already checked: run heavy CI once per commit" } else { '' }
             $L.Add("- $($x.Repo): $($x.Min) min, $($x.Runs) run(s) ($($x.Top))$dup")
@@ -533,9 +552,9 @@ if ($extra -and (Test-Path -LiteralPath $extra)) {
 $L.Add('')
 $L.Add($(if ($Apply) { "Moved to trash: $(MB $moved) MB. Purged: $(MB $purged) MB." } else { "Would move to trash: $(MB $wouldMove) MB (run with -Apply)." }))
 
-New-Item -ItemType Directory -Force $reportDir | Out-Null
-$report = Join-Path $reportDir "report-$stamp.md"
-[IO.File]::WriteAllLines($report, $L, [Text.UTF8Encoding]::new($false))
-Copy-Item -LiteralPath $report (Join-Path $reportDir 'latest.md') -Force
+$total = ($times.Values | Measure-Object TotalMinutes -Sum).Sum
+$slow = ($times.GetEnumerator() | Sort-Object { $_.Value } -Descending | Select-Object -First 3 | ForEach-Object { '{0} {1:0.0}' -f $_.Key, $_.Value.TotalMinutes }) -join ', '
+$L.Add(('Took {0:0} min; slowest: {1}.{2}' -f $total, $slow, $(if ($total -gt 20) { ' The scheduled task is stopped after 30 minutes: look at the slowest section.' })))
+Save-Report
 Get-ChildItem -LiteralPath $reportDir -Filter 'report-*.md' | Sort-Object Name -Descending | Select-Object -Skip 12 | Remove-Item -Force
 "Report: $report"
