@@ -51,7 +51,7 @@
 | [many-chats](expansions/many-chats/README.md) | не даёт чатам разных проектов мешать друг другу |
 | [dispatcher](expansions/dispatcher/README.md) | один чат раздаёт ваши запросы чатам проектов |
 | [weekly-report](expansions/weekly-report/README.md) | раз в неделю одна страница: старые черновики, большие папки, несохранённые проекты |
-| [cleanup-mcp](expansions/cleanup-mcp/README.md) | останавливает программы отладки браузера, забытые закрытыми чатами |
+| [cleanup-mcp](expansions/cleanup-mcp/README.md) | останавливает программы отладки браузера, забытые закрытыми чатами, и зависшие хуки ECC |
 | [ecc](expansions/ecc/README.md) | ставит ECC, большой чужой набор проверяющих агентов и навыков |
 | [burn-mode](expansions/burn-mode/README.md) | по вашему слову превращает лимиты, которые скоро сгорят, в готовую работу |
 | [lean](expansions/lean/README.md) | бережёт лимиты на дешёвых планах вроде Claude Pro |

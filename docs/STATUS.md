@@ -102,7 +102,11 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-28, the same automation in all three agents)
 - `expansion.ps1` also writes the hooks of Codex and Antigravity (`codex-hooks.json`, `antigravity-hooks.json` in an expansion). fast-check and config-backup run there too; the new expansion guard stops the commands of the Claude Code list there. config-backup has a rule that tells the other agents where Claude's notes about a project lie. Asked for by the owner during the pause below.
 - Learned live: a hook that answers "ask" lets the command through in Codex (by its source) and in `agy -p` 1.6.4 (tried). So guard denies, and lets the same command pass once after the user's next message.
-- Tried live in Antigravity. In Codex only the way it starts hooks (PowerShell, from its source) is tested: a hook runs there after the user has trusted it.
+- Tried live in Antigravity and, once the user had trusted the hooks, in Codex 0.177.3: a listed command is stopped, passes once after the answer, and the backup runs after the turn. fast-check is not tried live there yet.
+
+## Done (2026-12-28, two defects)
+- cleanup-mcp missed hung ECC hooks: a `bash -c :` had held a processor core for two days under a live session, an orphaned `observe.sh` was found the same day. It now stops these two exact commands when they are older than 30 minutes. `tests/cleanup-mcp.ps1` checks it on real processes.
+- weekly-report wrote its file only at the end, so a run stopped by the 30-minute limit left nothing. It is now saved after every section and names the slowest ones. The slow part was one GitHub call after another for every Actions run of the month (about 1,100 of a second each): now eight at a time.
 
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
@@ -129,4 +133,4 @@ The three-layer work from branch `three-layers`:
 - 2026-12-19 "no auto-commit backup script is shipped": the backup becomes an expansion with guards (step 5).
 
 ## Open questions
-- Codex hook merging for expansions: the format is not verified yet.
+- None at the moment.

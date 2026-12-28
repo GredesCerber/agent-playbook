@@ -51,7 +51,7 @@ All off at first. The agent offers the ones that fit you, or you ask for one by 
 | [many-chats](expansions/many-chats/README.md) | keeps chats of different projects out of each other's way |
 | [dispatcher](expansions/dispatcher/README.md) | one chat hands your requests to the chats of the projects |
 | [weekly-report](expansions/weekly-report/README.md) | one page a week: old drafts, big folders, unsaved projects |
-| [cleanup-mcp](expansions/cleanup-mcp/README.md) | stops browser-debugging helpers left by closed chats |
+| [cleanup-mcp](expansions/cleanup-mcp/README.md) | stops browser-debugging helpers left by closed chats and hung ECC hooks |
 | [ecc](expansions/ecc/README.md) | installs ECC, someone else's large set of reviewers and skills |
 | [burn-mode](expansions/burn-mode/README.md) | on your word turns the limits that are about to vanish into finished work |
 | [lean](expansions/lean/README.md) | saves limits on cheap plans such as Claude Pro |

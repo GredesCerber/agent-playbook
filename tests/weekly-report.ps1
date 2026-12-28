@@ -190,6 +190,13 @@ try {
 "- second line"'
     Run
     Check ($text -match '## Personal checks \(my/weekly-report\.extra\.ps1\)\s+- extra ran for work with home home\s+- second line') 'the extra file runs with its parameters and its lines are in the report'
+    # a run that Task Scheduler stops half-way leaves what is ready
+    Set-Content $extraFile 'param($WorkRoot, $ConfigDir, $TargetHome)
+$so = Get-Content (Join-Path $WorkRoot "_report\latest.md") -Raw
+"- so far: $($so -match "NOT FINISHED: the run stopped after: ") $($so -match "## Disk and build folders")"'
+    Run
+    Check ($text -match '- so far: True True') 'the report is saved after every section, marked as not finished'
+    Check ($text -notmatch 'NOT FINISHED' -and $text -match 'Took \d+ min; slowest: ') 'a finished report is not marked and names its slowest sections'
     Set-Content $extraFile 'throw "boom"'
     Run
     Check ($code -eq 0 -and $text -match 'Personal checks[^#]*check failed' -and $text -match 'Would move to trash') 'a throwing extra file gives a "check failed" line and the report completes'

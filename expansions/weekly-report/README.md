@@ -22,7 +22,7 @@ Once a week, writes a Markdown report on the things that quietly pile up around 
 - **WSL local CI:** size of `~/dev/work` in WSL, where the `wsl-ci` expansion keeps failed runs. Skipped without `wsl.exe`.
 - **Personal checks:** see below.
 
-Each section is checked on its own: if one fails, the report says "check failed: <reason>" there and the rest still arrive.
+Each section is checked on its own: if one fails, the report says "check failed: <reason>" there and the rest still arrive. The report is saved after every section: if the run is stopped half-way (the scheduled task ends after 30 minutes), what is ready stays, marked "NOT FINISHED". The last line says how long the run took and which sections were slowest.
 
 **Safe by default:**
 - **Report only.** A plain run changes nothing except writing the report.
