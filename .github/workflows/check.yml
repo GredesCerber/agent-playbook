@@ -38,6 +38,8 @@ jobs:
         run: ./tests/fast-check.ps1
       - name: Fast-check hook skips other people's commits
         run: ./tests/fast-check-foreign.ps1
+      - name: Guard for Codex and Antigravity
+        run: node tests/guard.mjs
       - name: Dispatcher chat
         run: ./tests/dispatcher.ps1
       - name: Burn mode refuses what it must

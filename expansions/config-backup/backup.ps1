@@ -3,7 +3,7 @@
 # the config folder's DEVLOG (my/DEVLOG.md, else DEVLOG.md at its root), commits and pushes.
 # One direction only: home -> config repo. Runs as a Stop hook after every turn, so it exits fast
 # when nothing changed.
-#   pwsh -File backup.ps1 [-Force] [-NoPush] [-TargetHome <folder>] [-ConfigDir <folder>]
+#   pwsh -File backup.ps1 [-Force] [-NoPush] [-Quiet] [-TargetHome <folder>] [-ConfigDir <folder>]
 # The config folder comes from -ConfigDir, else from the pointer ~/.agent-playbook/config.json
 # (written by scripts/init-config.ps1). It is never derived from where this script lives.
 #
@@ -29,7 +29,8 @@
 #   gives it to Claude on the next turn, so the person hears about it. The next run retries.
 # - A file with a <name>.from-backup next to it is held: a restore kept this machine's version and put
 #   the backup's version beside it. The copy in the backup stays as it is until that file is gone.
-param([switch]$Force, [switch]$NoPush, [string]$TargetHome = $HOME, [string]$ConfigDir)
+# -Quiet: for the hooks of Codex and Antigravity, where nobody sees the message; it is left for Claude Code to tell.
+param([switch]$Force, [switch]$NoPush, [switch]$Quiet, [string]$TargetHome = $HOME, [string]$ConfigDir)
 $ErrorActionPreference = 'Stop'
 $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'   # a hook must never wait for a password prompt
 if (-not $IsWindows) { [Console]::Error.WriteLine('backup.ps1: Windows only for now (the push lock is installed without +x elsewhere).'); exit 1 }
@@ -42,6 +43,7 @@ $here = $PSScriptRoot
 $noteDir = Join-Path $TargetHome '.agent-playbook'
 $guardFailed = Join-Path $noteDir 'backup-failed'
 function Send-Note([string]$text, [string]$kind = 'failure') {
+    if ($Quiet) { return }
     $told = Join-Path $noteDir "backup-told-$kind"
     $key = $text -replace '\d+', '#'
     if ((Test-Path -LiteralPath $told) -and [IO.File]::ReadAllText($told) -ceq $key) { return }

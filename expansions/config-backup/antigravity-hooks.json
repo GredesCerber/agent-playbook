@@ -1,0 +1,7 @@
+{
+  "agent-playbook-config-backup": {
+    "Stop": [
+      { "type": "command", "command": "set NoDefaultCurrentDirectoryInExePath=1&& node \"<PLAYBOOK>/scripts/lib/antigravity-stop.mjs\" --detach \"<EXPANSION>/backup.ps1\" -Quiet", "timeout": 20 }
+    ]
+  }
+}

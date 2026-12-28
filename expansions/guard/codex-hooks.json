@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [ { "type": "command", "command": "node \"<EXPANSION>/guard.mjs\" codex", "timeout": 20 } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "node \"<EXPANSION>/guard.mjs\" codex", "timeout": 20 } ] }
+    ]
+  }
+}

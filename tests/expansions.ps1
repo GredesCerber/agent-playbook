@@ -181,6 +181,37 @@ try {
     Check ($out -notmatch 'enable many-chats' -and (Get-Content $rulesFile -Raw) -match '## Many chats at once') 'with many-chats on the rules are there and nothing is said'
     $null = Exp disable many-chats
 
+    # Codex and Antigravity: only when they are here, next to the user's own hooks, all files or none
+    $cxFile = Join-Path $homeDir '.codex\hooks.json'; $agFile = Join-Path $homeDir '.gemini\config\hooks.json'
+    Remove-Item -Recurse -Force (Split-Path $cxFile), (Join-Path $homeDir '.gemini') -ErrorAction SilentlyContinue
+    $out = Exp enable guard
+    Check ($script:code -eq 0 -and $out -match 'skipped, there is no ~/\.codex' -and $out -match 'skipped, there is no ~/\.gemini' -and -not (Test-Path $cxFile) -and -not (Test-Path $agFile)) 'an agent that is not here is left out, and it says so'
+    New-Item -ItemType Directory -Force (Split-Path $cxFile), (Split-Path $agFile) | Out-Null
+    [IO.File]::WriteAllText($cxFile, ''); [IO.File]::WriteAllText($agFile, '')
+    $out = Exp enable guard
+    Check ($script:code -eq 0 -and (Get-Content $agFile -Raw) -match 'agent-playbook-guard' -and (Get-Content $cxFile -Raw) -match 'guard\.mjs') 'empty hook files are filled'
+    $null = Exp disable guard
+    Set-Content $cxFile '{ "hooks": [] }'
+    $out = Exp enable guard
+    Check ($script:code -ne 0 -and $out -match 'Repair it first' -and -not ((Get-Content $agFile -Raw) -match 'guard')) 'a hooks file in an unknown form: said, nothing written'
+    Set-Content $cxFile '{ "hooks": { "PreToolUse": [ { "hooks": [ { "type": "command", "command": "echo mine" } ] } ] } }'
+    Set-Content $agFile '{ "mine": { "Stop": [ { "command": "echo mine" } ] } }'
+    $cxWas = Canon $cxFile; $agWas = Canon $agFile
+    $out = Exp enable guard -DryRun
+    Check ((Canon $cxFile) -eq $cxWas -and (Canon $agFile) -eq $agWas) 'a dry run writes nothing in either'
+    $out = Exp enable guard
+    $cx = Get-Content $cxFile -Raw | ConvertFrom-Json -AsHashtable; $ag = Get-Content $agFile -Raw | ConvertFrom-Json -AsHashtable
+    Check ($out -match '/hooks' -and @($cx.hooks.PreToolUse).Count -eq 2 -and $cx.hooks.UserPromptSubmit -and $ag['agent-playbook-guard'].PreToolUse[0].matcher -eq 'run_command' -and $ag.mine) "the hooks stand next to the user's own, and the trust in Codex is asked for"
+    $out = Exp enable guard
+    Check ($out -match 'Codex hooks.json: nothing to change' -and $out -match 'Antigravity hooks.json: nothing to change') 'a second time changes nothing'
+    $ag['agent-playbook-guard'].PreToolUse[0].hooks[0].timeout = 99; Set-Content $agFile (ConvertTo-Json $ag -Depth 20)
+    $null = $cx.hooks.Remove('UserPromptSubmit'); Set-Content $cxFile (ConvertTo-Json $cx -Depth 20); $half = Canon $cxFile
+    $out = Exp enable guard
+    Check ($script:code -ne 0 -and $out -match 'agent-playbook-guard' -and (Canon $cxFile) -eq $half) 'a conflict in one file: neither is written'
+    $out = Exp enable guard -Force; Check ($script:code -eq 0) '-Force renews it'
+    $null = Exp disable guard
+    Check ((Canon $cxFile) -eq $cxWas -and (Canon $agFile) -eq $agWas) "off: both files are the user's again"
+
     $was = Get-Content (Join-Path $cfg 'expansions.txt') -Raw
     Add-Content (Join-Path $cfg 'expansions.txt') 'gone-one'
     Check ((Deploy) -match 'disable gone-one') 'an expansion taken out of the playbook: the deploy says what to run'

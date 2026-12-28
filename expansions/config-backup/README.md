@@ -8,7 +8,7 @@
 
 After every turn, copies your Claude Code and Codex configuration into your private config repository, commits and pushes. If a machine dies or a setting gets lost, you restore from a repository that is always a turn behind at most.
 
-**Runs by itself in Claude Code only.** The hook goes into `~/.claude/settings.json`. If you use only Codex or Antigravity, nothing starts the backup: run `backup.ps1` by hand (below).
+**Runs after every turn of Claude Code, Codex and Antigravity** (the last two when they are on this computer; Antigravity also needs Node.js). **Codex skips a new hook until you have trusted it:** open Codex, type `/hooks`. A failed backup is told by Claude Code only; without it look now and then for `.sync-failed` in the config folder.
 
 **Needs:** PowerShell 7.5 or later, git, and the GitHub CLI (`gh`) signed in (`gh auth login`). A config folder made by `scripts/init-config.ps1`.
 
@@ -28,11 +28,13 @@ After every turn, copies your Claude Code and Codex configuration into your priv
 - an "auto-sync" entry in `my/DEVLOG.md` (or `DEVLOG.md` at the config folder's root if `my/` has none) when a backup commit has changes nobody logged (an agent that changes the setup on purpose writes its own entry);
 - when a run fails (guard, secret, commit or push): `<config>/.sync-failed`, or `~/.agent-playbook/backup-failed` when the config folder itself is the problem. Claude Code shows nobody the output of a background hook, so the script also passes one message to Claude, once per problem, asking it to tell you. The next run retries and clears the marker.
 
-**Adds:** `settings.json`, an async `Stop` hook running `backup.ps1` (timeout 60 s); `make-private-repo.ps1`; the `pre-push` lock.
+**Shares the notes:** `rules.md` tells Codex and Antigravity where Claude's notes about a project lie, so they do not start from zero.
+
+**Adds:** a background `Stop` hook running `backup.ps1` (`settings.json`, `codex-hooks.json`, `antigravity-hooks.json`); `rules.md`; `make-private-repo.ps1`; the `pre-push` lock.
 
 **Switch on:**
 1. `pwsh -File expansions/config-backup/make-private-repo.ps1` (try `-DryRun` first; `-Name` sets the repository name, default `agent-config`). It creates the private repository, installs the lock and makes the first backup.
-2. `pwsh -File scripts/expansion.ps1 enable config-backup`
+2. `pwsh -File scripts/expansion.ps1 enable config-backup`, then `pwsh -File scripts/deploy-instructions.ps1`
 
 Run a backup by hand: `pwsh -File expansions/config-backup/backup.ps1 -Force`. `-NoPush` commits only.
 

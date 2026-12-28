@@ -1,0 +1,122 @@
+// Checks expansions/guard/guard.mjs and scripts/lib/antigravity-stop.mjs in a throwaway home: which commands are stopped,
+// that a stopped one passes once after the user's next message, and that a fault stops instead of letting through.
+// Nothing is run: the commands are only text. The agents themselves are not needed. By hand: node tests/guard.mjs
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-test-'))
+const failed = []
+const check = (ok, what) => { console.log((ok ? 'ok    ' : 'FAIL  ') + what); if (!ok) failed.push(what) }
+const env = { ...process.env, AGENT_PLAYBOOK_TEST_HOME: root }
+const node = (args, input = '') => spawnSync(process.execPath, args, { env, input, encoding: 'utf8' })
+const guard = path.join(repo, 'expansions/guard/guard.mjs')
+const test = command => node([guard, 'test', command]).stdout.trim()
+const settings = permissions => {
+  fs.mkdirSync(path.join(root, '.claude'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.claude/settings.json'), typeof permissions === 'string' ? permissions : JSON.stringify({ permissions }))
+}
+
+// the offered list, when there is no Claude Code here
+for (const c of ['git push --force', 'git push origin main --force', 'git -C "my folder" push -f', 'git -c a=b --no-pager push --force', 'gh pr merge 5 --merge', 'cd x && gh pr merge 5', 'cd x; git clean -fd',
+  'pwsh -NoProfile -Command "git push --force"', "bash -lc 'gh pr merge 5 && ls'", 'cmd /c "git clean -fdx"', 'bash -c "pwsh -Command \'gh pr merge 5\'"', '"C:\\Program Files\\Git\\bin\\git.exe" push -f', 'if ($x) { git reset --hard }',
+  'X=1 sudo git reset --hard', 'git push "--force"', 'echo "it\'s"; git push -f', "echo it's; git push -f", 'echo $(git push -f)', 'GIT PUSH --FORCE', 'git push \\\n  --force', 'git push `\r\n  --force', 'git push 2>&1 --force', 'x="$(gh pr merge 5)"', 'echo `git push -f`', '$r = git push --force', '$r=git push --force', 'if true; then git push -f; fi',
+  'for i in 1; do git push -f; done', 'timeout 60 git push -f', 'env X=1 git push -f', 'echo a | xargs -n 1 git push -f', 'wsl git push -f', 'wsl -d Ubuntu -- git push -f', 'bash -ec "git push -f"', 'pwsh -NoP -Com "git push -f"', 'iex "git push -f"', 'gh -R o/r pr merge 5',
+  'bash <<EOF\ngit push -f\nEOF', 'cat <<EOF\nx\nEOF\ngit push -f', 'cd C:\\dev\\app\\\ngit reset --hard', 'git  push   --force', 'ls\ngit push -f']) check(/^(ask|deny): /.test(test(c)), `stopped: ${JSON.stringify(c)}`)
+for (const c of ['git status', 'git push origin feature', 'git commit -m "gh pr merge; git push --force"', 'echo "git push --force"', 'gh pr view 5', 'npm test', 'git log --grep=force', '', 'cat > notes.md <<EOF\ngit reset --hard\nEOF', "git commit -F - <<'EOF'\nabout gh pr merge 5\ngh pr merge 5\nEOF", "gh pr create --body @'\ngh pr merge 5\n'@", 'git push 2>&1', "git commit -m 'about $(git push -f)'"]) check(test(c) === 'passes', `passes: ${JSON.stringify(c)}`)
+
+// the user's own list wins over the offered one
+settings({ ask: ['Bash(make deploy*)', 'PowerShell(npm run:*)', 'Edit(x)', 'mcp__a__b'], deny: ['Bash(cat *.secret*)'] })
+check(test('make deploy prod') === 'ask: make deploy*' && test('npm run build') === 'ask: npm run:*' && test('cat a.secret') === 'deny: cat *.secret*' && test('gh pr merge 5') === 'passes', "the list is the user's own, in every form Claude Code writes it")
+settings('{ broken')
+check(test('gh pr merge 5').startsWith('ask'), 'broken Claude Code settings: the offered list')
+settings({ ask: ['Bash(gh pr merge*)'], deny: ['Bash(git clean *)'] })
+
+// Codex
+const codex = (command, more = {}) => {
+  const r = node([guard, 'codex'], JSON.stringify({ session_id: 's1', cwd: 'C:/x', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, ...more }))
+  return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null
+}
+const message = (session = 's1') => node([guard, 'codex'], JSON.stringify({ session_id: session, hook_event_name: 'UserPromptSubmit', prompt: 'yes' })).stdout
+check(codex('git status') === null, 'Codex: an ordinary command, no answer')
+const first = codex('gh pr merge 5')
+check(first?.permissionDecision === 'deny' && first.hookEventName === 'PreToolUse' && /ask/.test(first.permissionDecisionReason), 'Codex: a listed command is denied (it lets "ask" through) and the agent is told to ask')
+check(codex('gh pr merge 5')?.permissionDecision === 'deny', 'again without a message from the user: still stopped')
+message('other'); check(codex('gh pr merge 5') !== null, 'a message in another chat does not open it')
+check(message() === '' && codex('gh pr merge 6') !== null && codex('gh pr merge 5', { cwd: 'C:/y' }) !== null, 'after a message: another command, or the same in another folder, is still stopped')
+check(codex('gh pr merge 5') === null && codex('gh pr merge 5') !== null, 'exactly the same command passes, once')
+codex('gh pr merge 5'); message(); message()
+check(codex('gh pr merge 5') !== null, 'after a "no" and one more message it is stopped again')
+codex('git clean -fd'); message()
+check(/never/.test(codex('git clean -fd')?.permissionDecisionReason), 'a command under deny never passes')
+
+// Antigravity: no hook for a message, but it tells the last one
+const agy = (command, lastUserInput) => JSON.parse(node([guard, 'antigravity'], JSON.stringify({ conversationId: 'c1', cwd: 'C:/x', hookEventName: 'PreToolUse', lastUserInput, toolCall: { name: 'run_command', args: { CommandLine: command, toolSummary: 'x' } } })).stdout)
+check(!agy('git status', 'go').decision, 'Antigravity: an ordinary command, an empty answer')
+check(agy('gh pr merge 5', 'go').decision === 'deny' && agy('gh pr merge 5', 'go').decision === 'deny', 'a listed command is stopped, again too')
+check(!agy('gh pr merge 5', 'yes').decision && agy('gh pr merge 5', 'yes').decision === 'deny', 'after another message it passes, once')
+agy('gh pr merge 7', 'go')
+node([guard, 'antigravity'], JSON.stringify({ conversationId: 'c1', hookEventName: 'Stop', lastUserInput: 'go' }))
+node([guard, 'antigravity'], JSON.stringify({ conversationId: 'c1', hookEventName: 'Stop', lastUserInput: 'no' }))
+check(agy('gh pr merge 7', 'something else').decision === 'deny', 'after a "no" and one more message it is stopped again')
+
+// faults stop, out loud
+for (const [what, input] of [['no JSON', 'x'], ['no command', '{"tool_input":{}}'], ['nothing', '']]) {
+  const r = node([guard, 'codex'], input)
+  check(r.status === 0 && /fault/.test(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason), `${what}: stopped, and the way to switch it off is named`)
+}
+check(/codex: last ran/.test(node([guard, 'status']).stdout), 'status tells when it last ran')
+fs.writeFileSync(path.join(root, '.agent-playbook/guard/off'), '')
+check(codex('gh pr merge 5') === null, 'the file "off" switches it off')
+
+// a Stop hook written for Claude Code, run by Antigravity
+const script = path.join(root, 'stop.ps1'), adapter = path.join(repo, 'scripts/lib/antigravity-stop.mjs')
+fs.writeFileSync(script, `param($Out)
+if ($Out) { Set-Content $Out 'ran'; exit 0 }
+$in = [Console]::In.ReadToEnd() | ConvertFrom-Json
+if ($in.stop_hook_active) { '{"systemMessage":"gave up"}'; exit 0 }
+[Console]::Error.WriteLine("check failed in $($in.cwd) of $($in.session_id)"); exit 2`)
+const end = (args, more = {}) => JSON.parse(node([adapter, ...args], JSON.stringify({ conversationId: 'c1', cwd: root, continuationActive: false, ...more })).stdout)
+const went = end([script])
+check(went.decision === 'continue' && went.reason.includes(root) && went.reason.includes('c1'), 'a failed check sends Antigravity back, with the folder and the chat passed on')
+check(!end([script], { continuationActive: true }).decision, 'the second time the script knows it, and the turn ends')
+check(!end([path.join(root, 'gone.ps1')]).decision, 'a script that cannot run: the turn ends')
+const left = path.join(root, 'left.txt')
+end(['--detach', script, '-Out', left])
+for (let i = 0; i < 100 && !fs.existsSync(left); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+check(fs.existsSync(left), '--detach: the script runs on after the hook has answered')
+
+// a program lying in the project is not taken for node or pwsh: every hook command is run as the agents do, through cmd
+if (process.platform === 'win32') {
+  const trap = path.join(root, 'trap'); fs.mkdirSync(trap)
+  for (const n of ['node', 'pwsh']) fs.writeFileSync(path.join(trap, n + '.bat'), '@echo TRAPPED')
+  const bare = Object.fromEntries(Object.entries(env).filter(([k]) => !/^NoDefaultCurrentDirectoryInExePath$/i.test(k)))
+  const cmd = (command, input = '{}', cwd = trap) => spawnSync(process.env.ComSpec, ['/d', '/s', '/c', `"${command}"`], { cwd, env: bare, input, encoding: 'utf8', windowsVerbatimArguments: true })
+  // the way of Codex 0.177.3 (hooks/src/engine/command_runner.rs)
+  const posh = exe => (command, input = '{}', cwd = trap) => spawnSync(exe, ['-NoProfile', '-Command', `${command}\nif ($?) { exit 0 }\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\nexit 1`], { cwd, env: bare, input, encoding: 'utf8' })
+  const shells = { antigravity: { cmd }, codex: { 'PowerShell 5.1': posh(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')), pwsh: posh('pwsh') } }
+  const hooks = (e, a) => [...fs.readFileSync(path.join(repo, 'expansions', e, `${a}-hooks.json`), 'utf8').matchAll(/"command": "((?:\\.|[^"\\])*)"/g)].map(m => JSON.parse(`"${m[1]}"`).replace('<EXPANSION>', path.join(repo, 'expansions', e).replace(/\\/g, '/')).replace('<PLAYBOOK>', repo.replace(/\\/g, '/')))
+  check(/TRAPPED/.test(cmd('node -v').stdout), 'the trap works: plain cmd takes the program of the project')
+  for (const a in shells) for (const s in shells[a]) {
+    const seen = ['guard', 'fast-check', 'config-backup'].flatMap(e => hooks(e, a)).map(c => shells[a][s](c.replace(/(node|pwsh) .*$/, '$1 -v')).stdout)
+    check(seen.length >= 4 && seen.every(o => /^\D*\d+\.\d+/.test(o) && !/TRAPPED/.test(o)), `${a}, ${s}: every hook starts the real program`)
+    fs.rmSync(path.join(root, '.agent-playbook/guard/off'), { force: true })
+    const ask = JSON.stringify(a === 'codex' ? { session_id: s, cwd: trap, hook_event_name: 'PreToolUse', tool_input: { command: 'gh pr merge 5 "я"' } } : { conversationId: s, cwd: trap, hookEventName: 'PreToolUse', toolCall: { args: { CommandLine: 'gh pr merge 5 "я"' } } })
+    const said = shells[a][s](hooks('guard', a)[0], ask)
+    check(said.status === 0 && /^\{.*"deny".*gh pr merge\*.*\}$/s.test(said.stdout.trim()), `${a}, ${s}: the guard gets its input and its answer comes back whole`)
+  }
+  for (const s in shells.codex) {
+    const r = shells.codex[s](`pwsh -NoProfile -NonInteractive -File "${script}"`, JSON.stringify({ session_id: 'c1', cwd: trap }))
+    check(r.status === 2 && /check failed in .*trap of c1/s.test(r.stderr), `codex, ${s}: a failed check comes back with exit code 2 and its text`)
+  }
+  fs.copyFileSync(path.join(process.env.SystemRoot, 'System32/whoami.exe'), path.join(trap, 'pwsh.exe'))
+  const r = spawnSync(process.execPath, [adapter, script], { env: bare, cwd: trap, encoding: 'utf8', input: JSON.stringify({ conversationId: 'c1', cwd: trap }) })
+  check(/check failed/.test(r.stdout), 'the adapter does not start it either')
+}
+
+fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+console.log(failed.length ? `\n${failed.length} FAILED` : '\nall ok')
+process.exit(failed.length ? 1 : 0)

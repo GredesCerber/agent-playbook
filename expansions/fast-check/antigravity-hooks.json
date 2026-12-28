@@ -1,0 +1,7 @@
+{
+  "agent-playbook-fast-check": {
+    "Stop": [
+      { "type": "command", "command": "set NoDefaultCurrentDirectoryInExePath=1&& node \"<PLAYBOOK>/scripts/lib/antigravity-stop.mjs\" \"<EXPANSION>/stop-check.ps1\"", "timeout": 150 }
+    ]
+  }
+}

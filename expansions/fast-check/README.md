@@ -2,13 +2,13 @@
 
 **Gives you:** when the agent says "done" but the quick tests fail, it is sent back to fix them, without you (up to 3 times, then it tells you). Price: up to 2 minutes at the end of a turn that changed code; each project needs a small check script, which the agent writes.
 
-**Who needs this:** your projects have tests and you want Claude Code to run them before it says it is done.
+**Who needs this:** your projects have tests and you want the agent to run them before it says it is done.
 
 **Check first:** do the user's projects have tests, and is there a `scripts/check.ps1`? Without that file nothing runs.
 
-When Claude Code is about to end a turn, this runs the project's own `scripts/check.ps1`: format, lint, types and fast tests, under 2 minutes. If the check fails, the output goes back to the agent, and the agent fixes the code before it stops. You get a turn that ends green, not a "done" you have to verify yourself.
+When Claude Code, Codex or Antigravity is about to end a turn, this runs the project's own `scripts/check.ps1`: format, lint, types and fast tests, under 2 minutes. If the check fails, the output goes back to the agent, and the agent fixes the code before it stops. You get a turn that ends green, not a "done" you have to verify yourself.
 
-**Needs:** PowerShell 7.5 or later, and a `scripts/check.ps1` in each project you want checked. The script must exit 0 on pass. Ask your agent to write one for a project.
+**Needs:** PowerShell 7.5 or later (for Antigravity also Node.js), and a `scripts/check.ps1` in each project you want checked. The script must exit 0 on pass. Ask your agent to write one for a project.
 
 **Safe by default:**
 - **Opt-in twice.** The check runs only in projects that have `scripts/check.ps1` and that are on your allow-list. A cloned foreign repository never gets its script run. The allow-list is `fast-check-allow.txt` in your config folder (one project folder per line). A row in the projects map does not count: agents write that file. A project that is only in the map gets one message about it.
@@ -18,8 +18,8 @@ When Claude Code is about to end a turn, this runs the project's own `scripts/ch
 - **Kill switch:** create `~/.claude/stop-check.off`.
 
 **Adds:**
-- `settings.json`, a synchronous `Stop` hook running `stop-check.ps1` from this folder;
-- `rules.md`, the "Fast check" rule for all agents. The hook is added to Claude Code only; the rule tells other agents to run the check themselves.
+- a synchronous `Stop` hook running `stop-check.ps1` from this folder: `settings.json` for Claude Code, `codex-hooks.json` and `antigravity-hooks.json` for the other two when they are on this computer. **Codex skips a new hook until you have trusted it:** open Codex, type `/hooks`;
+- `rules.md`, the "Fast check" rule for all agents.
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable fast-check`, then `pwsh -File scripts/deploy-instructions.ps1`. After that, add your projects to `fast-check-allow.txt`.
 
