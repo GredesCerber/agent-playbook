@@ -96,6 +96,9 @@ The three-layer work from branch `three-layers`:
 ## Done (2026-12-27, burn mode)
 - New expansion burn-mode: the order of work in `mode.md`, `vendors.py` for GPT and Gemini with the user's lists in `my/burn-mode.json` (empty: nothing goes out). An expansion cannot install a skill, so a rule of three lines points to `mode.md`. Asked for by the owner during the pause below.
 
+## Done (2026-12-28, burn mode: skills)
+- `vendors.py run --skill <name>` gives GPT and Gemini the text of a SKILL.md, because they have no disk to read it from. A public skill is fetched from GitHub without signing in: a real path proves nothing, deployed skills are plain copies of private ones. A private one goes only when `skills` in `my/burn-mode.json` names it. Asked for by the owner during the pause below. Tried live with Gemini: with a skill all six suggestions followed it, but two mistakes it had found without the skill were missed. Not tried with GPT yet.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - `restore.ps1 -TargetHome <test home>` with the config folder in use rewrites the home paths inside that folder (`my/setup.md`, the projects map, `fast-check-allow.txt`). It should refuse, or work on a copy.

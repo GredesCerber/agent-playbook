@@ -37,7 +37,15 @@ Optional: `week_line` (percent of the week to stop at in the last 3 days, 50-100
 
 **Before the first use:** `python expansions/burn-mode/vendors.py probe gpt` (or `gemini`). It asks the program to read a test file in every way it can and refuses to work with it if one succeeds. The same after each new version.
 
-**What the script refuses:** a repository that is not in the list, has another owner, was renamed, or stands under "public" and is not; your config folder, whatever the list says; keys, e-mail addresses and phone numbers in questions and examples; a closed repository with a key in the code that is sent; work past the stop line; a sign-in that is paid per use. One mistake in the settings file, and it refuses everything. Files named like `.env`, `*.pem` or `id_rsa` stay out of what is sent.
+**Skills:** GPT and Gemini do not see your skills in this mode; the agent adds one or two to a question with `--skill <name>`. Skills in a public repository work at once, if you have them as a clone from GitHub (plugins are) or they come with this playbook. A private skill, or a plain copy the script knows nothing about, is not sent until you name it: a skill can hold clients' names or how things work at your job. If yours holds nothing of the kind, name it freely:
+
+```json
+"skills": ["my-skill"]
+```
+
+Its text then goes to OpenAI and Google whenever the agent picks it, also after you change it. The check for keys, addresses, phone numbers and private names stays. Only the file `SKILL.md` goes along; the script names the files that do not.
+
+**What the script refuses:** a repository that is not in the list, has another owner, was renamed, or stands under "public" and is not; your config folder as a repository, whatever the list says (from it only a skill you named goes out); keys, e-mail addresses and phone numbers in questions and examples; a closed repository with a key in the code that is sent; work past the stop line; a sign-in that is paid per use. One mistake in the settings file, and it refuses everything. Files named like `.env`, `*.pem` or `id_rsa` stay out of what is sent.
 
 **What it cannot do:**
 - It guards against mistakes of an eager agent and is not a lock: an agent that edits `my/burn-mode.json` can add a name. The rules forbid it without your "yes".

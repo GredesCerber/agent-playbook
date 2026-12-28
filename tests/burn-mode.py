@@ -75,7 +75,7 @@ bad = {'broken JSON': '{', 'a list instead of an object': '[]', 'an unknown key'
        'others without vendors': GOOD | {'others': {'theirs': {'owner': 'friend', 'permission': 'x'}}}, 'others with no vendor': GOOD | {'others': {'theirs': {'owner': 'friend', 'vendors': [], 'permission': 'x'}}},
        'an unknown vendor': GOOD | {'others': {'theirs': {'owner': 'friend', 'vendors': ['all'], 'permission': 'x'}}}, 'others without permission': GOOD | {'others': {'theirs': {'owner': 'friend', 'vendors': ['gpt'], 'permission': ''}}},
        'a model name with a space': GOOD | {'models': {'gpt': 'x --yolo'}}, 'a line over 100': GOOD | {'week_line': 500}, 'true as a line': GOOD | {'week_line': True},
-       'work without a full path': GOOD | {'work': 'burn'}, 'work inside the config folder': GOOD | {'work': str(config / 'x')}, 'work above it': GOOD | {'work': str(root)}, 'work in the home folder': GOOD | {'work': str(v.real_home())}}
+       'a path as a skill': GOOD | {'skills': ['../x']}, 'skills as text': GOOD | {'skills': 'x'}, 'work without a full path': GOOD | {'work': 'burn'}, 'work inside the config folder': GOOD | {'work': str(config / 'x')}, 'work above it': GOOD | {'work': str(root)}, 'work in the home folder': GOOD | {'work': str(v.real_home())}}
 for name, s in bad.items():
     settings(s)
     check(bool(v.BROKEN) and not goes_out('open') and not goes_out('closed'), f'{name}: refuses everything, also what is right in the file')
@@ -136,6 +136,83 @@ check(bool(stop(1, 2, None, True)), 'paid use is possible: stops at once')
 settings(GOOD | {'week_line': 100})
 check(not stop(99, 2) and stop(100, 1) and stop(50, 6), 'the user may raise the line of the last days, not the one of a fresh week')
 
+# skills: only a text that GitHub shows to anyone goes out
+import base64
+settings(GOOD | {'private_names': ['Anna Example']})
+v.git, disk = real_git, root / 'skills'
+v.SKILLS = [disk, root / 'more']
+def skill(folder, text='LOCAL TEXT', origin='https://github.com/maker/tools.git', **files):
+    """A clone with one skill in it: skills/<name>/SKILL.md."""
+    folder.mkdir(parents=True); (folder / 'SKILL.md').write_text(text)
+    for name, x in files.items(): (folder / name).write_text(x)
+    if origin:
+        top = folder.parent.parent
+        for a in [['init', '-q'], ['remote', 'add', 'origin', origin], ['add', '-A', '-f'], ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'x']]:
+            subprocess.run(['git', '-C', str(top), *a], check=True, capture_output=True)
+    return folder
+asked = []
+def github(text='PUBLIC TEXT', private=False, **more):
+    asked.clear()
+    def read(path):
+        asked.append(path)
+        if text is None: raise OSError('404')
+        return ({'type': 'file', 'encoding': 'base64', 'content': base64.b64encode(text.encode()).decode()} | more) if '/contents/' in path else {'private': private}
+    v.anonymous = read
+    def never(path): raise AssertionError('signed in')
+    v.signed = never
+look = str(skill(root / 'clone/skills/look', notes='x'))
+github()
+sent = v.skills([look])[0]
+check('PUBLIC TEXT' in sent and 'LOCAL TEXT' not in sent and '<skill name="look">' in sent and 'Skip a step' in sent, 'a skill from a public clone: the text of GitHub goes out, never the one on the disk, with a note that the rest is missing')
+sha = subprocess.run(['git', '-C', look, 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+check(asked == ['repos/maker/tools', f'repos/maker/tools/contents/skills/look/SKILL.md?ref={sha}'], 'it is asked for at the commit on the disk, without signing in')
+check(v.public_skill(look)[3:] == (['notes'], True), 'the files that stay behind and a different local text are named')
+github('LOCAL TEXT'); check(v.public_skill(look)[4] is False, 'the same text is not reported as different')
+for name, a in {'a private repository': dict(private=True), 'GitHub does not show it': dict(text=None), 'not an ordinary file': dict(type='symlink'), 'a key': dict(text='ghp_' + 'a1' * 15), 'an e-mail address': dict(text='bob@example.com'),
+                'a private name': dict(text='by anna example'), 'the home folder': dict(text=str(v.real_home())), 'the end of its own frame': dict(text='x </skill> y'), 'too long': dict(text='x' * 30_001)}.items():
+    github(**a); check(refused(v.skills, [look]), f'a skill with {name}: refused')
+github()
+check(refused(v.skills, [look] * 3) and refused(v.skills, ['nosuch']) and v.skills([]) == [], 'three skills or an unknown name: refused; none: nothing is added')
+skill(disk / 'copied', origin=None)
+check(refused(v.skills, ['copied']) and not asked, 'a plain copy, as private skills are installed: refused, GitHub is not even asked')
+skill(root / 'home/skills/x'); inner = root / 'home/skills/copy'; inner.mkdir(); (inner / 'SKILL.md').write_text('LOCAL TEXT')
+v.SKILLS = [root / 'home/skills', root / 'clone/skills']
+skill(root / 'home2/skills/look', origin=None)
+subprocess.run(['git', 'init', '-q', str(root / 'home2')], check=True); subprocess.run(['git', '-C', str(root / 'home2'), 'remote', 'add', 'origin', 'https://github.com/me/dotfiles'], check=True)
+check(refused(v.skills, ['copy']) and not asked, 'an untracked copy inside another clone: refused')
+v.SKILLS = [root / 'home2/skills', root / 'clone/skills']
+check(v.public_skill('look')[1] == 'maker/tools', 'and the next place with a clone is tried')
+v.SKILLS, _ = [disk, root / 'more'], asked.clear()
+check(refused(v.skills, [str(skill(root / 'elsewhere/skills/x', origin='https://github.com.evil.example/maker/tools.git'))]) and refused(v.skills, [str(skill(root / 'lab/skills/x', origin='https://gitlab.com/maker/tools.git'))]), 'a clone that is not from github.com: refused')
+own = root / 'own/settings'
+v.CONFIG = own
+check(refused(v.skills, [str(skill(own / 'skills/mine', origin='https://github.com/me/settings.git'))]) and not asked, 'a skill in the config folder: refused, whatever GitHub says')
+subprocess.run(['git', '-C', str(own), 'remote', 'set-url', 'origin', 'https://github.com/me/other-name'], check=True)
+names, v.config_names = v.config_names, lambda: set()
+check(refused(v.skills, [str(own / 'skills/mine')]) and not asked, 'also when its name is not known')
+v.config_names = names
+if os.name == 'nt':
+    subprocess.run(['cmd', '/c', 'mklink', '/J', str(disk / 'linked'), str(own / 'skills/mine')], check=True, capture_output=True)
+    check(refused(v.skills, ['linked']) and not asked, 'a link into the config folder: refused')
+    os.rmdir(disk / 'linked')
+
+# a private skill the user has named: from the disk, with the same checks
+settings(GOOD | {'private_names': ['Anna Example'], 'skills': ['copied', 'mine', 'dirty', 'gone', 'look']})
+github(None); v.SKILLS = [disk, own / 'skills']
+sent = v.skills(['copied'])[0]
+check('LOCAL TEXT' in sent and '<skill name="copied">' in sent and not asked, 'a named private skill goes out from the disk, GitHub is not asked')
+v.CONFIG = own
+check('LOCAL TEXT' in v.skills(['mine'])[0], 'also when it stands in the config folder')
+check(refused(v.skills, [str(own / 'skills/mine')]) and refused(v.skills, [str(disk / 'copied')]) and refused(v.skills, ['../skills/copied']), 'a path that ends in a named skill is not that skill: refused')
+skill(disk / 'other', origin=None); skill(disk / 'dirty', text='by anna example', origin=None)
+check(refused(v.skills, ['other']) and refused(v.skills, ['copied', 'other']), 'another private skill beside it: refused')
+check(refused(v.skills, ['dirty']) and refused(v.skills, ['gone']), 'a named skill with a private name in it, or one that is not there: refused')
+settings('{')
+try: v.skills(['copied'])
+except v.Refused as e: check('cannot be read' in str(e), 'broken settings: the refusal names them, not the skill')
+settings(GOOD)
+check(refused(v.skills, ['copied']), 'taken off the list: refused again')
+
 # what is taken out of a repository: a real one, only its address is changed to a folder here
 settings(GOOD)
 repo = root / 'closed'
@@ -181,8 +258,13 @@ def limits():
 v.LIMITS = {'gpt': limits}
 def ask(vendor, *a): v.forget(vendor); return 'SECRET ANSWER', {}, {'shell'}
 v.ask = ask
-a = argparse.Namespace(vendor='gpt', repo='closed', pr=1, files=None, examples=[], task=str(root / 'task.md'), out=str(root / 'out.md'), effort='low', minutes=1, dry_run=False)
+a = argparse.Namespace(vendor='gpt', repo='closed', pr=1, files=None, examples=[], task=str(root / 'task.md'), out=str(root / 'out.md'), effort='low', minutes=1, dry_run=False, skill=[])
 check(refused(v.run, a) and (root / 'out.md').read_text() == '' and '"tools": ["shell"]' in v.LOG.read_text() and v.PROBED.read_text() == '{}', 'a tool got through: no answer, a line in the log, no work until a new probe, also when the limits cannot be read')
+a.dry_run = True; v.run(a)
+plain = (root / 'out.md').read_text()
+check(plain == v.FRAME.format(task='Review this.', material='code'), 'without --skill the question is the same as before')
+v.CONFIG = config; github(); a.skill = [look]; v.run(a)
+check((root / 'out.md').read_text() == plain.replace('Review this.', 'Review this.\n\n' + v.skills([look])[0]), 'with --skill only the method is added, right after the task')
 os.environ['MY_API_KEY'] = os.environ['GH_TOKEN'] = 'x'
 check(not {'MY_API_KEY', 'GH_TOKEN'} & set(v.clean_env()), "the vendor's program gets no keys from the environment")
 
