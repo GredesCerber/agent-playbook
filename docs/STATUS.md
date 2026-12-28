@@ -104,9 +104,10 @@ The three-layer work from branch `three-layers`:
 - Learned live: a hook that answers "ask" lets the command through in Codex (by its source) and in `agy -p` 1.6.4 (tried). So guard denies, and lets the same command pass once after the user's next message.
 - Tried live in Antigravity and, once the user had trusted the hooks, in Codex 0.177.3: a listed command is stopped, passes once after the answer, and the backup runs after the turn. fast-check is not tried live there yet.
 
-## Done (2026-12-28, two defects)
+## Done (2026-12-28, three defects)
 - cleanup-mcp missed hung ECC hooks: a `bash -c :` had held a processor core for two days under a live session, an orphaned `observe.sh` was found the same day. It now stops these two exact commands when they are older than 30 minutes. `tests/cleanup-mcp.ps1` checks it on real processes.
 - weekly-report wrote its file only at the end, so a run stopped by the 30-minute limit left nothing. It is now saved after every section and names the slowest ones. The slow part was one GitHub call after another for every Actions run of the month (about 1,100 of a second each): now eight at a time.
+- weekly-report counted jobs that GitHub had refused to start (free minutes used up) as a minute or more each, 612 of them in one month. A job without steps is no longer counted; the report says how many there were. The Actions section now has a test with a stand-in for `gh`.
 
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
