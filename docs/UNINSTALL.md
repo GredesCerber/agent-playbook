@@ -26,7 +26,7 @@ pwsh -File scripts/expansion.ps1 disable <name> -DryRun
 pwsh -File scripts/expansion.ps1 disable <name>
 ```
 
-Repeat for every line marked `[on]`. `disable` removes from `~/.claude/settings.json` what still equals the expansion's value, and keeps what you changed (it prints `kept ...`).
+Repeat for every line marked `[on]`. `disable` removes the expansion's hooks from `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json`, also if you tuned them (the file from before is next to it as `.bak`). Of its other settings it removes what still equals the expansion's value and keeps what you changed (it prints `kept ...`).
 
 Some expansions leave more behind:
 

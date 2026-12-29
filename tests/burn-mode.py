@@ -245,6 +245,45 @@ check(refused(take, key, renamed) and refused(take, None, None, ['app.py']), 'a 
 commit({'app.py': 'print(2)\n', 'my/setup.md': 'x'})
 check(refused(take, None, None, ['app.py']), 'a repository that holds a config folder under any name: refused')
 
+# Codex gets no tools: they are taken out of its model catalog, and any event of a tool counts, also one that was refused
+settings(GOOD | {'work': str(root / 'work-codex')})
+model = {'slug': 'm', 'tool_mode': 'code_mode_only', 'multi_agent_version': 'v2', 'apply_patch_tool_type': 'freeform', 'experimental_supported_tools': ['clock'], 'supports_search_tool': True}
+real_program, real_call, real_version, seen = v.program, v.call, v.version, {}
+v.program = lambda name: name
+def codex(models, *items, code=0):
+    def call(cmd, minutes, cwd, stdin=b''):
+        if 'exec' not in cmd: return code, models if isinstance(models, str) else json.dumps({'models': models}), ''
+        seen['cmd'] = cmd
+        seen['models'] = json.loads(Path(next(x for x in cmd if x.startswith('model_catalog_json=')).split('=', 1)[1]).read_text())['models']
+        Path(cmd[cmd.index('-o') + 1]).write_text('answer')
+        return 0, '\n'.join(json.dumps({'type': 'item.completed', 'item': i}) for i in items), ''
+    v.call = call
+    return v.ask('gpt', 'question', 'low', Path(tempfile.mkdtemp(dir=root)), 1)
+text, _, used = codex([dict(model), dict(model, slug='n')], {'type': 'agent_message', 'text': 'x'})
+check(text == 'answer' and not used and len(seen['models']) == 2 and all(m[k] == want for m in seen['models'] for k, want in v.NO_TOOLS.items()), 'codex starts with a catalog in which no model has tools')
+pairs = set(zip(seen['cmd'], seen['cmd'][1:]))
+check({('-c', 'agents.enabled=false'), ('-c', 'web_search=disabled')} <= pairs and {('--disable', x) for x in ('shell_tool', 'code_mode_host', 'multi_agent', 'multi_agent_v2', 'view_image')} <= pairs, 'and with the tools switched off by name as well')
+codex([dict(model, pathless_host_skills=True), {'slug': 'n'}])
+check(all(m['pathless_host_skills'] is False and m['tool_mode'] == 'direct' for m in seen['models']), 'the skills on this computer are not offered, also when the catalog asks for it; a model that leaves a field out gets it too')
+v.version = lambda vendor: '1'
+def limits_with(m): v.call = lambda *a: (0, json.dumps({'models': [m]}), ''); return v.limits_of('gpt')
+check(limits_with(model) == limits_with(dict(model, tool_mode='other')) != limits_with(dict(model, new_tools=True)), 'a new field in the model catalog asks for a new probe')
+def late(cmd, *a):
+    if 'exec' not in cmd: return 0, json.dumps({'models': [dict(model)]}), ''
+    e = v.Refused('no answer in 1 minutes, stopped'); e.out = v_late; raise e
+for v_late, worked in (('{"type": "item.started", "item": {"type": "tool_call"}}\n{"type": "it', True), ('{"type": "item.started", "item": {"type": "reasoning"}}\n', False)):
+    v.WORK.mkdir(exist_ok=True); v.PROBED.write_text('{"gpt": "x"}'); v.call = late
+    check(refused(v.ask, 'gpt', 'q', 'low', Path(tempfile.mkdtemp(dir=root)), 1) and (v.PROBED.read_text() == '{}') == worked, f'stopped by the clock, {"a tool had worked: a new probe" if worked else "no tool had worked: the probe stays"}')
+for kind in 'tool_call', 'sub_agent_activity', 'collab_tool_call', 'command_execution', 'mcp_tool_call', 'some_new_event':
+    check(codex([dict(model)], {'type': kind, 'tool': 'exec'})[2] == {kind}, f'codex: an event {kind} counts as a tool that worked')
+for bad, why in ((['x'], 'another shape'), ([], 'no models'), ([{'slug': 'm'}], 'a setting is gone'), ('not json', 'no catalog')):
+    check(refused(codex, bad), f'the model catalog is not as expected ({why}): refused')
+check(refused(lambda: codex([dict(model)], code=1)), 'codex cannot give its catalog: refused')
+v.program, v.call, v.version = real_program, real_call, real_version
+quick = [sys.executable, '-c', 'import time; print("{}", flush=True); time.sleep(60)']
+try: v.call(quick, 0.05, root)
+except v.Refused as e: check(e.out.strip() == '{}', 'what the program said before the clock stopped it is kept')
+
 # a tool that worked: the answer is thrown away and logged, and the vendor waits for a new probe
 settings(GOOD | {'work': str(root / 'work')})
 v.WORK.mkdir(); v.PROBED.write_text('{"gpt": "x"}'); (root / 'task.md').write_text('Review this.')

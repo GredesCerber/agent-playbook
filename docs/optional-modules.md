@@ -42,7 +42,7 @@ Already in [`starter/AGENTS.md`](../starter/AGENTS.md), step 7: before any code,
 
 ## Config backup with auto-commit
 
-Now shipped as the [config-backup expansion](../expansions/config-backup/README.md): after every turn a Stop hook copies your Claude Code and Codex config (`settings.json`, `keybindings.json`, agents, a filtered `config.toml`, `hooks.json`) into `backup/` of your private config folder, commits and pushes. Credentials and session history are never read.
+Now shipped as the [config-backup expansion](../expansions/config-backup/README.md): after every turn a Stop hook copies your Claude Code and Codex config (`settings.json`, `keybindings.json`, agents, a filtered `config.toml`, `hooks.json`), Claude's notes about your projects, and your own skills, commands, rules and scripts into `backup/` of your private config folder, commits and pushes. Credentials and session history are never read.
 
 - **Private only:** `make-private-repo.ps1` creates the GitHub repository as PRIVATE and installs a pre-push lock (pushes go only to `origin`, and only while GitHub reports it PRIVATE; it fails closed).
 - **Guards:** a secret scan on every added line, a stop when a run would delete more than 15 files or a mirrored folder is missing, a pause while `.restore-in-progress` exists, and root checks that refuse to run in the wrong folder.
@@ -52,7 +52,7 @@ Now shipped as the [config-backup expansion](../expansions/config-backup/README.
 ## Weekly report
 
 Now shipped as the [weekly-report expansion](../expansions/weekly-report/README.md): one Markdown file a week, report-only unless `-Apply`. It covers:
-- old drafts in the work folder (`-Apply` moves them to a trash folder, never deletes; `.git` and `.keep` protect a folder);
+- old drafts in the work folder (`-Apply` moves them to a trash folder and empties trash older than 14 days; `.git` and `.keep` protect a folder);
 - big build folders;
 - projects with unpushed commits or no remote;
 - Codex instruction size;

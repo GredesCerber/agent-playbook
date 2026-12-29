@@ -26,7 +26,7 @@ Each section is checked on its own: if one fails, the report says "check failed:
 
 **Safe by default:**
 - **Report only.** A plain run changes nothing except writing the report.
-- **`-Apply` moves, it never deletes.** Old items go to `<work folder>\_trash\<date>\`, where you can fetch them back. Only trash folders older than 14 days are then purged.
+- **`-Apply` moves first.** Old items go to `<work folder>\_trash\<date>\`, where you can fetch them back. Only trash folders older than 14 days are then purged.
 - **Protected, always:** anything with a `.git` inside at any depth, anything with a `.keep` file, links and junctions, and anything outside the work folder.
 - No AI is involved and no tokens are spent.
 

@@ -8,6 +8,7 @@
 #   skills/<name>/      (a same-named folder in <config>/my/skills/ wins; extra skills there are added)
 #                       -> ~/.claude/skills/<name>/ and ~/.agents/skills/<name>/ (Codex), and
 #                          ~/.gemini/config/skills/<name>/ (Antigravity, only when ~/.gemini exists)
+#   expansions/<switched on>/skills/<name>/ the same way: the command of an expansion comes and goes with it
 #   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, starter folder)
 #   and prints the settings to merge into ~/.claude/settings.json.
 # The last line is RESULT: complete, or NOT complete with what was left out and the next step.
@@ -79,19 +80,37 @@ foreach ($a in $agentSets) {
 
 "Skills:"
 $skills = [ordered]@{}
-foreach ($d in (Join-Path $repo 'skills'), (Join-Path $my 'skills')) {
-    if (Test-Path $d) { Get-ChildItem $d -Directory | ForEach-Object { $skills[$_.Name] = $_.FullName } }
-}
-foreach ($skill in $skills.Keys) {
-    $skillSrc = $skills[$skill]
-    $skillRoots = @('.claude\skills', '.agents\skills'); if ($hasAntigravity) { $skillRoots += '.gemini\config\skills' }
-    foreach ($root in $skillRoots) {
-        Get-ChildItem $skillSrc -Recurse -File | ForEach-Object {
-            $rel = $_.FullName.Substring($skillSrc.Length + 1)
-            Copy-One $_.FullName (Join-Path $homeDir "$root\$skill\$rel")
+# A skill of an expansion names its folder as <EXPANSION>: it is copied from a filled-in version in a temp folder.
+$staged = Join-Path ([IO.Path]::GetTempPath()) "playbook-skills-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+try {
+    $ofExpansions = foreach ($exp in Get-EnabledExpansions $ConfigDir) {
+        $from = Join-Path $repo "expansions\$exp\skills"
+        if (-not (Test-Path $from)) { continue }
+        $to = Join-Path $staged $exp
+        New-Item -ItemType Directory -Force $to | Out-Null
+        Copy-Item (Join-Path $from '*') $to -Recurse
+        foreach ($f in Get-ChildItem $to -Recurse -File -Filter *.md) {
+            [IO.File]::WriteAllText($f.FullName, [IO.File]::ReadAllText($f.FullName).Replace('<EXPANSION>', "$repo/expansions/$exp".Replace('\', '/')), [Text.UTF8Encoding]::new($false))
+        }
+        $to
+    }
+    foreach ($d in @(Join-Path $repo 'skills') + @($ofExpansions) + @(Join-Path $my 'skills')) {
+        if ($d -and (Test-Path $d)) { Get-ChildItem $d -Directory | ForEach-Object { $skills[$_.Name] = $_.FullName } }
+    }
+    foreach ($skill in $skills.Keys) {
+        $skillSrc = $skills[$skill]
+        $skillRoots = @('.claude\skills', '.agents\skills'); if ($hasAntigravity) { $skillRoots += '.gemini\config\skills' }
+        foreach ($root in $skillRoots) {
+            # a skill of the user's own under the same name: none of our files go in beside it
+            $main = Join-Path $homeDir "$root\$skill\SKILL.md"; $ours = Join-Path $skillSrc 'SKILL.md'
+            $own = -not $Force -and (Test-Path $main) -and (Test-Path $ours) -and -not $records.ContainsKey($main.ToLowerInvariant()) -and (Get-FileHash $main).Hash -ne (Get-FileHash $ours).Hash
+            Get-ChildItem $skillSrc -Recurse -File | ForEach-Object {
+                $rel = $_.FullName.Substring($skillSrc.Length + 1)
+                if (-not $own -or $rel -eq 'SKILL.md') { Copy-One $_.FullName (Join-Path $homeDir "$root\$skill\$rel") }
+            }
         }
     }
-}
+} finally { if (Test-Path $staged) { Remove-Item $staged -Recurse -Force } }
 
 # Files installed earlier that no source provides any more (an override or extra file removed from
 # my/, a file dropped from the playbook): removed when still unchanged, otherwise only reported.

@@ -45,14 +45,16 @@ foreach ($f in $files) {
 # --- agents and skills: same names are the only ones an install can touch ---
 $records = if ($cfg) { Get-InstallRecords $cfg $TargetHome } else { @{} }
 $same = [Collections.Generic.List[string]]::new(); $others = 0
+# a skill may also come from an expansion that is switched on
+$from = @(if ($cfg) { Get-EnabledExpansions $cfg | ForEach-Object { "expansions\$_\skills" } })
 $sets = @(@{ Src = 'agents\claude'; Dst = '.claude\agents' }, @{ Src = 'agents\codex'; Dst = '.codex\agents' }, @{ Src = 'skills'; Dst = '.claude\skills' }, @{ Src = 'skills'; Dst = '.agents\skills' })
 if ($hasAntigravity) { $sets += @{ Src = 'agents\antigravity'; Dst = '.gemini\config\agents' }, @{ Src = 'skills'; Dst = '.gemini\config\skills' } }
 foreach ($s in $sets) {
     $dir = Join-Path $TargetHome $s.Dst
     if (-not (Test-Path $dir)) { continue }
     foreach ($item in Get-ChildItem -LiteralPath $dir | Where-Object { $_.PSIsContainer -or $_.Extension -in '.md', '.toml' }) {
-        $src = Join-Path $repo "$($s.Src)\$($item.Name)"
-        if (-not (Test-Path $src)) { $others++; continue }
+        $src = @($s.Src) + @(if ($s.Src -eq 'skills') { $from }) | ForEach-Object { Join-Path $repo "$_\$($item.Name)" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $src) { $others++; continue }
         $differs = $false
         foreach ($file in Get-ChildItem $src -Recurse -File) {
             $rel = $file.FullName.Substring($src.Length); $there = "$($item.FullName)$rel"
