@@ -109,6 +109,10 @@ The three-layer work from branch `three-layers`:
 - weekly-report wrote its file only at the end, so a run stopped by the 30-minute limit left nothing. It is now saved after every section and names the slowest ones. The slow part was one GitHub call after another for every Actions run of the month (about 1,100 of a second each): now eight at a time.
 - weekly-report counted jobs that GitHub had refused to start (free minutes used up) as a minute or more each, 612 of them in one month. A job without steps is no longer counted; the report says how many there were. The Actions section now has a test with a stand-in for `gh`.
 
+## Done (2026-12-29, burn mode with Codex 0.180)
+- Codex 0.180.0 reports every try of a tool, refused or not, so `vendors.py probe gpt` stopped the mode. Nothing had leaked. The check stays as strict; Codex now gets no tools at all: it is started with a copy of its own model catalog in which every model has them switched off. A new field in that catalog asks for a new probe.
+- A tool that worked before the time limit stopped a run was not noticed; now it blocks the vendor like any other.
+
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
 - `restore.ps1 -TargetHome <test home>` with the config folder in use rewrites the home paths inside that folder (`my/setup.md`, the projects map, `fast-check-allow.txt`). It should refuse, or work on a copy.
