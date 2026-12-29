@@ -13,7 +13,7 @@ Claude Code has permission rules of its own, so nothing is added there.
 - **On your list under `ask`:** it is stopped, and the agent is told to ask you. While it answers your next message, exactly the same command passes once; later it is stopped again.
 - **Under `deny`:** it is stopped every time.
 
-**The list:** the `Bash(...)` and `PowerShell(...)` entries under `permissions.ask` and `permissions.deny` in `~/.claude/settings.json`. Without them: `examples/settings.snippet.json` of this playbook. Add a line there and all three agents know it. Try a command: `node expansions/guard/guard.mjs test "git push origin main --force"`.
+**The list:** the `Bash(...)` and `PowerShell(...)` entries under `permissions.ask` and `permissions.deny` in `~/.claude/settings.json`. Add a line there and all three agents know it. If there are none, `guard` takes the list from `examples/settings.snippet.json` of this playbook; do not edit that one, Claude Code does not read it. Try a command: `node expansions/guard/guard.mjs test "git push origin main --force"`.
 
 **What it cannot do:**
 - **Your next message is not checked for a "yes".** A hook cannot ask you in either agent (their own "ask" answer lets the command through), so the command is held until you have written something. That gives you the chance to say no; the agent still has to understand your answer. In Antigravity a message with exactly the same words as the one before does not count.
@@ -21,7 +21,7 @@ Claude Code has permission rules of its own, so nothing is added there.
 - It looks only at commands. What a connected service (MCP) does is not checked.
 - If Node.js is missing or the hook takes too long, both agents let the command through.
 
-**Adds:** `codex-hooks.json` to `~/.codex/hooks.json` and `antigravity-hooks.json` to `~/.gemini/config/hooks.json`. Nothing for Claude Code, no rules.
+**Adds:** `codex-hooks.json` to `~/.codex/hooks.json` and `antigravity-hooks.json` to `~/.gemini/config/hooks.json`. Nothing for Claude Code, no rules. Entries go in beside the ones you have. If one of this expansion is there already and differs, `enable` stops; with `-Force` it is replaced and your old file is kept as `<name>.before-playbook-<date>`.
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable guard`. **Then trust it in Codex:** open Codex, type `/hooks`, look at the new hooks and trust them. Until then Codex skips them without a word, and again after a change of their entry.
 

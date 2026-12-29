@@ -14,6 +14,8 @@
 #                   project's folder. Codex starts them with PowerShell (pwsh or the old 5.1: no "&&" there).
 #                   Antigravity uses cmd, which looks for programs in that folder first: its commands begin with
 #                   "set NoDefaultCurrentDirectoryInExePath=1&&", so a node.bat in a project is not run.
+#   skills/<name>/ - a skill, so a command of the expansion; install.ps1 copies it for all agents while the
+#                   expansion is on and removes it after. "<EXPANSION>" in its .md files is replaced as above.
 #   rules.md      - rules appended to both agents' instructions by deploy-instructions.ps1, after the
 #                   playbook rules and before my/rules.md.
 # The enabled list is <config>\expansions.txt. settings.json is backed up to settings.json.bak before
@@ -36,7 +38,7 @@ $expRoot = Join-Path $repo 'expansions'
 $listFile = Join-Path $ConfigDir 'expansions.txt'
 $settingsFile = Join-Path $TargetHome '.claude\settings.json'
 
-function Get-Enabled { if (Test-Path $listFile) { @(Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ }) } else { @() } }
+function Get-Enabled { @(Get-EnabledExpansions $ConfigDir) }
 function Save-Enabled([string[]]$names) {
     if ($DryRun) { return }
     [IO.File]::WriteAllText($listFile, ("# Enabled agent-playbook expansions, one per line (managed by scripts/expansion.ps1)`n" + (($names | Sort-Object -Unique) -join "`n") + "`n"), $utf8)
@@ -197,7 +199,10 @@ if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
 if ($Action -eq 'enable' -and -not $DryRun) {
     'It works almost out of the box. Use it in real work for a while and tune what gets in the way: settings in ~/.claude/settings.json (disable leaves values you changed alone), rules in my/rules.md or my/rules.claude.md (they come after and win). Its README lists the usual knobs.'
 }
-if (Test-Path (Join-Path $dir 'rules.md')) {
+if (Test-Path (Join-Path $dir 'skills')) {
+    $commands = (Get-ChildItem (Join-Path $dir 'skills') -Directory | ForEach-Object { "/$($_.Name)" }) -join ', '
+    "This expansion has a command ($commands): run scripts/install.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) it$(if (Test-Path (Join-Path $dir 'rules.md')) { ' together with the rules' }). A new chat sees the change."
+} elseif (Test-Path (Join-Path $dir 'rules.md')) {
     "This expansion has rules: run scripts/deploy-instructions.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) them."
 }
 exit 0

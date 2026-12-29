@@ -18,7 +18,7 @@ When Claude Code, Codex or Antigravity is about to end a turn, this runs the pro
 - **Kill switch:** create `~/.claude/stop-check.off`.
 
 **Adds:**
-- a synchronous `Stop` hook running `stop-check.ps1` from this folder: `settings.json` for Claude Code, `codex-hooks.json` and `antigravity-hooks.json` for the other two when they are on this computer. **Codex skips a new hook until you have trusted it:** open Codex, type `/hooks`;
+- a synchronous `Stop` hook running `stop-check.ps1` from this folder: `settings.json` for Claude Code, `codex-hooks.json` and `antigravity-hooks.json` for the other two when they are on this computer. **Codex skips a new hook until you have trusted it:** open Codex, type `/hooks`. Entries go in beside the ones you have. If one of this expansion is there already and differs, `enable` stops; with `-Force` it is replaced and your old file is kept as `<name>.before-playbook-<date>`.
 - `rules.md`, the "Fast check" rule for all agents.
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable fast-check`, then `pwsh -File scripts/deploy-instructions.ps1`. After that, add your projects to `fast-check-allow.txt`.

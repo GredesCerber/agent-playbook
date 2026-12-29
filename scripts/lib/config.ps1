@@ -158,3 +158,9 @@ function Resolve-ExpansionName([string]$Name) {
     $renamed = @{ 'backup' = 'config-backup' }
     if ($renamed.ContainsKey($Name)) { $renamed[$Name] } else { $Name }
 }
+
+# Names in <config>\expansions.txt, the expansions that are switched on.
+function Get-EnabledExpansions([string]$ConfigDir) {
+    $file = Join-Path $ConfigDir 'expansions.txt'
+    if (Test-Path $file) { Get-Content $file | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ } | Select-Object -Unique }
+}

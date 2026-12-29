@@ -94,6 +94,48 @@ try {
     Check ([Text.Encoding]::UTF8.GetByteCount($agyText) -le 24000) 'the Antigravity rules file stays under its 24,000-byte cap'
     $out = Run 'install.ps1' @{ TargetHome = $homeDir }
     Check ($script:code -eq 0 -and $out -notmatch 'copied|wrote |removed') 'a second install with Antigravity is a no-op'
+
+    # --- the command of an expansion comes and goes with it ---
+    $command = '.claude\skills\burn-mode\SKILL.md', '.agents\skills\burn-mode\SKILL.md', '.gemini\config\skills\burn-mode\SKILL.md' | ForEach-Object { & $installed $_ }
+    Check (-not ($command | Where-Object { Test-Path $_ })) 'an expansion that is off gives no command'
+    $out = Run 'expansion.ps1' @{ Action = 'enable'; Name = 'burn-mode'; TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'has a command \(/burn-mode\): run scripts/install\.ps1 to add it together with the rules') 'enable says that the installer adds the command'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    $mode = ($repo -replace '\\', '/') + '/expansions/burn-mode/mode.md'
+    Check ($script:code -eq 0 -and @($command | Where-Object { (Test-Path $_) -and (Get-Content $_ -Raw).Contains($mode) -and (Get-Content $_ -Raw) -notmatch '<EXPANSION>' }).Count -eq 3 -and (Test-Path $mode)) 'all three agents get the command, with the real path in it'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -notmatch 'copied|wrote |removed') 'a second install with the command is a no-op'
+    Check (-not (Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'playbook-skills-*' | Where-Object CreationTime -gt (Get-Date).AddMinutes(-2))) 'no temp folder is left behind'
+    $pre = Run 'preflight.ps1' @{ TargetHome = $homeDir }
+    Check ($pre -notmatch 'SAME NAME [^\r\n]*burn-mode') 'preflight knows the command as the playbook''s'
+    Add-Content (Join-Path $cfg 'expansions.txt') 'burn-mode'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'RESULT: complete') 'an expansion listed twice does not stop the install'
+    New-Item -ItemType Directory -Force (Join-Path $my 'skills\burn-mode') | Out-Null; Set-Content (Join-Path $my 'skills\burn-mode\SKILL.md') 'MY-BURN'
+    $null = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ((Get-Content $command[0] -Raw).Trim() -eq 'MY-BURN') 'my/skills overrides the command of an expansion'
+    Remove-Item (Join-Path $my 'skills\burn-mode') -Recurse
+    Add-Content (Join-Path $cfg 'expansions.txt') 'gone-from-the-playbook'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($out -match "expansion 'gone-from-the-playbook' is enabled .* but missing" -and (Get-Content $command[0] -Raw).Contains($mode)) 'an expansion that left the playbook is named, the other command still works'
+    $null = Run 'expansion.ps1' @{ Action = 'disable'; Name = 'gone-from-the-playbook'; TargetHome = $homeDir }
+    $out = Run 'expansion.ps1' @{ Action = 'disable'; Name = 'burn-mode'; TargetHome = $homeDir }
+    Check ($out -match 'run scripts/install\.ps1 to remove it') 'disable says how the command goes'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and -not ($command | Where-Object { Test-Path $_ })) 'switched off: the command is gone from all three agents'
+    # the user's own skill under the name of the command
+    New-Item -ItemType Directory -Force (Split-Path $command[1]) | Out-Null; Set-Content $command[1] 'OWN-BURN'
+    $null = Run 'expansion.ps1' @{ Action = 'enable'; Name = 'burn-mode'; TargetHome = $homeDir }
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; DryRun = $true }
+    Check ($out -match 'would copy [^\r\n]*burn-mode' -and -not (Test-Path $command[0])) '-DryRun names the command and copies nothing'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    $beside = Join-Path (Split-Path $command[1]) 'agents\openai.yaml'
+    Check ($out -match 'SKIPPED [^\r\n]*burn-mode' -and (Get-Content $command[1] -Raw).Trim() -eq 'OWN-BURN' -and -not (Test-Path $beside) -and (Test-Path $command[0])) 'the user''s own skill of that name stays, and nothing is put beside it'
+    $pre = Run 'preflight.ps1' @{ TargetHome = $homeDir }
+    Check ($pre -match 'SAME NAME [^\r\n]*burn-mode') 'preflight warns about the same name'
+    Remove-Item (Split-Path $command[1]) -Recurse
+    $null = Run 'expansion.ps1' @{ Action = 'disable'; Name = 'burn-mode'; TargetHome = $homeDir }
+    $null = Run 'install.ps1' @{ TargetHome = $homeDir }
     Set-Content (Join-Path $my 'rules.antigravity.md') ('- ' + ('x' * 25000))
     $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'antigravity' }
     Check ($script:code -ne 0 -and $out -match 'over the 24000-byte cap' -and (Get-Content $agy -Raw).Contains('ANTIGRAVITY-ONLY-MARK')) 'an Antigravity rules file over 24,000 bytes is not written'

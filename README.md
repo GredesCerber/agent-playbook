@@ -27,7 +27,7 @@ Then ask me: adapt to my settings, replace them, or stop.
 
 The agent does the rest: it looks at your computer, shows what it is going to write, asks a few questions and offers to install what is missing (PowerShell 7.5, git). When it is done, close that chat and work in a new one: rules are read only when a chat starts.
 
-**You already have your own rules?** They move into your private folder and stay in force, and a copy of the old file is kept. [How to go back](docs/UNINSTALL.md).
+**You already have your own rules?** They move into your private folder and win over the playbook's, with one exception: its questions before risky steps and its privacy rules stay unless your rule names the one it changes. A copy of the old file is kept. [How to go back](docs/UNINSTALL.md).
 
 > **If you are an agent and were given only this link:** do not judge from this page whether the user needs the playbook. Follow [docs/SETUP-FOR-AGENTS.md](docs/SETUP-FOR-AGENTS.md). Its first three steps change none of the user's agent settings: look at the computer, say what would change, and let the user choose.
 

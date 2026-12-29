@@ -10,9 +10,9 @@ It never starts by itself: only when you say so, for one chat, until you say sto
 
 **What stays as it was:** more speed is not more permission. A merge, a deploy, a payment, a deletion, publishing and messages still need your "yes". It never goes into paid usage.
 
-**Adds:** `rules.md` for all agents (read `mode.md` when the user says "burn mode"). No hooks and no settings. The order of work is in `mode.md`.
+**Adds:** the command `/burn-mode` (in Codex `$burn-mode`), a skill of a few lines that opens `mode.md`; saying "burn mode" does the same, and an agent does not start it by itself; and `rules.md` for all agents. No hooks and no settings. The order of work is in `mode.md`.
 
-**Switch on:** `pwsh -File scripts/expansion.ps1 enable burn-mode`, then `pwsh -File scripts/deploy-instructions.ps1`.
+**Switch on:** `pwsh -File scripts/expansion.ps1 enable burn-mode`, then `pwsh -File scripts/install.ps1`. Off: `disable burn-mode`, then the same; the command goes too.
 
 **Make it yours:** write `my/burn-mode.md` in your config folder: what comes first for you, how many chats your computer bears, which models to use, how far to go in the last days before the reset. The agent reads it after `mode.md`, and it wins.
 
