@@ -9,6 +9,7 @@ if (-not (& (Join-Path $PSScriptRoot 'lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\config.ps1')
+. (Join-Path $PSScriptRoot 'lib\agents.ps1')
 
 $cfg = $null; $cfgNote = ''
 if (Test-Path (Get-PointerPath $TargetHome)) {
@@ -20,9 +21,9 @@ $hasAntigravity = Test-Path (Join-Path $TargetHome '.gemini')
 # --- global rules: one file per agent ---
 $rules = [Collections.Generic.List[string]]::new()
 $own = 0; $ours = 0; $broken = 0; $missing = 0
-$files = @(@{ Name = 'claude'; Path = '.claude\CLAUDE.md' }, @{ Name = 'codex'; Path = '.codex\AGENTS.md' })
-if ($hasAntigravity) { $files += @{ Name = 'antigravity'; Path = '.gemini\config\AGENTS.md' } }
-foreach ($f in $files) {
+foreach ($f in Get-PlaybookAgents) {
+    if ($f.Needs -and -not (Test-Path (Join-Path $TargetHome $f.Needs))) { continue }
+    $f.Path = $f.Rules
     $path = Join-Path $TargetHome $f.Path
     $text = ''
     if (Test-Path -LiteralPath $path) {

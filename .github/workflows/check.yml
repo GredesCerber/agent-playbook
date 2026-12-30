@@ -48,6 +48,8 @@ jobs:
         run: ./tests/sandbox.ps1
       - name: Cleanup of leftovers
         run: ./tests/cleanup-mcp.ps1
+      - name: Which agent gets which rules
+        run: ./tests/agents.ps1
       - name: Questions to a local model, with a stand-in
         run: ./tests/local-llm.ps1
       - name: The gate for a local agent in Pi

@@ -120,7 +120,7 @@ The three-layer work from branch `three-layers`:
 
 ## Done (2026-12-30, local-llm, asked for by the owner)
 - The owner's idea: the expansion prescribes no program. The agent looks for a solution in `my/local-llm/`; without one it helps to choose, tries and writes it down (`choose.md`). Reusable parts for Ollama and Pi are in `pi/`, the script for many private files is `local.ps1`.
-- Tried live on one laptop with 4 GB of video memory (Ollama 0.40.26, Pi 1.12.0, `qwen3.5:4b`): small coding tasks 8 of 9, a 640-line file 0 of 2. A text that is too long is an error, not cut silently.
+- Tried live on one laptop with 4 GB of video memory (Ollama 0.40.26, Pi 1.12.0, `qwen3.5:4b`): small coding tasks 16 of 19, a change in a 640-line file 2 of 6 (with the first and the final short rules together; no clear difference between them). A text that is too long is an error, not cut silently.
 - Found by the trial: a part for pictures pushed the model off the graphics card (12 of 33 layers); the engine kept old requests in normal memory, up to 8 GB; Pi loaded the list of all skills made for Codex.
 - Not tried: another computer, another engine or harness, a card that is not from NVIDIA.
 
@@ -129,6 +129,13 @@ The three-layer work from branch `three-layers`:
 - Behind it, both read on 2026-12-30: "Swarms do not yet raise the roof" (paradigm3.org/research/swarms: teams of 8 about 7% worse than one agent on the same budget and about 6 times faster; a restarted single agent with its files kept beat the teams, tested on one task) and Anthropic's "When to fold subagents into your main agent loop" (2026-10-22). Settling names first is common sense, neither source tested it.
 - `rules.<agent>.md` in an expansion goes to that agent only. Rules for Claude Code had filled the 24,000-byte file of Antigravity, and with one more expansion the deploy stopped.
 - Not done: comparing every role with and without it on ten tasks. The roles exist for the cases where the article keeps subagents (much reading, an independent look). Do it if a role disappoints.
+
+## Done (2026-12-30, a local model is one more agent to pick, asked for by the owner)
+- README, setup and reference name four choices: Claude Code, Codex, Antigravity, a local model. The person picks; the table says what each needs and what a local model on 4 GB of video memory cannot do.
+- `scripts/lib/agents.ps1`: one table of agents for the rules files (deploy, preflight). Roles, skills and hooks stay where they are until a new agent has any. The output for the three others was compared before and after: identical.
+- A local model gets its own short rules (`instructions/local/AGENTS.md`, `my/setup.md`, `my/rules.local.md`), at most 6000 bytes; `tests/agents.ps1` checks that they keep the approvals.
+- `docs/LOCAL-ONLY.md`: set up by hand for a person without any other agent. Not tried by a beginner on a clean computer.
+- Next agents (the owner named DeepSeek Harness): a row in the table, a text, a case in the test. Not built.
 
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.

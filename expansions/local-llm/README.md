@@ -12,9 +12,11 @@
 
 The expansion prescribes no program, and nothing is installed without your yes to the name and the size.
 
-**What to expect** (one laptop with 4 GB of video memory, 2026-12-30, Ollama + Pi + `qwen3.5:4b`, about 45 tokens a second): small coding tasks 8 of 9 solved in about a minute or less each; a change in a 640-line file 0 of 2, once with "done" although it was wrong. Always check with tests.
+**What to expect** (one laptop with 4 GB of video memory, 2026-12-30, Ollama + Pi + `qwen3.5:4b`, about 45 tokens a second): small coding tasks 16 of 19 solved, most in 20 to 80 seconds. A small change in a 640-line file: 2 of 6 exactly as asked, and three times it said "done" although the result was not what was asked. Always check with tests.
 
-**Adds:** `rules.md` for all agents. No hooks and no settings.
+**Adds:** `rules.md` for all agents, so that they know your local model. No hooks and no settings.
+
+**No other agent at hand?** Set it up [by hand](../../docs/LOCAL-ONLY.md).
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable local-llm`, then `pwsh -File scripts/deploy-instructions.ps1`, then tell your agent in a new chat: "help me choose a local model".
 
@@ -23,7 +25,8 @@ The expansion prescribes no program, and nothing is installed without your yes t
 If the choice falls on [Ollama](https://ollama.com) and [Pi](https://pi.dev), the agent copies this folder to `my/local-llm/`, and you change it there.
 - `start.ps1` starts Ollama and Pi in the current folder and stops at the end what it started (an Ollama that was already running stays). It refuses while Ollama's cloud is on.
 - `gate.ts` is needed because Pi itself does not ask before it acts. It asks before every command and every change, closes key files and `.env`, and sends text only to a model on this computer. If it does not load, Pi has no tools at all.
-- `settings.json`, `models.json` and a short `AGENTS.md`: the full rules of the playbook are too long for a small model.
+- `settings.json` and `models.json`.
+- The rules come from the playbook like those of the other agents, only shorter, because the full ones fill a small memory: `instructions/local/AGENTS.md`, your `my/setup.md` and `my/rules.local.md`. Write them with `pwsh -File scripts/deploy-instructions.ps1 -Target local`, once now and after a change; later installs renew them by themselves.
 
 **The gate is not a sandbox.** It stops accidents of a weak model. A command you approve can do anything you can, and it recognises key files by their usual names only. Pi keeps your conversations in `~/.pi/local-llm/sessions`. Its command `/share` uploads one to the internet: the gate does not stop what you type yourself.
 
