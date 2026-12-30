@@ -60,6 +60,12 @@ try {
         Check ($size -gt 0 -and $size -le $t.max - 3000) "$($t.f) with every rule: $size bytes, at least 3000 below $($t.max)"
     }
 
+    $has = @{}; foreach ($f in '.claude\CLAUDE.md', '.codex\AGENTS.md', '.gemini\config\AGENTS.md') { $has[$f] = [IO.File]::ReadAllText((Join-Path $h $f)) }
+    $own = @($has.Keys | Where-Object { $has[$_] -match '(?m)^## ECC agents' -and $has[$_] -match '(?m)^In Claude Code:' })
+    $other = @($has.Keys | Where-Object { $has[$_] -match '(?m)^## ECC agents|^In Claude Code:' })
+    $shared = @($has.Keys | Where-Object { $has[$_] -match '(?m)^## Many chats at once' -and $has[$_] -match '(?m)^## One agent or several' })
+    Check (($own -join ',') -eq '.claude\CLAUDE.md' -and $other.Count -eq 1 -and $shared.Count -eq 3) 'rules for one agent reach that agent only, the others reach all three'
+
     foreach ($n in $names) { Exp $h disable $n }
     Check ((Canon (Read-Settings $h)) -eq $before) 'all off: the settings are as before'
     Check ((Read-Settings $h '.codex\hooks.json').Count + (Read-Settings $h '.gemini\config\hooks.json').Count -eq 0) 'and nothing is left in Codex and Antigravity'

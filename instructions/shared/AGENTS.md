@@ -34,7 +34,11 @@ Start a report with what is done, what is still running and what you need from t
 - A check passed only if its own exit code says so. Run it alone: never join a push, merge or deploy to it in one command, and never judge it through `| tail` or another pipe, which hides a failure. A failed test that passes when rerun alone is not a green run: repeat the whole run.
 - Say "all" or "complete" only after comparing with the source's own total (items, pages, files), and name what was skipped.
 - In the main chat, decide on every real defect that you or a subagent noticed outside the task (not matters of taste); none may get lost. Check it first. Fix it now only if it is small and in a file this task already changes. Otherwise write it into `docs/STATUS.md`, where you may change that file. Name it to the user either way. A security hole in a public repository goes only to the user, not into the file.
-- Never let two agents edit the same files at the same time.
+
+## One agent or several
+
+- One agent does the work by default. Start another one only for reading whose details you do not need here, for an independent look, or for a large part that can be built and checked on its own. Several at once are faster, not better, and cost more.
+- Never let two agents edit the same files at the same time. Where parallel parts meet, settle the shared names, fields and API first and put the same text into every brief.
 
 ## Steps only the user can do
 
@@ -62,6 +66,7 @@ A chat works in the folder it was started in. Reading another project (status, l
 The user's own projects keep two files at their root, so any agent can continue without the old chat: `AGENTS.md` for what rarely changes (`CLAUDE.md` imports it with `@AGENTS.md`) and `docs/STATUS.md` for the goal, work in progress, decisions and next steps.
 - One pair per project; a folder with several unrelated works gets one inside each, never one on top.
 - At the start of work in a project, read `docs/STATUS.md`, and `AGENTS.md` if your tool has not loaded it. Update the status before you end a session or hand work over.
+- In long work, write the state there after each finished part. When the chat has grown long, offer to go on in a new one from that file.
 - If they are missing in a real project of the user's (not a scratch folder), create them with the `project-handoff` skill when substantive work starts, and say so. In a repository that is not the user's alone (someone else's, a team's, a group's), ask first and never restructure its `CLAUDE.md`.
 - Decisions and facts a later session needs go into the repository when you are allowed to change it, not only into an agent's private memory. Never secrets or private conversation content.
 - If "Your setup" names a projects map, use it to find projects, and update its row when a project is created, moved or closed.

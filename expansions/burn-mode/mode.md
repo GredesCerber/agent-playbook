@@ -2,7 +2,7 @@
 
 Unused plan limits vanish at the reset. This mode turns what is left into finished, checked work. Spend freely, but on results, never on noise.
 
-It starts only when the user says so, lasts for this chat, and ends when the user stops it, a line below is reached or the useful work runs out. If `my/burn-mode.md` exists in the user's config folder, read it now: their own order of priorities, limits of the computer and choice of models. It wins over this text, except over "never go into paid usage" and section 4. While the mode is on, section 3 replaces the limits of the `lean` add-on on agents and advisor calls.
+It starts only when the user says so, lasts for this chat, and ends when the user stops it, a line below is reached or the useful work runs out. If `my/burn-mode.md` exists in the user's config folder, read it now: their own order of priorities, limits of the computer and choice of models. It wins over this text, except over "never go into paid usage" and section 4. While the mode is on, section 3 replaces the core rule "One agent or several" on when to start one, and the limits of the `lean` add-on on agents and advisor calls.
 
 ## 1. Budget first
 

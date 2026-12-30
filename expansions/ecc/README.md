@@ -17,7 +17,7 @@ Installs [ECC](https://github.com/affaan-m/ECC), a third-party Claude Code plugi
 - `skillListingBudgetFraction: 0.02`: Claude Code lists every skill with its description, and by default keeps the list to 1% of the context window. ECC's names and descriptions are about 125,000 characters. On one computer with the default almost every description was cut to 3 characters, the user's own skills included, so Claude could not tell what a skill is for; with 2% each kept about its first sentence.
 
 
-**Adds** to the instructions (`rules.md`): prefer `ecc:*` reviewers and build fixers when they fit.
+**Adds** to the instructions of Claude Code (`rules.claude.md`): prefer `ecc:*` reviewers and build fixers when they fit.
 
 **Costs:** every session lists ECC's skills and agents in its context, and ECC's hooks run on tool calls. On a plan with tight limits (Pro), weigh that before switching it on. The 2% list costs up to twice as much as the default one in every chat (about 10,000 tokens more on a model with a large window). The budget is a share of the window, so on a small one descriptions stay short even with 2%. `/context` shows what the skills take. To go back, set `skillListingBudgetFraction` to `0.01` in your settings.
 
