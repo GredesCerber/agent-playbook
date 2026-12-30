@@ -1,5 +1,6 @@
 ## Local model
 
-- One simple question about many text files that are private (sort them by a list, pull out dates, sums or names, one line about each): offer `pwsh -File <playbook>/expansions/local-llm/local.ps1` (`-Check` first; its README explains the options).
-- Give it the paths and do not read the files yourself: what you read goes to your cloud. Open the answers only if the user says so.
-- It makes mistakes: have a sample checked. Not for code, reviews or decisions, never for keys or `.env`, and never to clean a text of personal data before it goes to a cloud.
+- When the user wants a model on their own computer (as a coding agent, or for files that must not go to a cloud), read `my/local-llm/README.md` in the config folder and use the solution written there.
+- No such file: no solution is chosen yet. Offer to choose one together by `<playbook>/expansions/local-llm/choose.md`. Install and download nothing without a yes that names the program, the model and the size.
+- Do not read private files yourself in order to hand them over: what you read goes to your cloud. Give the local model the paths.
+- A small model makes mistakes: check its code with tests, its answers with a sample. Never give it keys or `.env`, and never use it to clean a text of personal data for a cloud.

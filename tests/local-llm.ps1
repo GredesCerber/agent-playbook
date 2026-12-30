@@ -108,6 +108,7 @@ try {
                         '/api/tags' {
                             $result = @{ models = @(
                                 @{ name = 'tiny:2b'; model = 'tiny:2b'; size = 2700000000 }
+                                @{ name = 'plain:latest'; model = 'plain:latest'; size = 1 }
                                 @{ name = 'tiny:cloud'; size = 1 }
                                 @{ name = 'tiny:2b-cloud'; size = 1 }
                                 @{ name = 'via-tags'; remote_host = 'remote'; size = 1 }
@@ -172,6 +173,8 @@ try {
         Refuse $mode @{ Mode = $mode }
         Check ($requests.path -notcontains '/trap') "$mode follows no redirect"
     }
+    Invoke-Case -Model 'plain'
+    Check ($code -eq 0 -and $chats.Count -eq 1 -and (ConvertFrom-Json -InputObject $chats[0].raw).model -ceq 'plain:latest') 'a model name without a tag means :latest'
     foreach ($name in 'tiny:cloud', 'tiny:2b-cloud', 'absent', 'via-tags', 'via-show') {
         Refuse $name @{ Model = $name }
     }

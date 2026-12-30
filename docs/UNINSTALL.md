@@ -42,7 +42,7 @@ Some expansions leave more behind:
 | dispatcher | Delete the folder `dispatcher-chats` in `~/.agent-playbook`. |
 | fast-check | Delete `~/.claude/stop-check.off` if you made it, and the `Edit(**/scripts/check.ps1)` entry in `permissions.ask` if you added it. |
 | sandbox | Copies and logs are in `agent-sandbox` in your temp folder: delete it. The bare Ubuntu is `~/.local/share/agent-sandbox` inside WSL. Windows Sandbox, WSL and bubblewrap stay switched on. |
-| local-llm | Ollama and its models stay: remove Ollama in Windows Settings > Apps, and the models in `~/.ollama` if they are still there. The answers are where you put them with `-Out`. |
+| local-llm | What you chose stays, and `my/local-llm/README.md` says how to remove it. For Ollama and Pi: Ollama in Windows Settings > Apps, the models in `~/.ollama`, `npm uninstall -g @earendil-works/pi-coding-agent`, the folder `~/.pi`, the user variable `OLLAMA_NO_CLOUD`. The answers of `local.ps1` are where you put them with `-Out`. |
 | wsl-ci | The tools stay in WSL (nvm, rustup, apt packages), and so does `~/dev/work` there. Remove them only if nothing else uses them. |
 
 ## 2. Agents and skills

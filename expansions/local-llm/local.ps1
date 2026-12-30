@@ -51,6 +51,7 @@ function Get-LocalModels {
     }
 }
 if ($Port -lt 1 -or $Port -gt 65535 -or $TimeoutSec -lt 1) { Exit-Run 125 'arguments' }
+if ($Model -and $Model -notmatch ':') { $Model += ':latest' }   # Ollama's own rule for a name without a tag
 $off = $false; $answered = $false; $models = @(); $catalog = $false
 try {
     $status = Invoke-Local status; $answered = $true

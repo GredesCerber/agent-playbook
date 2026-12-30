@@ -48,7 +48,7 @@ All off at first. The agent offers the ones that fit you, or you ask for one by 
 | [advisor-checkpoints](expansions/advisor-checkpoints/README.md) | makes the second opinion of the strongest model a fixed step |
 | [wsl-ci](expansions/wsl-ci/README.md) | runs the full tests on Linux on your computer, without GitHub minutes |
 | [sandbox](expansions/sandbox/README.md) | starts a project on a clean system to show what it is missing; keeps a stranger's code away from your disk |
-| [local-llm](expansions/local-llm/README.md) | asks a small model on your own computer one question about many private files (not tried with a live model yet) |
+| [local-llm](expansions/local-llm/README.md) | helps you choose a model that runs on your own computer, tries it with you and remembers the choice: a small coding agent, or questions about private files |
 | [many-chats](expansions/many-chats/README.md) | keeps chats of different projects out of each other's way |
 | [dispatcher](expansions/dispatcher/README.md) | one chat hands your requests to the chats of the projects |
 | [weekly-report](expansions/weekly-report/README.md) | one page a week: old drafts, big folders, unsaved projects |

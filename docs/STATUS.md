@@ -119,9 +119,10 @@ The three-layer work from branch `three-layers`:
 - Corrected where the documents promised the wrong thing or did not say what changes on the computer (found by Gemini reading them as a newcomer): Node.js, hooks for Codex and Antigravity, what the backup takes, what `-Apply` deletes, whose rules win.
 
 ## In work (2026-12-30, local-llm, asked for by the owner)
-- Draft of an optional expansion: one question about many text files for a small model in Ollama on the user's computer. Written by GPT from checked facts, tested only against a stand-in server.
-- Before it is merged: one trial with a live model. It has to show that a text that is too long is an error and not cut silently (read in Ollama's source, v0.40.26), and that the answers of a 2-3 GB model are good enough to be of use.
-- Not built on purpose: LM Studio and llama.cpp, a whole agent on a local model (Ollama asks for 64k tokens of context), cleaning texts of personal data for a cloud.
+- The owner's idea: the expansion prescribes no program. The agent looks for a solution in `my/local-llm/`; without one it helps to choose, tries and writes it down (`choose.md`). Reusable parts for Ollama and Pi are in `pi/`, the script for many private files is `local.ps1`.
+- Tried live on one laptop with 4 GB of video memory (Ollama 0.40.26, Pi 1.12.0, `qwen3.5:4b`): small coding tasks 8 of 9, a 640-line file 0 of 2. A text that is too long is an error, not cut silently.
+- Found by the trial: a part for pictures pushed the model off the graphics card (12 of 33 layers); the engine kept old requests in normal memory, up to 8 GB; Pi loaded the list of all skills made for Codex.
+- Not tried: another computer, another engine or harness, a card that is not from NVIDIA.
 
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.

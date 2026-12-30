@@ -48,7 +48,7 @@
 | [advisor-checkpoints](expansions/advisor-checkpoints/README.md) | делает второе мнение сильнейшей модели обязательным шагом |
 | [wsl-ci](expansions/wsl-ci/README.md) | гоняет все тесты на Linux у вас на компьютере, не тратя минуты GitHub |
 | [sandbox](expansions/sandbox/README.md) | запускает проект на чистой системе и показывает, чего ему не хватает; чужой код не достаёт до вашего диска |
-| [local-llm](expansions/local-llm/README.md) | задаёт маленькой модели на вашем компьютере один вопрос по многим личным файлам (с живой моделью ещё не проверено) |
+| [local-llm](expansions/local-llm/README.md) | помогает подобрать модель, которая работает на вашем компьютере, пробует её вместе с вами и запоминает выбор: маленький агент для кода или вопросы по личным файлам |
 | [many-chats](expansions/many-chats/README.md) | не даёт чатам разных проектов мешать друг другу |
 | [dispatcher](expansions/dispatcher/README.md) | один чат раздаёт ваши запросы чатам проектов |
 | [weekly-report](expansions/weekly-report/README.md) | раз в неделю одна страница: старые черновики, большие папки, несохранённые проекты |
