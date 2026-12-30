@@ -8,6 +8,6 @@
 
 The core only says: before changing another project, name it and get a yes. This add-on says who does the work then, how chats hand it over, and how to deal with cloud sessions. Until 2026-12-24 these rules were part of the core.
 
-**Adds:** `rules.md`, for all agents; its last part is for Claude Code.
+**Adds:** `rules.md` for all agents and `rules.claude.md` for Claude Code only.
 
 **Switch on:** `pwsh -File scripts/expansion.ps1 enable many-chats`, then `pwsh -File scripts/deploy-instructions.ps1` (off: `disable`, then deploy again).

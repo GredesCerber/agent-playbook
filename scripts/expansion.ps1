@@ -16,8 +16,9 @@
 #                   "set NoDefaultCurrentDirectoryInExePath=1&&", so a node.bat in a project is not run.
 #   skills/<name>/ - a skill, so a command of the expansion; install.ps1 copies it for all agents while the
 #                   expansion is on and removes it after. "<EXPANSION>" in its .md files is replaced as above.
-#   rules.md      - rules appended to both agents' instructions by deploy-instructions.ps1, after the
-#                   playbook rules and before my/rules.md.
+#   rules.md      - rules appended to every agent's instructions by deploy-instructions.ps1, after the
+#                   playbook rules and before my/rules.md; rules.<agent>.md (claude, codex, antigravity)
+#                   goes to that agent only.
 # The enabled list is <config>\expansions.txt. settings.json is backed up to settings.json.bak before
 # every write, and -DryRun only shows what would change.
 param(
@@ -201,8 +202,8 @@ if ($Action -eq 'enable' -and -not $DryRun) {
 }
 if (Test-Path (Join-Path $dir 'skills')) {
     $commands = (Get-ChildItem (Join-Path $dir 'skills') -Directory | ForEach-Object { "/$($_.Name)" }) -join ', '
-    "This expansion has a command ($commands): run scripts/install.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) it$(if (Test-Path (Join-Path $dir 'rules.md')) { ' together with the rules' }). A new chat sees the change."
-} elseif (Test-Path (Join-Path $dir 'rules.md')) {
+    "This expansion has a command ($commands): run scripts/install.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) it$(if (Test-Path (Join-Path $dir 'rules*.md')) { ' together with the rules' }). A new chat sees the change."
+} elseif (Test-Path (Join-Path $dir 'rules*.md')) {
     "This expansion has rules: run scripts/deploy-instructions.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) them."
 }
 exit 0
