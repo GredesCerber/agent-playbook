@@ -118,6 +118,11 @@ The three-layer work from branch `three-layers`:
 - Tried live in Claude Code and Codex 0.180.0. In Antigravity only that the file arrives.
 - Corrected where the documents promised the wrong thing or did not say what changes on the computer (found by Gemini reading them as a newcomer): Node.js, hooks for Codex and Antigravity, what the backup takes, what `-Apply` deletes, whose rules win.
 
+## In work (2026-12-30, local-llm, asked for by the owner)
+- Draft of an optional expansion: one question about many text files for a small model in Ollama on the user's computer. Written by GPT from checked facts, tested only against a stand-in server.
+- Before it is merged: one trial with a live model. It has to show that a text that is too long is an error and not cut silently (read in Ollama's source, v0.40.26), and that the answers of a 2-3 GB model are good enough to be of use.
+- Not built on purpose: LM Studio and llama.cpp, a whole agent on a local model (Ollama asks for 64k tokens of context), cleaning texts of personal data for a cloud.
+
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.
 
