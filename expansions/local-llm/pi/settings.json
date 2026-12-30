@@ -1,0 +1,8 @@
+{
+  "defaultProvider": "ollama",
+  "defaultModel": "local-agent",
+  "defaultTools": [],
+  "defaultProjectTrust": "never",
+  "enableAnalytics": false,
+  "compaction": { "reserveTokens": 6000, "keepRecentTokens": 8000 }
+}

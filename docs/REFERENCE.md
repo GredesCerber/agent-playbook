@@ -148,6 +148,8 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: your project's CI runs on Linux and you want to run it on your computer before you push.
 - **sandbox** (Windows): starts a copy of a project or program on a bare Linux (WSL) or in a throwaway Windows (Windows Sandbox), so you see what it is missing; also keeps a stranger's code away from your disk and network.
   Who needs this: you give your projects to other people and want to see them start on a clean computer, or you try other people's code.
+- **local-llm** (Windows): the agent looks for your solution in `my/local-llm/`; if there is none, it helps you choose an engine, a harness and a model, tries them and writes the choice down. Has ready parts for Ollama and Pi (asks before every action, key files closed, only a model on this computer) and a script that asks one question about many private files. Installs nothing by itself.
+  Who needs this: you have a folder of private notes or receipts and one simple question about them.
 - **weekly-report:** a weekly Markdown report: old drafts to clean (moved to a trash folder only with -Apply), big build folders, unpushed projects, Codex instruction size, GitHub Actions minutes.
   Who needs this: you have many projects and drafts on one computer and want one page a week about what piles up.
 - **config-backup:** after every turn, copies your Claude Code and Codex config, your own skills and Claude's notes about your projects into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.

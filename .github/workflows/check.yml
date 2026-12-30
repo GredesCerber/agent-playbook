@@ -48,6 +48,13 @@ jobs:
         run: ./tests/sandbox.ps1
       - name: Cleanup of leftovers
         run: ./tests/cleanup-mcp.ps1
+      - name: Questions to a local model, with a stand-in
+        run: ./tests/local-llm.ps1
+      - name: The gate for a local agent in Pi
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP/pi" --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.12.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/local-llm-gate.mjs "$env:RUNNER_TEMP/pi"
       - name: Weekly report
         run: ./tests/weekly-report.ps1
       - name: Backup guards
