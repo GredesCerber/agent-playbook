@@ -12,7 +12,7 @@
 
 The expansion prescribes no program, and nothing is installed without your yes to the name and the size.
 
-**What to expect** (one laptop with 4 GB of video memory, 2026-12-30, Ollama + Pi + `qwen3.5:4b`, about 45 tokens a second): small coding tasks 8 of 9 solved in about a minute or less each; a change in a 640-line file 0 of 2, once with "done" although it was wrong. Always check with tests.
+**What to expect** (one laptop with 4 GB of video memory, 2026-12-30, Ollama + Pi + `qwen3.5:4b`, about 45 tokens a second): small coding tasks 16 of 19 solved, most in 20 to 80 seconds. A small change in a 640-line file: 2 of 6 exactly as asked, and three times it said "done" although the result was not what was asked. Always check with tests.
 
 **Adds:** `rules.md` for all agents, so that they know your local model. No hooks and no settings.
 

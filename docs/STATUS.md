@@ -120,7 +120,7 @@ The three-layer work from branch `three-layers`:
 
 ## Done (2026-12-30, local-llm, asked for by the owner)
 - The owner's idea: the expansion prescribes no program. The agent looks for a solution in `my/local-llm/`; without one it helps to choose, tries and writes it down (`choose.md`). Reusable parts for Ollama and Pi are in `pi/`, the script for many private files is `local.ps1`.
-- Tried live on one laptop with 4 GB of video memory (Ollama 0.40.26, Pi 1.12.0, `qwen3.5:4b`): small coding tasks 8 of 9, a 640-line file 0 of 2. A text that is too long is an error, not cut silently.
+- Tried live on one laptop with 4 GB of video memory (Ollama 0.40.26, Pi 1.12.0, `qwen3.5:4b`): small coding tasks 16 of 19, a change in a 640-line file 2 of 6 (with the first and the final short rules together; no clear difference between them). A text that is too long is an error, not cut silently.
 - Found by the trial: a part for pictures pushed the model off the graphics card (12 of 33 layers); the engine kept old requests in normal memory, up to 8 GB; Pi loaded the list of all skills made for Codex.
 - Not tried: another computer, another engine or harness, a card that is not from NVIDIA.
 
