@@ -31,6 +31,7 @@ flowchart LR
     H --> A1[Claude Code]
     H --> A2[Codex]
     H --> A3[Antigravity]
+    H --> A4[Local model]
 ```
 
 - Everything personal lives in `my/` in your config folder, next to the clone. The clone is never edited, so `update.ps1` can show the incoming commits and differences first and take them with a plain fast-forward.
@@ -89,6 +90,8 @@ flowchart TD
 | `instructions/claude/CLAUDE.part.md` | Claude-only part: model roles, when to delegate, other chats |
 | `instructions/codex/AGENTS.part.md` | Codex-only part: the same roles for Codex |
 | `instructions/antigravity/AGENTS.part.md` | Antigravity-only part: the same roles for Antigravity (`advisor`, `reader`, `scout`) |
+| `instructions/local/AGENTS.md` | All the rules of a local model: short, because its memory is small. No roles and no rules of expansions |
+| `scripts/lib/agents.ps1` | The table of agents: which there are, where their rules go, how long these may be. A new agent starts with a row here |
 | `agents/claude/`, `agents/codex/`, `agents/antigravity/` | Subagent definitions: advisor, reader, scout (Claude Code also Explore) |
 | `skills/github-actions-minutes/` | Skill: keeping GitHub Actions cheap in private repositories, loaded only when needed |
 | `skills/project-handoff/` | Skill and templates for `AGENTS.md` (stable rules) and `docs/STATUS.md` (current state) in every project |

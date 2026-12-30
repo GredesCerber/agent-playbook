@@ -130,6 +130,13 @@ The three-layer work from branch `three-layers`:
 - `rules.<agent>.md` in an expansion goes to that agent only. Rules for Claude Code had filled the 24,000-byte file of Antigravity, and with one more expansion the deploy stopped.
 - Not done: comparing every role with and without it on ten tasks. The roles exist for the cases where the article keeps subagents (much reading, an independent look). Do it if a role disappoints.
 
+## Done (2026-12-30, a local model is one more agent to pick, asked for by the owner)
+- README, setup and reference name four choices: Claude Code, Codex, Antigravity, a local model. The person picks; the table says what each needs and what a local model on 4 GB of video memory cannot do.
+- `scripts/lib/agents.ps1`: one table of agents for the rules files (deploy, preflight). Roles, skills and hooks stay where they are until a new agent has any. The output for the three others was compared before and after: identical.
+- A local model gets its own short rules (`instructions/local/AGENTS.md`, `my/setup.md`, `my/rules.local.md`), at most 6000 bytes; `tests/agents.ps1` checks that they keep the approvals.
+- `docs/LOCAL-ONLY.md`: set up by hand for a person without any other agent. Not tried by a beginner on a clean computer.
+- Next agents (the owner named DeepSeek Harness): a row in the table, a text, a case in the test. Not built.
+
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.
 

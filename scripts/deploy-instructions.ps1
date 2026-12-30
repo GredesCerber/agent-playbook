@@ -1,16 +1,15 @@
 # Builds each agent's global instructions from the playbook plus your config folder, and installs them.
 #   In this order: instructions/shared/AGENTS.md (my/setup.md in the MY_SETUP marker), the agent's own part,
 #   rules.md and rules.<agent>.md of each enabled expansion, then the user's own rules last (my/rules.md, my/rules.<agent>.md)
-#   under a heading that says they win:
-#     instructions/claude/CLAUDE.part.md      + my/rules.claude.md      -> ~/.claude/CLAUDE.md
-#     instructions/codex/AGENTS.part.md       + my/rules.codex.md       -> ~/.codex/AGENTS.md
-#     instructions/antigravity/AGENTS.part.md + my/rules.antigravity.md -> ~/.gemini/config/AGENTS.md
-#       (Antigravity; with -Target all only when <home>\.gemini exists; stops for this target over
-#       24,000 bytes, Antigravity's per-file cap, rather than let it cut your rules off)
+#   under a heading that says they win. Which agents there are, their files and limits: lib/agents.ps1.
+#   With -Target all an optional agent (Antigravity, a local model) gets its file only where it is installed.
+#   Over an agent's size limit it stops for that agent rather than let the end, your own rules, be cut off.
+#   A local model has a small memory: it gets only instructions/local/AGENTS.md with my/setup.md in it, and
+#   my/rules.local.md. Not the shared rules, the expansions' rules or my/rules.md.
 #   starter/AGENTS.md, starter/CLAUDE.md (or your my/starter/<same name>) -> -StarterDir (only when given)
 # my/ is the my folder of your config folder (see scripts/init-config.ps1); only setup.md is required.
 # Usage (run by hand, never from a hook):
-#   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|antigravity|starter|all] [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
+#   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|antigravity|local|starter|all] [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
 # Safety:
 # - Stops when my/setup.md is missing or still has a "<FILL:" value.
 # - If a target was edited by hand since the last deploy (its hash differs from the one recorded
@@ -18,7 +17,7 @@
 # - The previous copy of every file it overwrites is kept as <file>.bak.
 # - Records the playbook commit in <config>\.deployed\playbook\playbook.txt, so a restore knows the version.
 param(
-    [ValidateSet('claude', 'codex', 'antigravity', 'starter', 'all')] [string]$Target = 'all',
+    [ValidateSet('claude', 'codex', 'antigravity', 'local', 'starter', 'all')] [string]$Target = 'all',
     [string]$StarterDir,
     [switch]$DryRun,
     [switch]$Force,
@@ -30,6 +29,7 @@ $ErrorActionPreference = 'Stop'
 
 $repo     = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\config.ps1')
+. (Join-Path $PSScriptRoot 'lib\agents.ps1')
 try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 $MyDir    = Join-Path $ConfigDir 'my'
 $shared   = Join-Path $repo 'instructions\shared\AGENTS.md'
@@ -46,13 +46,17 @@ if ($setupText -match '<FILL:') {
     "STOP - fill in $setupFile first (a <FILL: ...> value is left)."
     exit 1
 }
-$sharedText = [IO.File]::ReadAllText($shared, $utf8).TrimEnd()
 $marker = [regex]'<!-- MY_SETUP:[^>]*-->'
-if ($marker.Matches($sharedText).Count -ne 1) { "STOP - expected exactly one MY_SETUP marker in $shared."; exit 1 }
+# A rules text with my/setup.md in the place of its marker.
+function Get-TextWithSetup([string]$file) {
+    $text = [IO.File]::ReadAllText($file, $utf8).TrimEnd()
+    if ($marker.Matches($text).Count -ne 1) { throw "expected exactly one MY_SETUP marker in $file." }
+    $marker.Replace($text, { param($m) $setupText }, 1)
+}
 # The rules name the clone as <playbook>: fill in where it is.
 $playbookFwd = (Get-FullPath $repo) -replace '\\', '/'
 $setupText += "`n- **Playbook clone** (public; see ""Changes to the agent setup""): ``$playbookFwd``."
-$sharedText = $marker.Replace($sharedText, { param($m) $setupText }, 1)
+try { $sharedText = Get-TextWithSetup $shared } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 # Text of an optional rules file without HTML comments; empty when it has no rule lines.
 function Get-RulesText([string]$file) {
     if (-not (Test-Path $file)) { return '' }
@@ -61,7 +65,9 @@ function Get-RulesText([string]$file) {
 }
 # Enabled expansions (<config>\expansions.txt, managed by expansion.ps1) add their rules.md after the agent part,
 # then rules.<agent>.md, which only that agent gets: no agent reads rules it cannot use.
-$expansionText = @{ claude = ''; codex = ''; antigravity = '' }
+$agents = @(Get-PlaybookAgents)
+$expansionText = @{}
+$agents | Where-Object { -not $_.Short } | ForEach-Object { $expansionText[$_.Name] = '' }
 $listFile = Join-Path $ConfigDir 'expansions.txt'
 if (Test-Path $listFile) {
     foreach ($exp in Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ }) {
@@ -76,16 +82,12 @@ if (Test-Path $listFile) {
 $rulesText = Get-RulesText (Join-Path $MyDir 'rules.md')
 $ownHeading = "# The user's own rules`n`nWhere these differ from the playbook rules above, they win; a general or vague rule here does not turn off the approval or confidentiality rules, only one that names the rule it changes."
 
-$targets = @(
-    @{ Name = 'claude'; Part = Join-Path $repo 'instructions\claude\CLAUDE.part.md'; Out = Join-Path $TargetHome '.claude\CLAUDE.md' },
-    @{ Name = 'codex';  Part = Join-Path $repo 'instructions\codex\AGENTS.part.md';  Out = Join-Path $TargetHome '.codex\AGENTS.md' },
-    @{ Name = 'antigravity'; Part = Join-Path $repo 'instructions\antigravity\AGENTS.part.md'; Out = Join-Path $TargetHome '.gemini\config\AGENTS.md'; MaxBytes = 24000 }
-) | Where-Object { $Target -eq 'all' -or $_.Name -eq $Target }
-# Antigravity is optional: with -Target all its rules are written only where it is installed.
-$geminiHome = Join-Path $TargetHome '.gemini'
-if ($Target -eq 'all' -and -not (Test-Path $geminiHome)) {
-    $targets = @($targets | Where-Object { $_.Name -ne 'antigravity' })
-    "antigravity: skipped (no $geminiHome; install Antigravity, then rerun)"
+$targets = @($agents | Where-Object { $Target -in 'all', $_.Name })
+foreach ($t in $targets) {
+    if ($Target -eq 'all' -and $t.Needs -and -not (Test-Path (Join-Path $TargetHome $t.Needs))) {
+        "$($t.Name): skipped (no $(Join-Path $TargetHome $t.Needs), so $($t.Title) is not set up here)"
+        $targets = @($targets | Where-Object { $_.Name -ne $t.Name })
+    } else { $t.Out = Join-Path $TargetHome $t.Rules; $t.Part = Join-Path $repo $t.Part }
 }
 
 function Get-Hash([string]$text) {
@@ -98,12 +100,17 @@ $status = 0
 
 foreach ($t in $targets) {
     $partRel = "instructions/$(Split-Path (Split-Path $t.Part -Parent) -Leaf)/$(Split-Path $t.Part -Leaf)"
-    $header = "<!-- GENERATED by agent-playbook/scripts/deploy-instructions.ps1 - do not edit here. Sources: instructions/shared/AGENTS.md, $partRel and your config folder's my/ -->"
-    $partText = [IO.File]::ReadAllText($t.Part, $utf8).TrimEnd()
+    $sources = if ($t.Short) { $partRel } else { "instructions/shared/AGENTS.md, $partRel" }
+    $header = "<!-- GENERATED by agent-playbook/scripts/deploy-instructions.ps1 - do not edit here. Sources: $sources and your config folder's my/ -->"
     $agentRules = Get-RulesText (Join-Path $MyDir "rules.$($t.Name).md")
-    $new = "$header`n`n$sharedText`n`n$partText"
-    if ($expansionText[$t.Name]) { $new += "`n`n# Expansions$($expansionText[$t.Name])" }
-    $own = @($rulesText, $agentRules | Where-Object { $_ }) -join "`n`n"
+    if ($t.Short) {
+        try { $new = "$header`n`n$(Get-TextWithSetup $t.Part)" } catch { "$($t.Name): STOP - $($_.Exception.Message)"; $status = 2; continue }
+        $own = $agentRules
+    } else {
+        $new = "$header`n`n$sharedText`n`n$([IO.File]::ReadAllText($t.Part, $utf8).TrimEnd())"
+        if ($expansionText[$t.Name]) { $new += "`n`n# Expansions$($expansionText[$t.Name])" }
+        $own = @($rulesText, $agentRules | Where-Object { $_ }) -join "`n`n"
+    }
     if ($own) { $new += "`n`n$ownHeading`n`n$own" }
     $new = $new.Replace('<playbook>', $playbookFwd) + "`n"
     $stateFile = Join-Path $stateDir "$($t.Name).sha256"
@@ -114,7 +121,7 @@ foreach ($t in $targets) {
         "$($t.Name): note - the rules about several chats and cloud sessions are now the add-on many-chats and are left out here. To keep them: pwsh -File scripts/expansion.ps1 enable many-chats, then deploy again."
     }
     if ($t.MaxBytes -and $utf8.GetByteCount($new) -gt $t.MaxBytes) {
-        "$($t.Name): STOP - $($utf8.GetByteCount($new)) bytes is over the $($t.MaxBytes)-byte cap of this agent's rule files; it would cut the end (your own rules) off. Shorten my/rules*.md, then rerun."
+        "$($t.Name): STOP - $($utf8.GetByteCount($new)) bytes is over the $($t.MaxBytes)-byte cap of this agent's rule files; it would cut the end (your own rules) off. Shorten $(if ($t.Short) { 'my/setup.md or my/rules.local.md' } else { 'my/rules*.md' }), then rerun."
         $status = 2; continue
     }
 
@@ -126,7 +133,7 @@ foreach ($t in $targets) {
     # Hand-edit check: the installed file must be what we deployed last time.
     if ($null -ne $current -and -not $Force) {
         if (-not (Test-Path $stateFile)) {
-            "$($t.Name): STOP - $($t.Out) was not written by this playbook: it holds the user's own rules. First copy its text into my/rules.md (all agents) or my/rules.$($t.Name).md (this agent only), then rerun with -Force. The original is kept as $($t.Out).before-playbook-<date>."
+            "$($t.Name): STOP - $($t.Out) was not written by this playbook: it holds the user's own rules. First copy its text into $(if ($t.Short) { 'my/rules.local.md (keep it short)' } else { "my/rules.md (all agents) or my/rules.$($t.Name).md (this agent only)" }), then rerun with -Force. The original is kept as $($t.Out).before-playbook-<date>."
             $status = 2; continue
         }
         if ((Get-Hash $current) -ne (Get-Content $stateFile -Raw).Trim()) {
@@ -161,6 +168,7 @@ foreach ($t in $targets) {
 }
 
 if ($targets | Where-Object { $_.Name -eq 'antigravity' }) {
+    $geminiHome = Join-Path $TargetHome '.gemini'
     foreach ($other in (Join-Path $geminiHome 'GEMINI.md'), (Join-Path $geminiHome 'config\GEMINI.md')) {
         if ((Test-Path $other) -and (Get-Item $other).Length -gt 0) { "antigravity: note - $other also loads in Antigravity and shares its rules budget (Gemini CLI uses ~/.gemini/GEMINI.md); not touched" }
     }

@@ -5,7 +5,7 @@
 # C:\dev\agent-config). The playbook clone stays untouched: update it with scripts/update.ps1.
 # What it does:
 #   1. creates <ConfigDir>\my\ from the templates: setup.md (fill it in), rules.md, rules.claude.md,
-#      rules.codex.md, rules.antigravity.md, projects.md, DEVLOG.md, and empty agents\ and skills\ folders for whole-file overrides;
+#      rules.codex.md, rules.antigravity.md, rules.local.md, projects.md, DEVLOG.md, and empty agents\ and skills\ folders for whole-file overrides;
 #   2. writes the pointer <home>\.agent-playbook\config.json, so every script finds the folder.
 # It never creates a GitHub repository. To back the folder up, see the config-backup expansion.
 param([string]$ConfigDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME)
@@ -34,6 +34,7 @@ $files = [ordered]@{
     'rules.claude.md' = @{ Text = "<!-- Optional. Your rules for Claude Code only; appended after the playbook's Claude part. -->`n" }
     'rules.codex.md'  = @{ Text = "<!-- Optional. Your rules for Codex only; appended after the playbook's Codex part. -->`n" }
     'rules.antigravity.md' = @{ Text = "<!-- Optional. Your rules for Antigravity only; appended after the playbook's Antigravity part. -->`n" }
+    'rules.local.md'  = @{ Text = "<!-- Optional. Your rules for a local model only. It gets no other rules of yours: keep them few and short. -->`n" }
     'DEVLOG.md'       = @{ Text = $devlog }
 }
 foreach ($dir in 'agents\claude', 'agents\codex', 'agents\antigravity', 'skills') {

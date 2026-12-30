@@ -2,7 +2,7 @@
 
 **English** · [Russian](README.ru.md)
 
-Ready rules for **Claude Code**, **Codex** and **Google Antigravity** on Windows. Without them every new chat starts from zero and works in its own way. With them all chats have the same rules, know that a dangerous step needs your "yes" and pick up the work where the last chat stopped.
+Ready rules for your coding agent on Windows: **Claude Code**, **Codex**, **Google Antigravity** or **a local model** on your own computer. You pick; one is enough, and several share the same rules (a local model gets a short version). Without them every new chat starts from zero and works in its own way. With them all chats have the same rules, know that a dangerous step needs your "yes" and pick up the work where the last chat stopped.
 
 **What changes for you:**
 
@@ -13,7 +13,18 @@ Ready rules for **Claude Code**, **Codex** and **Google Antigravity** on Windows
 
 ![You write to one project chat. It follows the rules, asks helpers and keeps project notes. Your private agent-config folder feeds the rules; the backup add-on saves it to your private GitHub.](docs/images/how-it-works.svg)
 
-**For you if** you work alone, as a developer or a student, and use one of these agents. **Not for you if** you have macOS or Linux, need a setup for a team, or do not want the same rules in all your projects.
+**For you if** you work alone, as a developer or a student, and use one of these agents or want to. **Not for you if** you have macOS or Linux, need a setup for a team, or do not want the same rules in all your projects.
+
+## Pick your agent
+
+| Agent | What it needs | Good to know |
+|---|---|---|
+| Claude Code | a Claude plan | everything in the playbook works; most add-ons are made for it |
+| Codex | a ChatGPT plan | rules, helpers and some add-ons |
+| Google Antigravity | a Google account | rules, helpers and some add-ons |
+| A local model (Ollama and Pi) | a graphics card with 4 GB of its own memory, better more; 10 GB of disk | free, works without internet, your files stay with you. On 4 GB only small tasks: short rules, no helpers, large files are too much for it. Whether your computer can carry it is worth a try first |
+
+You can add or change one later. A local model is set up by an agent you already have (say "help me choose a local model") or [by hand](docs/LOCAL-ONLY.md).
 
 ## Install
 

@@ -30,9 +30,9 @@ Recommend one combination, in two or three sentences, with the total size. Then 
 - From the maker's site or repository only. Compare the checksum or the signature before you start an installer.
 - Cloud off (Ollama: `OLLAMA_NO_CLOUD=1`), start at login off unless the user wants it.
 - Set the context yourself: engines choose a small one on a weak card and then cut the text silently. An agent needs about 32k tokens.
-- Give the harness a **short** `AGENTS.md`. The full rules of this playbook alone are about 7000 tokens. Check what else it loads by itself: skills of other agents can fill the first request.
+- Give the harness **short** rules: the full ones of this playbook alone are about 7000 tokens, so there is a short text for a local model, `instructions/local/AGENTS.md`. The user's own go into `my/rules.local.md`. Check what else it loads by itself: skills of other agents can fill the first request.
 
-For Ollama with Pi there are ready parts in `pi/` (see the README): copy them to `my/local-llm/`, set the model in `start.ps1` (it knows how to prepare Qwen 3.5; another family needs its own Modelfile), and start with it. For another harness build the same: a question before each action, key files closed, only a model on this computer, and no tools when the check is missing.
+For Ollama with Pi there are ready parts in `pi/` (see the README): copy them to `my/local-llm/`, set the model in `start.ps1` (it knows how to prepare Qwen 3.5; another family needs its own Modelfile), write its rules with `pwsh -File scripts/deploy-instructions.ps1 -Target local`, and start with it. For another harness build the same (its rules file is a row in `scripts/lib/agents.ps1`): a question before each action, key files closed, only a model on this computer, and no tools when the check is missing.
 
 ## 5. Try it before you call it a solution
 

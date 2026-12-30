@@ -31,6 +31,7 @@ flowchart LR
     H --> A1[Claude Code]
     H --> A2[Codex]
     H --> A3[Antigravity]
+    H --> A4[Локальная модель]
 ```
 
 - Всё личное лежит в папке `my/` вашей папки настроек рядом с клоном. Клон не правится, поэтому `update.ps1` может сначала показать новые коммиты и различия, а потом забрать их обычной перемоткой (fast-forward).
@@ -89,6 +90,8 @@ flowchart TD
 | `instructions/claude/CLAUDE.part.md` | Часть только для Claude: роли моделей, когда раздавать работу, другие чаты |
 | `instructions/codex/AGENTS.part.md` | Часть только для Codex: те же роли |
 | `instructions/antigravity/AGENTS.part.md` | Часть только для Antigravity: те же роли (`advisor`, `reader`, `scout`) |
+| `instructions/local/AGENTS.md` | Все правила локальной модели: короткие, потому что память у неё маленькая. Без ролей и без правил дополнений |
+| `scripts/lib/agents.ps1` | Таблица агентов: какие есть, куда кладутся их правила и какой длины они могут быть. Новый агент начинается со строки здесь |
 | `agents/claude/`, `agents/codex/`, `agents/antigravity/` | Описания субагентов: advisor, reader, scout (у Claude Code ещё Explore) |
 | `skills/github-actions-minutes/` | Навык: как экономить минуты GitHub Actions в приватных репозиториях, загружается только когда нужен |
 | `skills/project-handoff/` | Навык и шаблоны `AGENTS.md` (постоянные правила) и `docs/STATUS.md` (текущее состояние) для каждого проекта |

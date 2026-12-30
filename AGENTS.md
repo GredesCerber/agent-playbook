@@ -1,6 +1,6 @@
 # agent-playbook
 
-A public, generic setup for Claude Code and Codex: shared rules, subagent roles, a hand-over format and install scripts. Users keep the clone pristine and create a separate PRIVATE config folder next to it (scripts/init-config.ps1); their personal files live in `my/` there. See README.md.
+A public, generic setup for Claude Code, Codex, Antigravity and a local model: shared rules, subagent roles, a hand-over format and install scripts. Users keep the clone pristine and create a separate PRIVATE config folder next to it (scripts/init-config.ps1); their personal files live in `my/` there. See README.md.
 
 ## Run and test
 - No build. The scripts are PowerShell 7 (`pwsh`); the status line expansion needs Node.js.
