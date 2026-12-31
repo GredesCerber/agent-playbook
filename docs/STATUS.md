@@ -143,6 +143,9 @@ The three-layer work from branch `three-layers`:
 - `restore.ps1` refuses another home together with the config folder in use on this computer: it rewrote the paths in it.
 - `make-private-repo.ps1` refuses a name the backup would later take for the public playbook; weekly-report counts Windows and macOS minutes by GitHub's prices (issue 37).
 
+## Done (2027-01-01, dispatcher in the cloud)
+- The dispatcher expansion says what to agree on when the dispatcher is a cloud chat: one owner per repository, look before starting, where answers are read, what a cloud agent reads. Asked for by the owner during the pause below, after a cloud agent and a chat on the computer had fixed the same defects at the same time (PR 38 and 39). Text only. Issue 40 would replace the reading order with one ready file.
+
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.
 
