@@ -319,6 +319,9 @@ try {
     Check ($script:gitCode -ne 0 -and ($r -join ' ') -match 'only to origin' -and -not (git -C $bare2 for-each-ref)) 'lock: a push to a remote that is not origin is refused'
     $r = GitC $o.Cfg @('push', 'origin', 'HEAD')
     Check ($script:gitCode -eq 0) 'lock: a push to origin (a local path) is allowed'
+    # a repository the backup would refuse is not created (-DryRun, so nothing could be created on GitHub)
+    $r = (pwsh -NoProfile -NonInteractive -File (Join-Path $repo 'expansions\config-backup\make-private-repo.ps1') -Name 'my-agent-playbook-config' -DryRun -ConfigDir $o.Cfg -TargetHome $homeDir 2>&1 | Out-String)
+    Check ($LASTEXITCODE -eq 1 -and $r -match "without 'agent-playbook'") 'make-private-repo refuses a name that the backup would take for the public playbook'
     # the hook itself, with a stand-in gh: PRIVATE passes; PUBLIC, an error and a missing gh fail closed
     $fakeBin = Join-Path $root 'fakebin'; New-Item -ItemType Directory -Force $fakeBin | Out-Null
     $savedPath = $env:PATH

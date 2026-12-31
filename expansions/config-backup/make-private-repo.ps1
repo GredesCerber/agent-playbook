@@ -28,6 +28,8 @@ try { $cfg = Resolve-ConfigDir $ConfigDir $TargetHome } catch { Stop-Here $_.Exc
 $playbook = Get-FullPath (Split-Path -Parent (Split-Path -Parent $here))
 if (Test-Inside $cfg $playbook) { Stop-Here "the config folder must be outside the playbook clone ($playbook): the playbook is public." }
 if ($Name -notmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$') { Stop-Here 'use a repository name without an owner or path.' }
+# the backup and the push lock take any origin that names agent-playbook for the public playbook
+if ($Name -match 'agent-playbook') { Stop-Here "choose a repository name without 'agent-playbook' in it: the backup would take the repository for the public playbook and refuse it." }
 
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { Stop-Here "install the GitHub CLI (gh) and run 'gh auth login' first." }
 gh auth status *> $null
