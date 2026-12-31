@@ -127,8 +127,18 @@ try {
         Check ($script:code -eq 0 -and $fc.Count -eq 1 -and $fc[0].timeout -eq $now -and @($stop.hooks.command) -contains 'echo mine' -and @($stop.hooks.command) -contains 'echo joined') '-Force renews the older hook entry: one is left, other hooks stay'
         $out = Exp enable fast-check
         Check ($script:code -eq 0 -and $out -match 'nothing to change') 'enable again: nothing to change'
+        # the user's own command put into our group outlives the expansion, with the group's other keys
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable -DateKind String
-        $s.hooks.Stop = @($s.hooks.Stop | Where-Object { @($_.hooks.command) -notcontains 'echo joined' })
+        $s.hooks.Stop[-1].hooks = @(@{ type = 'command'; command = 'echo beside'; timeout = 7 }) + @($s.hooks.Stop[-1].hooks)
+        $s.hooks.Stop[-1].matcher = 'x'
+        [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
+        $out = Exp disable fast-check
+        $stop = @(([IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable).hooks.Stop)
+        $beside = @($stop | Where-Object { @($_.hooks.command) -contains 'echo beside' })
+        Check ($script:code -eq 0 -and $out -match 'remove 1 hook\(s\) from Stop' -and @($stop.hooks.command) -notmatch 'stop-check' -and @($stop.hooks.command) -contains 'echo mine' -and @($stop.hooks.command) -contains 'echo joined' -and $beside.Count -eq 1 -and @($beside[0].hooks).Count -eq 1 -and $beside[0].hooks[0].timeout -eq 7 -and $beside[0].matcher -eq 'x') 'disable keeps the user''s own command in a shared hook group'
+        $null = Exp enable fast-check
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable -DateKind String
+        $s.hooks.Stop = @($s.hooks.Stop | Where-Object { @($_.hooks.command) -notcontains 'echo joined' -and @($_.hooks.command) -notcontains 'echo beside' })
         [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
         $null = Exp disable fast-check
         Check ((Canon $settings) -eq $mine) 'fast-check off leaves only the user''s entries'

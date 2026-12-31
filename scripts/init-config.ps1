@@ -73,5 +73,5 @@ if ($DryRun) { exit 0 }
 "Your config folder is $ConfigDir. It holds personal data: keep it private, never put it in a public repository."
 "Next:"
 "  1. Fill in $my\setup.md."
-"  2. pwsh -File scripts/install.ps1 -StarterDir <your starter folder> -DryRun, then without -DryRun."
+"  2. pwsh -File scripts/install.ps1 -DryRun, then without -DryRun."
 "  3. Later, to take playbook updates: pwsh -File scripts/update.ps1"

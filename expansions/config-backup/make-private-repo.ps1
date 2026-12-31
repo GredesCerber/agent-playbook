@@ -28,6 +28,8 @@ try { $cfg = Resolve-ConfigDir $ConfigDir $TargetHome } catch { Stop-Here $_.Exc
 $playbook = Get-FullPath (Split-Path -Parent (Split-Path -Parent $here))
 if (Test-Inside $cfg $playbook) { Stop-Here "the config folder must be outside the playbook clone ($playbook): the playbook is public." }
 if ($Name -notmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$') { Stop-Here 'use a repository name without an owner or path.' }
+# backup.ps1 and the push lock take any address with these words for the public playbook
+if ($Name -match 'agent-playbook') { Stop-Here "choose a name without 'agent-playbook' in it (for example agent-config): the backup would take '$Name' for the public playbook and refuse it." }
 
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { Stop-Here "install the GitHub CLI (gh) and run 'gh auth login' first." }
 gh auth status *> $null
@@ -66,6 +68,7 @@ if ($origin) {
     $owner = gh api user --jq .login
     if ($LASTEXITCODE -or -not $owner) { throw 'Cannot determine the GitHub login.' }
     $slug = "$owner/$Name"
+    if ($slug -match 'agent-playbook') { Stop-Here "the backup refuses every address with 'agent-playbook' in it, and your GitHub name has it ($slug)." }
     "Creating the private repository $slug from $cfg."
 }
 

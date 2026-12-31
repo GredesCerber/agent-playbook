@@ -70,6 +70,12 @@ Step '1. config folder'
 if (-not $ConfigDir) { $ConfigDir = Join-Path (Split-Path -Parent $repoFull) 'agent-config' }
 $cfg = Get-FullPath $ConfigDir
 if (Test-Inside $cfg $repoFull) { Stop-Restore "the config folder must be outside the playbook clone ($repoFull): the playbook is public." }
+# A test home with the config folder this computer works with: the steps below would write the test home's
+# paths into that folder (my/setup.md, the projects map, fast-check-allow.txt).
+if (-not $DryRun -and $TargetHome -ine (Get-FullPath $HOME)) {
+    $inUse = try { (Get-Content -LiteralPath (Get-PointerPath) -Raw -ErrorAction Stop | ConvertFrom-Json).configDir } catch { $null }
+    if ($inUse -and (Get-FullPath $inUse) -ieq $cfg) { Stop-Restore "$cfg is the config folder in use on this computer, and a restore into another home ($TargetHome) would rewrite the paths in it. Nothing was changed. For a trial give a copy: -From `"$cfg`" -ConfigDir <a new folder>." }
+}
 if ($From -match '[/\\:]agent-playbook(\.git)?/?$') { Stop-Restore "-From names the public playbook ($From). Give your private config repository." }
 $exists = (Test-Path $cfg) -and (@(Get-ChildItem $cfg -Force).Count -gt 0)
 $markerNames = '.sync-failed', '.sync-blocked', '.sync.lock', '.last-sync', '.restore-in-progress', '.deployed/'
@@ -280,19 +286,16 @@ try {
     # The starter folder named in my/setup.md ("Starter folder" line); under a test home it goes to <home>\dev\<its name>.
     $setupFile = Join-Path $cfg 'my\setup.md'; $starter = ''
     if (Test-Path $setupFile) {
-        $sl = Get-Content $setupFile | Where-Object { $_ -match 'Starter folder' } | Select-Object -First 1
-        if ($sl -and $sl -match '`([A-Za-z]:\\[^`]+)`') {
-            $starter = $Matches[1]
-            if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $starter = Join-Path $TargetHome ("dev\" + (Split-Path -Leaf $starter)) }
+        $starter = (Get-StarterFolder $cfg $TargetHome).Path
+        if ($starter) {
             # the old machine may have had another drive: a folder that cannot be made is a note, not the end
             try {
                 if (-not (Test-Path ([IO.Path]::GetPathRoot($starter)))) { throw "there is no drive $([IO.Path]::GetPathRoot($starter)) here" }
                 if (-not $DryRun) { New-Item -ItemType Directory -Force $starter | Out-Null }
-                $a.StarterDir = $starter
-                Say "starter folder: $starter"
+                Say "starter folder: $starter"      # install.ps1 reads the same line; -StarterDir with -Force would replace the user's own file there
             } catch {
                 Say "note: starter folder $starter skipped: $($_.Exception.Message)"
-                $byHand.Add("starter folder $starter cannot be made here ($($_.Exception.Message)): correct the `"Starter folder`" line in $setupFile, then run scripts/install.ps1 -StarterDir <folder>")
+                $byHand.Add("starter folder $starter cannot be made here ($($_.Exception.Message)): correct the `"Starter folder`" line in $setupFile, then run scripts/install.ps1")
             }
         }
         $gone = @([regex]::Matches([IO.File]::ReadAllText($setupFile, $utf8), '`([A-Za-z]:\\[^`<>*?|"\r\n]+)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Where-Object { $_ -ine $starter -and -not (Test-Path -LiteralPath $_) })

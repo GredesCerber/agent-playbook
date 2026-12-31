@@ -100,6 +100,20 @@ function Get-ProjectsMap([string]$cfg) {
     $null
 }
 
+# The starter folder: the backticked absolute (or ~) path on the "Starter folder" line of my/setup.md. Path is
+# $null when there is none; Problem says why when the line names neither a path nor `none`. Under a test home
+# it is <home>\dev\<its name>, so a test never writes into the real folder.
+function Get-StarterFolder([string]$ConfigDir, [string]$TargetHome = $HOME) {
+    $setup = Join-Path $ConfigDir 'my\setup.md'; $path = $null; $problem = ''
+    $line = if (Test-Path -LiteralPath $setup) { Get-Content -LiteralPath $setup | Where-Object { $_ -match 'Starter folder' } | Select-Object -First 1 }
+    if ($line -match '`((?:[A-Za-z]:|~)[\\/][^`]*)`') {
+        # not Get-FullPath: it throws for a drive this computer does not have, and the caller reports that itself
+        $path = [IO.Path]::GetFullPath(($Matches[1] -replace '^~', $TargetHome.Replace('$', '$$'))).TrimEnd('\', '/')
+        if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $path = Join-Path $TargetHome "dev\$(Split-Path -Leaf $path)" }
+    } elseif ($line -and $line -notmatch '(?i)\bnone\b') { $problem = "the `"Starter folder`" line in $setup has no full path in backticks and no ``none``" }
+    [pscustomobject]@{ Path = $path; Problem = $problem }
+}
+
 # The user's own folders that are backed up and restored besides settings and agents: a path under the
 # home folder -> a path under <config>\backup. One list, so backup.ps1 and restore.ps1 cannot disagree.
 function Get-OwnFolders {

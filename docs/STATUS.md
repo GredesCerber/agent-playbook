@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-26, Claude Code
+Updated: 2026-12-31, Claude Code
 
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
@@ -137,12 +137,17 @@ The three-layer work from branch `three-layers`:
 - `docs/LOCAL-ONLY.md`: set up by hand for a person without any other agent. Not tried by a beginner on a clean computer.
 - Next agents (the owner named DeepSeek Harness): a row in the table, a text, a case in the test. Not built.
 
+## Done (2026-12-31, defects only)
+- `expansion.ps1 disable` keeps the user's own command that stands in the same hook group as the expansion's (issue 35).
+- The starter folder comes from `my/setup.md`, so an update reaches it. A text of the playbook is known by a record of its hash or by the git history of `starter/`; the user's own file stays, and RESULT says when the folder is not up to date (issue 36).
+- `restore.ps1` refuses another home together with the config folder in use on this computer: it rewrote the paths in it.
+- `make-private-repo.ps1` refuses a name the backup would later take for the public playbook; weekly-report counts Windows and macOS minutes by GitHub's prices (issue 37).
+
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.
 
 ## Next
 - Until 2027-01-07 only defects are fixed here, no new features: first see what people other than the maintainer need.
-- `restore.ps1 -TargetHome <test home>` with the config folder in use rewrites the home paths inside that folder (`my/setup.md`, the projects map, `fast-check-allow.txt`). It should refuse, or work on a copy.
 - Watch the next real install on a computer with its own settings: does the agent reach the first message from a bare link?
 - wsl-setup.ps1: create the Linux user, or print the exact command for it.
 - Write a generic walkthrough skill: go through a product as a first-time user of a given role.

@@ -5,7 +5,7 @@ description: Keep GitHub Actions cheap in private repositories. Use before creat
 
 # GitHub Actions in a private repository
 
-Private repositories spend a monthly allowance (GitHub Free: 12 USD, about 2,000 Linux minutes; a Windows minute costs about 1.7 times a Linux one, macOS about 10 times). Public repositories are free. Spending limits and paid plans are the user's to set.
+Private repositories spend a monthly allowance (GitHub Free: 12 USD, about 2,000 Linux minutes; a Windows minute costs 1.67 times a Linux one, macOS about 10 times, by docs.github.com/en/billing/reference/actions-runner-pricing in December 2026). Public repositories are free. Spending limits and paid plans are the user's to set.
 
 - Skip runs that cannot affect build or tests: `paths-ignore` for `**/*.md`, `docs/**` (not when docs are built from it), agent files and editor settings. Never ignore manifests, lockfiles, configs, migrations, assets the app uses or `.github/workflows/**`.
 - If a required check guards merges, use neither `paths-ignore` nor `[skip ci]`: the check stays pending and blocks the PR. Filter inside the workflow with a job that finishes green at once. Without such a check, a docs-only commit may carry `[skip ci]`.
