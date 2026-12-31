@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-26, Claude Code
+Updated: 2026-12-31, Claude Code
 
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
@@ -136,6 +136,13 @@ The three-layer work from branch `three-layers`:
 - A local model gets its own short rules (`instructions/local/AGENTS.md`, `my/setup.md`, `my/rules.local.md`), at most 6000 bytes; `tests/agents.ps1` checks that they keep the approvals.
 - `docs/LOCAL-ONLY.md`: set up by hand for a person without any other agent. Not tried by a beginner on a clean computer.
 - Next agents (the owner named DeepSeek Harness): a row in the table, a text, a case in the test. Not built.
+
+## In a draft PR (2026-12-31, defects from issues 35, 36 and 37)
+- `expansion.ps1 disable` takes only the expansion's command out of a hook group that also holds a command of the user's.
+- The starter folder follows an update: without `-StarterDir` its path comes from `my/setup.md`, a hash is recorded for its two files, and an older text of the playbook is recognised by the clone's git history. A file the user wrote or edited stays, also with `-Force` unless `-StarterDir` is given, and the RESULT line counts it.
+- `make-private-repo.ps1` refuses a name with `agent-playbook` in it, which the backup would not accept.
+- Written without PowerShell at hand: the new cases in `tests/expansions.ps1`, `tests/install-flow.ps1` and `tests/config-backup.ps1` run first in CI. Only the git command that recognises an older starter text was tried by hand.
+- Open from issue 37: a Windows minute counts twice in weekly-report and 1.7 times in the skill github-actions-minutes. GitHub's prices on 2026-12-30 (0.010 against 0.006 USD) agree with the skill; a test holds the 2.
 
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.
