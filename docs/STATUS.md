@@ -142,7 +142,7 @@ The three-layer work from branch `three-layers`:
 - The starter folder follows an update: without `-StarterDir` its path comes from `my/setup.md`, a hash is recorded for its two files, and an older text of the playbook is recognised by the clone's git history. A file the user wrote or edited stays, and the RESULT line counts it; `-Force` replaces it only together with `-StarterDir`, or in `restore.ps1 -Force`, and keeps a copy.
 - The "Starter folder" line: `none` in backticks wins over a path beside it; a path in another form is named as not read. A folder or file that cannot be written there is a SKIPPED line, and the install goes on.
 - `make-private-repo.ps1` refuses a name with `agent-playbook` in it, which the backup would not accept.
-- Written without PowerShell at hand, so CI is the first run. Its run on 2026-12-31 stopped in `tests/install-flow.ps1` (a file in the place of the starter folder ended the install; fixed since); every step after that one was skipped, so the new cases in `tests/expansions.ps1`, `tests/config-backup.ps1` and `tests/own-files.ps1` have not run yet.
+- Written without PowerShell at hand: the scripts and their tests ran only in CI. The whole `check` job is green since 2026-12-31.
 - Open from issue 37: a Windows minute counts twice in weekly-report and 1.7 times in the skill github-actions-minutes. GitHub's prices on 2026-12-30 (0.010 against 0.006 USD) agree with the skill; a test holds the 2.
 
 ## Finish (the owner, 2026-12-29)
