@@ -291,7 +291,8 @@ try {
             # the old machine may have had another drive: a folder that cannot be made is a note, not the end
             try {
                 if (-not (Test-Path ([IO.Path]::GetPathRoot($starter)))) { throw "there is no drive $([IO.Path]::GetPathRoot($starter)) here" }
-                if (-not $DryRun) { New-Item -ItemType Directory -Force $starter | Out-Null }
+                if (Test-Path -LiteralPath $starter -PathType Leaf) { throw 'a file is in its place' }
+                if (-not $DryRun) { $null = [IO.Directory]::CreateDirectory($starter) }
                 Say "starter folder: $starter"      # install.ps1 reads the same line; -StarterDir with -Force would replace the user's own file there
             } catch {
                 Say "note: starter folder $starter skipped: $($_.Exception.Message)"

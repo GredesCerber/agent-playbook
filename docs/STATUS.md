@@ -139,7 +139,7 @@ The three-layer work from branch `three-layers`:
 
 ## Done (2026-12-31, defects only)
 - `expansion.ps1 disable` keeps the user's own command that stands in the same hook group as the expansion's (issue 35).
-- The starter folder comes from `my/setup.md`, so an update reaches it. A text of the playbook is known by a record of its hash or by the git history of `starter/`; the user's own file stays, and RESULT says when the folder is not up to date (issue 36).
+- The starter folder comes from `my/setup.md`, so an update reaches it. A text of the playbook is known by a record of its hash or by the git history of `starter/`; the user's own file stays, and RESULT says when the folder is not up to date (issue 36). Rare cases of it, found by another session: `[ ]` in the folder's name (the user's own file was not seen and overwritten), a file in the folder's place, `none` with a path after it.
 - `restore.ps1` refuses another home together with the config folder in use on this computer: it rewrote the paths in it.
 - `make-private-repo.ps1` refuses a name the backup would later take for the public playbook; weekly-report counts Windows and macOS minutes by GitHub's prices (issue 37).
 

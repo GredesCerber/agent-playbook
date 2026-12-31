@@ -103,6 +103,43 @@ try {
         $out = Run 'install.ps1' @{ TargetHome = $homeDir; StarterDir = 'Q:\none\new-one'; DryRun = $dry }
         Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED [^\r\n]*no drive' -and $out -match 'claude: up to date' -and $out -match 'RESULT: NOT complete') "starter: a drive that is not here is named, the rest goes on (dry run: $dry)"
     }
+    # brackets in the folder's name are not a wildcard: the user's own file there must be seen
+    $odd = & $installed 'dev\new [x]'; $oddFile = Join-Path $odd 'AGENTS.md'
+    $null = [IO.Directory]::CreateDirectory($odd); [IO.File]::WriteAllText($oddFile, 'OWN-IN-BRACKETS')
+    Set-StarterLine '`Q:\some\new [x]`.'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and [IO.File]::ReadAllText($oddFile) -eq 'OWN-IN-BRACKETS' -and $out -match 'starter: SKIPPED' -and (Test-Path -LiteralPath (Join-Path $odd 'CLAUDE.md'))) 'starter: a folder with brackets in its name: the user''s own file stays'
+    $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'starter'; StarterDir = $odd; Force = $true }
+    $kept = @(Get-ChildItem -LiteralPath $odd | Where-Object { $_.Name -like 'AGENTS.md.before-playbook-*' })
+    Check ($script:code -eq 0 -and [IO.File]::ReadAllText($oddFile).Trim() -eq 'MY-STARTER-2' -and $kept.Count -eq 1 -and [IO.File]::ReadAllText($kept[0].FullName) -eq 'OWN-IN-BRACKETS') 'starter: and -Force keeps a copy of it'
+    # something in the way does not end the install
+    [IO.File]::WriteAllText((& $installed 'dev\taken'), 'A FILE'); Set-StarterLine '`Q:\some\taken`.'
+    foreach ($dry in $true, $false) {
+        $out = Run 'install.ps1' @{ TargetHome = $homeDir; DryRun = $dry }
+        Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED [^\r\n]*is a file' -and $out -match 'RESULT: NOT complete' -and [IO.File]::ReadAllText((& $installed 'dev\taken')) -eq 'A FILE') "starter: a file in the place of the folder is named (dry run: $dry)"
+    }
+    $blocked = & $installed 'dev\blocked'; $null = [IO.Directory]::CreateDirectory((Join-Path $blocked 'AGENTS.md')); Set-StarterLine '`Q:\some\blocked`.'
+    $locked = Join-Path $blocked 'CLAUDE.md'; [IO.File]::WriteAllText($locked, [IO.File]::ReadAllText((Join-Path $repo 'starter\CLAUDE.md')) + 'x'); (Get-Item $locked).IsReadOnly = $true
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; StarterDir = $blocked; Force = $true }
+    Check ($script:code -eq 0 -and $out -match 'AGENTS\.md \(it is a folder' -and $out -match 'CLAUDE\.md \(it is read-only' -and $out -match 'RESULT: NOT complete') 'starter: a target that cannot be written is named, the install goes on'
+    (Get-Item $locked).IsReadOnly = $false; Get-ChildItem $blocked -File | ForEach-Object { $_.IsReadOnly = $false }
+    # a file another program holds open
+    [IO.File]::WriteAllText($locked, 'HELD'); $hold = [IO.File]::Open($locked, 'Open', 'ReadWrite', 'None')
+    try { $out = Run 'install.ps1' @{ TargetHome = $homeDir } } finally { $hold.Dispose() }
+    Check ($script:code -eq 0 -and $out -match 'CLAUDE\.md \(it cannot be read or written' -and $out -match 'RESULT: NOT complete' -and [IO.File]::ReadAllText($locked) -eq 'HELD') 'starter: a file that is in use is named, the install goes on'
+    # a relative -StarterDir means the current PowerShell location, also when the process started elsewhere
+    $process = Join-Path $root 'process'; $here = Join-Path $root 'here'; $oldProcess = [Environment]::CurrentDirectory
+    foreach ($d in $process, $here) { $null = [IO.Directory]::CreateDirectory((Join-Path $d 'rel')) }
+    [IO.File]::WriteAllText((Join-Path $process 'rel\AGENTS.md'), 'NOT-YOURS')
+    Push-Location $here; [Environment]::CurrentDirectory = $process
+    try { $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'starter'; StarterDir = 'rel' } } finally { Pop-Location; [Environment]::CurrentDirectory = $oldProcess }
+    Check ($script:code -eq 0 -and [IO.File]::ReadAllText((Join-Path $process 'rel\AGENTS.md')) -eq 'NOT-YOURS' -and (Test-Path (Join-Path $here 'rel\AGENTS.md'))) 'starter: a relative -StarterDir is read in one way only'
+    Set-StarterLine '`none`, new projects go to `Q:\work-of-mine`.'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($out -match 'names no starter folder' -and -not (Test-Path (& $installed 'dev\work-of-mine'))) 'starter: none wins over a path named after it'
+    Set-StarterLine '`Q:\some\after-fill`, or `none`.'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; DryRun = $true }
+    Check ($out -match 'would write [^\r\n]*after-fill') 'starter: a path before the rest of the template''s line counts'
     Set-StarterLine 'somewhere on my disk'
     $out = Run 'install.ps1' @{ TargetHome = $homeDir }
     Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED [^\r\n]*no full path' -and $out -match 'RESULT: NOT complete') 'starter: a line that cannot be read is named'
