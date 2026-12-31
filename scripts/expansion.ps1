@@ -144,11 +144,16 @@ foreach ($t in @{ Add = 'settings.json'; File = $settingsFile; Label = 'settings
             if ($key -eq 'hooks') {
                 if ($settings['hooks'] -isnot [Collections.IDictionary]) { continue }
                 foreach ($event in @($settings.hooks.Keys)) {
-                    $keep = @($settings.hooks[$event] | Where-Object { -not (Test-Ours $_) })
-                    $removed = @($settings.hooks[$event]).Count - $keep.Count
-                    if ($removed) {
-                        $changes.Add("remove $removed hook group(s) from $event")
-                        if ($keep.Count) { $settings.hooks[$event] = $keep } else { $settings.hooks.Remove($event) }
+                    $keep = [Collections.Generic.List[object]]::new(); $removed = 0; $shared = 0
+                    foreach ($group in @($settings.hooks[$event])) {
+                        if (-not (Test-Ours $group)) { $keep.Add($group); continue }
+                        $theirs = @($group.hooks | Where-Object { -not (Test-Ours @{ hooks = @($_) }) })   # the user's own command in the same group stays
+                        if ($theirs.Count) { $group.hooks = $theirs; $keep.Add($group); $shared++ } else { $removed++ }
+                    }
+                    if ($removed) { $changes.Add("remove $removed hook group(s) from $event") }
+                    if ($shared) { $changes.Add("remove this expansion's command from $shared hook group(s) of $event, your own command there stays") }
+                    if ($removed -or $shared) {
+                        if ($keep.Count) { $settings.hooks[$event] = $keep.ToArray() } else { $settings.hooks.Remove($event) }
                     }
                 }
                 if ($settings.hooks.Count -eq 0) { $settings.Remove('hooks') }

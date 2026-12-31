@@ -127,6 +127,20 @@ try {
         Check ($script:code -eq 0 -and $fc.Count -eq 1 -and $fc[0].timeout -eq $now -and @($stop.hooks.command) -contains 'echo mine' -and @($stop.hooks.command) -contains 'echo joined') '-Force renews the older hook entry: one is left, other hooks stay'
         $out = Exp enable fast-check
         Check ($script:code -eq 0 -and $out -match 'nothing to change') 'enable again: nothing to change'
+
+        # the user's own command in the same group as ours stays when the expansion goes
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable -DateKind String
+        $s.hooks.Stop[-1].hooks = @($s.hooks.Stop[-1].hooks) + @{ type = 'command'; command = 'echo neighbour' }
+        [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
+        $out = Exp disable fast-check
+        $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable -DateKind String
+        $cmds = @($s.hooks.Stop | ForEach-Object { $_.hooks } | ForEach-Object { $_.command })
+        Check ($script:code -eq 0 -and $cmds -contains 'echo neighbour' -and $cmds -contains 'echo mine' -and -not ($cmds -match 'stop-check') -and $out -match 'your own command there stays') 'disable takes only our command out of a shared hook group'
+        Check ($s.hooks.Stop -is [array] -and $s.hooks.Stop[-1].hooks -is [array] -and $s.hooks.Stop[-1].hooks.Count -eq 1) 'the group that is left keeps its form (a list with one command)'
+        $s.hooks.Stop = @($s.hooks.Stop | Where-Object { @($_.hooks.command) -notcontains 'echo neighbour' })
+        [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
+        $null = Exp enable fast-check
+
         $s = [IO.File]::ReadAllText($settings) | ConvertFrom-Json -AsHashtable -DateKind String
         $s.hooks.Stop = @($s.hooks.Stop | Where-Object { @($_.hooks.command) -notcontains 'echo joined' })
         [IO.File]::WriteAllText($settings, (ConvertTo-Json $s -Depth 100))
