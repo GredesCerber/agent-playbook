@@ -190,8 +190,11 @@ if ($Target -in 'starter', 'all') {
     if (-not $byHand) { $named = Get-StarterFolder $ConfigDir $TargetHome; $StarterDir = $named.Path; $problem = $named.Problem }
     $drive = if ($StarterDir) { [IO.Path]::GetPathRoot($StarterDir) }
     if ($drive -and -not (Test-Path -LiteralPath $drive)) { $problem = "$StarterDir cannot be made: there is no drive $drive here" }
-    elseif ($StarterDir -and -not $DryRun) {
-        try { New-Item -ItemType Directory -Force $StarterDir | Out-Null } catch { $problem = "$StarterDir cannot be made: $($_.Exception.Message)" }
+    elseif ($StarterDir) { $StarterDir = Get-FullPath $StarterDir }   # .NET reads a relative path from another folder than PowerShell
+    if ($problem -or -not $StarterDir) { }
+    elseif (Test-Path -LiteralPath $StarterDir -PathType Leaf) { $problem = "$StarterDir is a file, not a folder" }
+    elseif (-not $DryRun) {
+        try { $null = [IO.Directory]::CreateDirectory($StarterDir) } catch { $problem = "$StarterDir cannot be made: $($_.Exception.Message)" }
     }
     if ($problem) { "starter: SKIPPED ($problem)" }
     elseif (-not $StarterDir) {
@@ -199,29 +202,34 @@ if ($Target -in 'starter', 'all') {
         else { "starter: skipped (my/setup.md names no starter folder)" }
     } else {
         foreach ($name in 'AGENTS.md', 'CLAUDE.md') {
-            $own = Join-Path $MyDir "starter\$name"
-            $src = [IO.File]::ReadAllText($(if (Test-Path $own) { $own } else { Join-Path $repo "starter\$name" }), $utf8)
             $out = Join-Path $StarterDir $name
-            $cur = if (Test-Path $out) { [IO.File]::ReadAllText($out, $utf8) } else { $null }
-            $record = Join-Path $stateDir "starter-$name.sha256"   # the last text of ours, playbook's or from my/starter
-            $srcHash = Get-Hash (Get-LfText $src)
-            if ($null -ne $cur -and (Get-LfText $cur) -ceq (Get-LfText $src)) {
-                if (-not $DryRun) { Set-Content $record $srcHash -NoNewline }
-                "starter: up to date ($out)"; continue
-            }
-            $ours = $null -ne $cur -and (((Test-Path $record) -and (Get-Content $record -Raw) -eq (Get-Hash (Get-LfText $cur))) -or (Test-ShippedStarter $cur $name))
-            if ($null -ne $cur -and -not $ours -and -not ($Force -and $byHand)) {
-                "starter: SKIPPED $out (it is not the playbook's text). To keep it, copy it to $own; to replace it: pwsh -File scripts/deploy-instructions.ps1 -Target starter -StarterDir `"$StarterDir`" -Force (a copy is kept)"
-                continue
-            }
-            if ($DryRun) { "starter: would write $out"; continue }
-            if ($null -ne $cur) {
-                if (-not $ours) { "starter: the old file is kept as $(Save-OwnCopy $out)" }
-                Copy-Item $out "$out.bak" -Force
-            }
-            [IO.File]::WriteAllText($out, $src, $utf8)
-            Set-Content $record $srcHash -NoNewline
-            "starter: wrote $out"
+            try {
+                $own = Join-Path $MyDir "starter\$name"
+                $src = [IO.File]::ReadAllText($(if (Test-Path -LiteralPath $own) { $own } else { Join-Path $repo "starter\$name" }), $utf8)
+                if (Test-Path -LiteralPath $out -PathType Container) { "starter: SKIPPED $out (it is a folder)"; continue }
+                # -LiteralPath: with [ ] in the folder's name the user's own file would not be seen, and overwritten
+                $cur = if (Test-Path -LiteralPath $out) { [IO.File]::ReadAllText($out, $utf8) } else { $null }
+                $record = Join-Path $stateDir "starter-$name.sha256"   # the last text of ours, playbook's or from my/starter
+                $srcHash = Get-Hash (Get-LfText $src)
+                if ($null -ne $cur -and (Get-LfText $cur) -ceq (Get-LfText $src)) {
+                    if (-not $DryRun) { Set-Content $record $srcHash -NoNewline }
+                    "starter: up to date ($out)"; continue
+                }
+                $ours = $null -ne $cur -and (((Test-Path $record) -and (Get-Content $record -Raw) -eq (Get-Hash (Get-LfText $cur))) -or (Test-ShippedStarter $cur $name))
+                if ($null -ne $cur -and -not $ours -and -not ($Force -and $byHand)) {
+                    "starter: SKIPPED $out (it is not the playbook's text). To keep it, copy it to $own; to replace it: pwsh -File scripts/deploy-instructions.ps1 -Target starter -StarterDir `"$StarterDir`" -Force (a copy is kept)"
+                    continue
+                }
+                if ($null -ne $cur -and (Get-Item -LiteralPath $out -Force).IsReadOnly) { "starter: SKIPPED $out (it is read-only)"; continue }
+                if ($DryRun) { "starter: would write $out"; continue }
+                if ($null -ne $cur) {
+                    if (-not $ours) { "starter: the old file is kept as $(Save-OwnCopy $out)" }
+                    Copy-Item -LiteralPath $out -Destination "$out.bak" -Force
+                }
+                [IO.File]::WriteAllText($out, $src, $utf8)
+                Set-Content $record $srcHash -NoNewline
+                "starter: wrote $out"
+            } catch { "starter: SKIPPED $out (it cannot be read or written: $($_.Exception.Message))" }   # the rest of the install goes on
         }
     }
 }

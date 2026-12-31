@@ -106,9 +106,11 @@ function Get-ProjectsMap([string]$cfg) {
 function Get-StarterFolder([string]$ConfigDir, [string]$TargetHome = $HOME) {
     $setup = Join-Path $ConfigDir 'my\setup.md'; $path = $null; $problem = ''
     $line = if (Test-Path -LiteralPath $setup) { Get-Content -LiteralPath $setup | Where-Object { $_ -match 'Starter folder' } | Select-Object -First 1 }
-    if ($line -match '`((?:[A-Za-z]:|~)[\\/][^`]*)`') {
+    # the first of the two counts: "`none`, projects go to `D:\work`" is no folder, "`C:\new`, or `none`" (the template's end) is one
+    $said = if ($line -match '`(none|(?:[A-Za-z]:|~)[\\/][^`]*)`') { $Matches[1] }
+    if ($said -and $said -ne 'none') {
         # not Get-FullPath: it throws for a drive this computer does not have, and the caller reports that itself
-        $path = [IO.Path]::GetFullPath(($Matches[1] -replace '^~', $TargetHome.Replace('$', '$$'))).TrimEnd('\', '/')
+        $path = [IO.Path]::GetFullPath(($said -replace '^~', $TargetHome.Replace('$', '$$'))).TrimEnd('\', '/')
         if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $path = Join-Path $TargetHome "dev\$(Split-Path -Leaf $path)" }
     } elseif ($line -and $line -notmatch '(?i)\bnone\b') { $problem = "the `"Starter folder`" line in $setup has no full path in backticks and no ``none``" }
     [pscustomobject]@{ Path = $path; Problem = $problem }
