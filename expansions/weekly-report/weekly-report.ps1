@@ -278,7 +278,9 @@ if ($mapFile -and (Test-Path -LiteralPath $mapFile)) {
 }
 
 # --- GitHub Actions minutes ----------------------------------------------------------------------
-# An estimate from the jobs API: each job rounded up to a minute, Windows x2, macOS x10. Private
+# An estimate from the jobs API in Linux minutes: each job rounded up to a minute, then weighted by the price
+# of a standard runner (docs.github.com/en/billing/reference/actions-runner-pricing, read 2026-12-31: Linux
+# 0.006, Windows 0.010, macOS 0.062 USD a minute). Private
 # repositories only (public ones are free). Skipped quietly when gh is missing or not signed in.
 $gh = $null
 if (-not $NoGitHub) {
@@ -318,16 +320,16 @@ if ($gh) {
                     if (-not $j.started_at -or -not $j.completed_at -or $j.conclusion -eq 'skipped') { continue }
                     $sec = ([datetime]$j.completed_at - [datetime]$j.started_at).TotalSeconds
                     $lab = ($j.labels -join ',').ToLower()
-                    $mult = if ($lab -match 'macos') { 10 } elseif ($lab -match 'windows') { 2 } else { 1 }
+                    $mult = if ($lab -match 'macos') { 62 / 6 } elseif ($lab -match 'windows') { 10 / 6 } else { 1 }
                     $b = [math]::Max(1, [math]::Ceiling($sec / 60)) * $mult
                     $min += $b; $byWf[$j.workflow_name] += $b; $runMin += $b
                 }
                 if ($repeat[$id] -and $runMin) { $dupMin += $runMin; $dupRuns++ }
             }
-            $top = ($byWf.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 2 | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '
+            $top = ($byWf.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 2 | ForEach-Object { "$($_.Key) $([math]::Round($_.Value))" }) -join ', '
             $rows += [pscustomobject]@{ Repo = $r; Min = $min; Runs = @($ids).Count; Top = $top; DupMin = $dupMin; DupRuns = $dupRuns }
         }
-        $total = ($rows | Measure-Object Min -Sum).Sum; if (-not $total) { $total = 0 }
+        $total = [math]::Round(($rows | Measure-Object Min -Sum).Sum)
         $pace = [math]::Round($total / $now.Day * [DateTime]::DaysInMonth($now.Year, $now.Month))
         $pct = [math]::Round(100 * $total / $quota)
         $warn = if ($refused) { '; GitHub refused to start jobs, see below' } elseif ($pace -ge $quota) { "; AT THIS PACE THE FREE MINUTES RUN OUT before the month ends: trim CI in the top repo and check the budget in GitHub Settings > Billing" } elseif ($pct -ge 70) { '; over 70%: look at the top repo' } else { ', fine' }
@@ -335,8 +337,8 @@ if ($gh) {
         if ($refused) { $L.Add("- GitHub did not start $refused job(s), the last on ${refusedLast}: usually the free minutes or the spending limit are used up. They are not counted, and their red checks say nothing about the code") }
         if ($unread) { $L.Add("- $unread run(s) could not be read from GitHub and are not counted") }
         foreach ($x in $rows | Sort-Object Min -Descending) {
-            $dup = if ($x.DupRuns) { "; $($x.DupMin) min in $($x.DupRuns) repeat run(s) of a commit the same workflow had already checked: run heavy CI once per commit" } else { '' }
-            $L.Add("- $($x.Repo): $($x.Min) min, $($x.Runs) run(s)$(if ($x.Top) { " ($($x.Top))" })$dup")
+            $dup = if ($x.DupRuns) { "; $([math]::Round($x.DupMin)) min in $($x.DupRuns) repeat run(s) of a commit the same workflow had already checked: run heavy CI once per commit" } else { '' }
+            $L.Add("- $($x.Repo): $([math]::Round($x.Min)) min, $($x.Runs) run(s)$(if ($x.Top) { " ($($x.Top))" })$dup")
         }
     }
 }

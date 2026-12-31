@@ -123,10 +123,10 @@ The agent does this for you with the sentence in the README. By hand you also ne
 2. **Fill in all six fields in `my/setup.md`** in the config folder, including the config folder path. Use an absolute path for the projects map. The starter folder and map each accept `none`.
 3. **Preview, then install** (run from the clone). `pwsh -File scripts/preflight.ps1` first shows which of your own files are in the way; the installer's last line says `RESULT: complete` or what is left:
    ```powershell
-   pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project -DryRun
-   pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project
+   pwsh -File scripts/install.ps1 -DryRun
+   pwsh -File scripts/install.ps1
    ```
-   Omit `-StarterDir` to skip the starter folder. The installer skips differing copies and stops on untracked or hand-edited global instructions. If you already have your own `CLAUDE.md` or `AGENTS.md`, first copy its text into `my/rules.md` (or `my/rules.claude.md` / `my/rules.codex.md` / `my/rules.antigravity.md`), then use `-Force`. Each replaced file of yours is kept next to the new one as `<name>.before-playbook-<date>`.
+   The starter folder is the one named in `my/setup.md` (`none` leaves it out; `-StarterDir <folder>` names another). Your own `AGENTS.md` or `CLAUDE.md` there stays, unless you give both `-StarterDir` and `-Force`. The installer skips differing copies and stops on untracked or hand-edited global instructions. If you already have your own `CLAUDE.md` or `AGENTS.md`, first copy its text into `my/rules.md` (or `my/rules.claude.md` / `my/rules.codex.md` / `my/rules.antigravity.md`), then use `-Force`. Each replaced file of yours is kept next to the new one as `<name>.before-playbook-<date>`.
 4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: `pwsh -File scripts/expansion.ps1 list`, then `enable <name>` for the add-ons you want.
 5. **Open a new chat** and check it: asking "which subagents do you have?" lists advisor, reader and scout.
 

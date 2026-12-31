@@ -73,6 +73,46 @@ try {
     Check (Test-Path (& $installed '.codex\agents\advisor.toml')) 'Codex agents installed'
     Check ((Get-Content (& $installed '.claude\skills\project-handoff\SKILL.md') -Raw).Trim() -eq 'MY-SKILL') 'my/skills overrides a playbook skill'
     Check ((Get-Content (& $installed 'starter\AGENTS.md') -Raw).Trim() -eq 'MY-STARTER') 'my/starter overrides the starter'
+
+    # --- the starter folder named in my/setup.md is kept up to date ---
+    $setupText = Get-Content (Join-Path $my 'setup.md') -Raw
+    function Set-StarterLine([string]$rest) { ($setupText -replace '(?m)^- \*\*Starter folder\*\*.*$', "- **Starter folder:** $($rest.Replace('$', '$$'))") | Set-Content (Join-Path $my 'setup.md') -NoNewline }
+    Set-StarterLine '`Q:\some\new-one`.'
+    $sf = & $installed 'dev\new-one\AGENTS.md'; $sc = & $installed 'dev\new-one\CLAUDE.md'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; DryRun = $true }
+    Check ($out -match 'starter: would write' -and -not (Test-Path (Split-Path $sf))) 'starter: -DryRun names the files and makes no folder'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'RESULT: complete' -and (Get-Content $sf -Raw).Trim() -eq 'MY-STARTER' -and (Test-Path $sc)) 'starter: the folder on the setup.md line is filled without -StarterDir'
+    Set-Content (Join-Path $my 'starter\AGENTS.md') 'MY-STARTER-2'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($out -match 'RESULT: complete' -and (Get-Content $sf -Raw).Trim() -eq 'MY-STARTER-2' -and -not (Get-ChildItem (Split-Path $sf) -Filter '*.before-playbook-*')) 'starter: a text installed earlier is renewed, it is not taken for the user''s own'
+    Set-Content $sf 'HAND-WRITTEN'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; Force = $true }
+    Check ($script:code -eq 0 -and (Get-Content $sf -Raw).Trim() -eq 'HAND-WRITTEN' -and $out -match 'starter: SKIPPED' -and $out -match 'RESULT: NOT complete - the starter folder') 'starter: the user''s own file stays, also with -Force alone, and RESULT says so'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; StarterDir = (Split-Path $sf); Force = $true }
+    Check ($out -match 'RESULT: complete' -and (Get-Content $sf -Raw).Trim() -eq 'MY-STARTER-2' -and (Get-Content (Get-ChildItem (Split-Path $sf) -Filter 'AGENTS.md.before-playbook-*')[0] -Raw).Trim() -eq 'HAND-WRITTEN') 'starter: -StarterDir with -Force replaces it and keeps a copy'
+    # a text the playbook shipped before there were records (needs the full git history)
+    $versions = @(git -C $repo log --format=%H -- starter/AGENTS.md)
+    if ($versions.Count -gt 1) {
+        [IO.File]::WriteAllText($sf, ((git -C $repo show "$($versions[-1]):starter/AGENTS.md") -join "`r`n") + "`r`n", [Text.UTF8Encoding]::new($false))
+        Remove-Item (Get-ChildItem (Join-Path $cfg '.deployed') -Recurse -Filter 'starter-AGENTS.md.sha256').FullName
+        $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+        Check ($out -match 'RESULT: complete' -and (Get-Content $sf -Raw).Trim() -eq 'MY-STARTER-2') 'starter: an older text of the playbook without a record is renewed'
+    } else { Check (-not $env:GITHUB_ACTIONS) 'starter: the older text needs the full history (fetch-depth: 0)' }
+    foreach ($dry in $true, $false) {
+        $out = Run 'install.ps1' @{ TargetHome = $homeDir; StarterDir = 'Q:\none\new-one'; DryRun = $dry }
+        Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED [^\r\n]*no drive' -and $out -match 'claude: up to date' -and $out -match 'RESULT: NOT complete') "starter: a drive that is not here is named, the rest goes on (dry run: $dry)"
+    }
+    Set-StarterLine 'somewhere on my disk'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED [^\r\n]*no full path' -and $out -match 'RESULT: NOT complete') 'starter: a line that cannot be read is named'
+    Set-StarterLine '`none`.'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($out -match 'names no starter folder' -and $out -match 'RESULT: complete') 'starter: none is a complete install'
+    Set-Content (Join-Path $my 'setup.md') $setupText -NoNewline
+    Set-Content (Join-Path $my 'starter\AGENTS.md') 'MY-STARTER'
+    $null = Run 'install.ps1' @{ TargetHome = $homeDir }
+
     $state = Join-Path $cfg '.deployed\playbook'
     Check ((Get-ChildItem $state -Recurse -Filter playbook.txt).Count -eq 1) 'deploy records the playbook commit'
     Check (-not (Test-Path (Join-Path $repo '.deployed'))) 'nothing is written into the playbook clone'

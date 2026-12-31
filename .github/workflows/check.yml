@@ -18,6 +18,8 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # tests/install-flow.ps1 needs an older starter text from the history
       - name: No personal folder in the public playbook
         run: if (Test-Path my) { Write-Error "my/ must never be committed to the public playbook"; exit 1 }
       - name: Example JSON parses

@@ -81,6 +81,8 @@ function Read-Settings([string]$file) {
 function Get-Json($value) { ConvertTo-Json -InputObject $value -Depth 100 -Compress }
 # A hook group belongs to this expansion when one of its commands names the expansion's folder.
 function Test-Ours($group) { foreach ($h in @($group.hooks)) { if ("$($h.command)".Replace('\', '/').Contains($dirFwd)) { return $true } }; $false }
+# The commands of a group that are not this expansion's: the user's own command may stand in the same group.
+function Get-Theirs($group) { $group.hooks | Where-Object { -not (Test-Ours @{ hooks = @($_) }) } }
 
 # Map-like keys whose entries are merged one by one; every other key is set or removed as a whole.
 $mapKeys = @('env', 'enabledPlugins', 'extraKnownMarketplaces')
@@ -114,7 +116,7 @@ foreach ($t in @{ Add = 'settings.json'; File = $settingsFile; Label = 'settings
                         if ((Get-Json $ours) -eq (Get-Json $new)) { continue }
                         if (-not $Force) { "STOP - $file already has a different 'hooks.$event' entry of this expansion. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
                         foreach ($group in $ours) {
-                            $theirs = @($group.hooks | Where-Object { -not (Test-Ours @{ hooks = @($_) }) })   # the user's own command in the same group stays
+                            $theirs = @(Get-Theirs $group)
                             if ($theirs.Count) { $group.hooks = $theirs } else { $null = $existing.Remove($group) }
                         }
                         $changes.Add("replace hook $event")
@@ -144,10 +146,15 @@ foreach ($t in @{ Add = 'settings.json'; File = $settingsFile; Label = 'settings
             if ($key -eq 'hooks') {
                 if ($settings['hooks'] -isnot [Collections.IDictionary]) { continue }
                 foreach ($event in @($settings.hooks.Keys)) {
-                    $keep = @($settings.hooks[$event] | Where-Object { -not (Test-Ours $_) })
-                    $removed = @($settings.hooks[$event]).Count - $keep.Count
+                    $removed = 0
+                    $keep = @(foreach ($group in @($settings.hooks[$event])) {
+                        if (-not (Test-Ours $group)) { $group; continue }
+                        $theirs = @(Get-Theirs $group)
+                        $removed += @($group.hooks).Count - $theirs.Count
+                        if ($theirs.Count) { $group.hooks = $theirs; $group }
+                    })
                     if ($removed) {
-                        $changes.Add("remove $removed hook group(s) from $event")
+                        $changes.Add("remove $removed hook(s) from $event")
                         if ($keep.Count) { $settings.hooks[$event] = $keep } else { $settings.hooks.Remove($event) }
                     }
                 }

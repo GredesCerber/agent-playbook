@@ -266,6 +266,9 @@ try {
     $pb = New-Config 'cfg-pb' 'https://example.invalid/someone/agent-playbook.git'
     Check ((Run-Backup $pb.Cfg) -eq 1 -and $script:out -match 'public playbook' -and -not (Test-Path (Join-Path $pb.Cfg 'backup')) -and -not (Test-Path (Join-Path $pb.Cfg '.sync-failed'))) 'guard: origin is an agent-playbook URL -> refused, nothing written'
     Check ((Commits $pb.Cfg) -eq 0) 'guard: origin playbook -> no commit'
+    # -DryRun: should the check ever break, this test must not create a repository
+    $r = pwsh -NoProfile -NonInteractive -File (Join-Path $repo 'expansions\config-backup\make-private-repo.ps1') -Name 'my-Agent-Playbook-config' -DryRun -ConfigDir $pb.Cfg -TargetHome $homeDir 2>&1 | Out-String
+    Check ($LASTEXITCODE -eq 1 -and $r -match "without 'agent-playbook'" -and $r -notmatch 'would:|Creating') 'a repository name the backup would refuse is refused before anything is created'
 
     $nl = New-Config 'cfg-nolock' $null $false
     Check ((Run-Backup $nl.Cfg) -eq 1 -and $script:out -match 'pre-push lock' -and -not (Test-Path (Join-Path $nl.Cfg 'backup')) -and (Commits $nl.Cfg) -eq 0) 'guard: pre-push lock missing -> refused before copying'

@@ -6,7 +6,9 @@
 #   Over an agent's size limit it stops for that agent rather than let the end, your own rules, be cut off.
 #   A local model has a small memory: it gets only instructions/local/AGENTS.md with my/setup.md in it, and
 #   my/rules.local.md. Not the shared rules, the expansions' rules or my/rules.md.
-#   starter/AGENTS.md, starter/CLAUDE.md (or your my/starter/<same name>) -> -StarterDir (only when given)
+#   starter/AGENTS.md, starter/CLAUDE.md (or your my/starter/<same name>) -> the starter folder named in my/setup.md,
+#   or -StarterDir. A text the playbook put there earlier is renewed; a file of your own is left alone and named
+#   (SKIPPED), and -Force replaces it only together with -StarterDir.
 # my/ is the my folder of your config folder (see scripts/init-config.ps1); only setup.md is required.
 # Usage (run by hand, never from a hook):
 #   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|antigravity|local|starter|all] [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
@@ -175,25 +177,50 @@ if ($targets | Where-Object { $_.Name -eq 'antigravity' }) {
 }
 
 # Starter folder: plain copies (no generated header, nothing to merge).
+# Line endings aside: git may give the same text with CRLF on one computer and LF on another.
+function Get-LfText([string]$text) { $text -replace "`r`n", "`n" }
+# True when this text is one the playbook once shipped as starter/<name>: its git blob id is in the file's history.
+function Test-ShippedStarter([string]$text, [string]$name) {
+    $bytes = $utf8.GetBytes((Get-LfText $text))
+    $id = [Convert]::ToHexString([Security.Cryptography.SHA1]::HashData([byte[]]($utf8.GetBytes("blob $($bytes.Length)`0") + $bytes))).ToLowerInvariant()
+    [bool](git -C $repo log --format= --raw --no-abbrev -- "starter/$name" 2>$null | Where-Object { $_ -match "\b$id\b" })
+}
 if ($Target -in 'starter', 'all') {
-    if (-not $StarterDir) {
-        if ($Target -eq 'starter') { "starter: STOP - pass -StarterDir <folder>"; $status = 1 }
-        else { "starter: skipped (no -StarterDir given)" }
+    $byHand = [bool]$StarterDir; $problem = ''
+    if (-not $byHand) { $named = Get-StarterFolder $ConfigDir $TargetHome; $StarterDir = $named.Path; $problem = $named.Problem }
+    $drive = if ($StarterDir) { [IO.Path]::GetPathRoot($StarterDir) }
+    if ($drive -and -not (Test-Path -LiteralPath $drive)) { $problem = "$StarterDir cannot be made: there is no drive $drive here" }
+    elseif ($StarterDir -and -not $DryRun) {
+        try { New-Item -ItemType Directory -Force $StarterDir | Out-Null } catch { $problem = "$StarterDir cannot be made: $($_.Exception.Message)" }
+    }
+    if ($problem) { "starter: SKIPPED ($problem)" }
+    elseif (-not $StarterDir) {
+        if ($Target -eq 'starter') { "starter: STOP - my/setup.md names no starter folder: pass -StarterDir <folder>"; $status = 1 }
+        else { "starter: skipped (my/setup.md names no starter folder)" }
     } else {
         foreach ($name in 'AGENTS.md', 'CLAUDE.md') {
             $own = Join-Path $MyDir "starter\$name"
             $src = [IO.File]::ReadAllText($(if (Test-Path $own) { $own } else { Join-Path $repo "starter\$name" }), $utf8)
             $out = Join-Path $StarterDir $name
             $cur = if (Test-Path $out) { [IO.File]::ReadAllText($out, $utf8) } else { $null }
-            if ($cur -ceq $src) { "starter: up to date ($out)"; continue }
-            if ($null -ne $cur -and -not $Force) {
-                "starter: SKIPPED $out (exists and differs; use -Force to replace)"
+            $record = Join-Path $stateDir "starter-$name.sha256"   # the last text of ours, playbook's or from my/starter
+            $srcHash = Get-Hash (Get-LfText $src)
+            if ($null -ne $cur -and (Get-LfText $cur) -ceq (Get-LfText $src)) {
+                if (-not $DryRun) { Set-Content $record $srcHash -NoNewline }
+                "starter: up to date ($out)"; continue
+            }
+            $ours = $null -ne $cur -and (((Test-Path $record) -and (Get-Content $record -Raw) -eq (Get-Hash (Get-LfText $cur))) -or (Test-ShippedStarter $cur $name))
+            if ($null -ne $cur -and -not $ours -and -not ($Force -and $byHand)) {
+                "starter: SKIPPED $out (it is not the playbook's text). To keep it, copy it to $own; to replace it: pwsh -File scripts/deploy-instructions.ps1 -Target starter -StarterDir `"$StarterDir`" -Force (a copy is kept)"
                 continue
             }
             if ($DryRun) { "starter: would write $out"; continue }
-            New-Item -ItemType Directory -Force $StarterDir | Out-Null
-            if ($cur -ne $null) { "starter: the old file is kept as $(Save-OwnCopy $out)"; Copy-Item $out "$out.bak" -Force }
+            if ($null -ne $cur) {
+                if (-not $ours) { "starter: the old file is kept as $(Save-OwnCopy $out)" }
+                Copy-Item $out "$out.bak" -Force
+            }
             [IO.File]::WriteAllText($out, $src, $utf8)
+            Set-Content $record $srcHash -NoNewline
             "starter: wrote $out"
         }
     }

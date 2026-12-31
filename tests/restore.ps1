@@ -156,6 +156,25 @@ try {
     Check ((Get-SettingsForBackup "{`n  `"a`": { `"b`": 1 },`n  `"env`": { `"OPENAI_KEY`": `"x`" }`n}").Text -eq $compact) 'also when the two files are laid out differently'
     Put $sB $asRestored
 
+    # ---- the config folder in use is never taken for a trial home ----
+    $homeG = Join-Path $root 'home-g'; New-Item -ItemType Directory -Force $homeG | Out-Null
+    $state = { ((git -C $cfgB status --porcelain) -join "`n") + (Head $cfgB) + (Hash (Join-Path $cfgB 'my\setup.md')) }
+    $before = & $state; $realHome = $env:USERPROFILE; $env:USERPROFILE = $homeB      # the child process takes home B for the real one
+    try {
+        $c = Run-Restore @('-ConfigDir', $cfgB, '-TargetHome', $homeG)
+        Check ($c -eq 1 -and $out -match 'config folder in use' -and (& $state) -eq $before -and -not (Get-ChildItem $homeG -Force) -and -not (Test-Path (Join-Path $cfgB '.restore-in-progress'))) 'another home with the config folder in use: refused, nothing changed'
+        $c = Run-Restore @('-ConfigDir', $cfgB, '-TargetHome', $homeG, '-DryRun')
+        Check ($c -eq 0 -and (& $state) -eq $before -and -not (Get-ChildItem $homeG -Force)) 'its dry run is allowed and changes nothing'
+        $c = Run-Restore @('-From', $cfgB, '-ConfigDir', (Join-Path $root 'config-g'), '-TargetHome', $homeG)
+        Check ($c -eq 0 -and (& $state) -eq $before -and (Test-Path (Join-Path $homeG '.claude\CLAUDE.md'))) "the way the message names, a copy, works$(if ($c) { ": $out" })"
+        # the user's own file in the starter folder outlives a restore with -Force
+        $sg = Join-Path $root 'config-g\my\setup.md'; $own = Join-Path $homeG 'dev\new-one\AGENTS.md'
+        Put $sg ((Utf8 $sg) -replace '(?m)^- \*\*Starter folder\*\*.*$', '- **Starter folder:** `C:\some\new-one`.')
+        Put $own 'HAND-WRITTEN'
+        $c = Run-Restore @('-ConfigDir', (Join-Path $root 'config-g'), '-TargetHome', $homeG, '-NoPull', '-Force')
+        Check ($c -eq 0 -and (Utf8 $own) -eq 'HAND-WRITTEN' -and $out -match 'starter: SKIPPED' -and (Test-Path (Join-Path (Split-Path $own) 'CLAUDE.md'))) "restore -Force keeps the user's own starter file and adds the missing one$(if ($c) { ": $out" })"
+    } finally { $env:USERPROFILE = $realHome }
+
     # ---- a dirty config folder is never touched ----
     Put (Join-Path $cfgB 'unsaved.md') 'work in progress'
     $c = Run-Restore @('-ConfigDir', $cfgB, '-TargetHome', $homeB)

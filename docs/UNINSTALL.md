@@ -86,7 +86,7 @@ Rules you added after installing are in `my/rules*.md`, not in the restored file
 
 ## 4. Starter folder
 
-Its path is on the "Starter folder" line of `my/setup.md`. The setup writes `AGENTS.md` and `CLAUDE.md` there, but leaves your own file alone if it differs and `-Force` was not used; such a file has no copy next to it. The playbook's texts are `starter/<name>` in the clone, or `my/starter/<name>` in the config folder if you made your own. For each of the two files and its `.bak`:
+Its path is on the "Starter folder" line of `my/setup.md`. The setup writes `AGENTS.md` and `CLAUDE.md` there, but leaves your own file alone unless both `-StarterDir` and `-Force` were given; such a file has no copy next to it. The playbook's texts are `starter/<name>` in the clone, or `my/starter/<name>` in the config folder if you made your own. For each of the two files and its `.bak`:
 
 1. If `<name>` has `.before-playbook-<date>` copies, copy the oldest one that is not the playbook's text back over `<name>`.
 2. Otherwise delete the file only if its text is the same as the playbook's text.
