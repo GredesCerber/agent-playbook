@@ -185,55 +185,67 @@ function Test-EarlierStarter([string]$name, [string]$file) {
     [bool](git -C $repo log -1 --format=%H "--find-object=$blob" -- "starter/$name" 2>$null)
 }
 
-# Starter folder: plain copies (no generated header, nothing to merge).
+# Starter folder: plain copies (no generated header, nothing to merge). A folder or file that cannot be written (another
+# drive on this computer, a file in the way, no rights) is reported as "SKIPPED - " and does not stop the rest of an install.
 if ($Target -in 'starter', 'all') {
     $replaceOwn = $Force -and $StarterDir   # -Force meant for the rules must not reach a folder nobody named in this run
+    $failed = $false
     if (-not $StarterDir) {
-        $StarterDir = Get-StarterDir $ConfigDir $TargetHome
-        if ($StarterDir) {
-            # a folder that cannot be made (another drive on this computer) does not stop the rest
-            try {
-                if (-not (Test-Path ([IO.Path]::GetPathRoot($StarterDir)))) { throw "there is no drive $([IO.Path]::GetPathRoot($StarterDir)) here" }
-                if (-not $DryRun) { New-Item -ItemType Directory -Force $StarterDir | Out-Null }
-            } catch {
-                "starter: SKIPPED - the folder $StarterDir cannot be made here ($($_.Exception.Message)). Correct the ""Starter folder"" line in $setupFile, or write none there."
-                $StarterDir = ''
-                if ($Target -eq 'starter') { $status = 1 }
-            }
+        $named = Get-StarterSetting $ConfigDir $TargetHome
+        $StarterDir = $named.Dir
+        if ($named.Unread) {
+            "starter: SKIPPED - the path on the ""Starter folder"" line in $setupFile cannot be read: '$($named.Unread)'. Write it in backticks and from the drive letter, like ``C:\dev\new-project``, or write ``none``."
+            $failed = $true
         }
+        elseif ($StarterDir) { }
         elseif ($Target -eq 'starter') { "starter: STOP - pass -StarterDir <folder>, or name it on the ""Starter folder"" line in $setupFile"; $status = 1 }
         else { "starter: skipped (no -StarterDir given and no folder on the ""Starter folder"" line in my/setup.md)" }
     }
     if ($StarterDir) {
-        foreach ($name in 'AGENTS.md', 'CLAUDE.md') {
-            $own = Join-Path $MyDir "starter\$name"
-            $src = [IO.File]::ReadAllText($(if (Test-Path $own) { $own } else { Join-Path $repo "starter\$name" }), $utf8)
-            $out = Join-Path $StarterDir $name
-            $cur = if (Test-Path $out) { [IO.File]::ReadAllText($out, $utf8) } else { $null }
-            $stateFile = Join-Path $stateDir "starter-$name.sha256"
-            if ($cur -ceq $src) {
-                if (-not $DryRun) { Set-Content $stateFile (Get-Hash $src) -NoNewline }
-                "starter: up to date ($out)"; continue
-            }
-            $ours = $false
-            if ($null -ne $cur) {
-                $ours = if (Test-Path $stateFile) { (Get-Hash $cur) -eq (Get-Content $stateFile -Raw).Trim() } else { Test-EarlierStarter $name $out }
-            }
-            if ($null -ne $cur -and -not $ours -and -not $replaceOwn) {
-                "starter: SKIPPED $out (exists and differs: the user's own or edited by hand; to keep its text copy it to my/starter/$name, to replace it rerun with -StarterDir <folder> -Force, a copy is kept)"
-                continue
-            }
-            if ($DryRun) { "starter: would write $out"; continue }
-            New-Item -ItemType Directory -Force $StarterDir | Out-Null
-            if ($null -ne $cur) {
-                if (-not $ours) { "starter: the old file is kept as $(Save-OwnCopy $out)" }
-                Copy-Item $out "$out.bak" -Force
-            }
-            [IO.File]::WriteAllText($out, $src, $utf8)
-            Set-Content $stateFile (Get-Hash $src) -NoNewline
-            "starter: wrote $out"
+        try {
+            if (-not [IO.Path]::IsPathFullyQualified($StarterDir)) { $StarterDir = Get-FullPath $StarterDir }
+            New-Folder $StarterDir -DryRun:$DryRun
+        } catch {
+            "starter: SKIPPED - the folder $StarterDir cannot be made here ($($_.Exception.Message)). Correct the ""Starter folder"" line in $setupFile (``none`` there: no such folder), or pass another -StarterDir."
+            $StarterDir = ''; $failed = $true
         }
     }
+    if ($StarterDir) {
+        foreach ($name in 'AGENTS.md', 'CLAUDE.md') {
+            $out = Join-Path $StarterDir $name
+            try {
+                $own = Join-Path $MyDir "starter\$name"
+                $src = [IO.File]::ReadAllText($(if (Test-Path -LiteralPath $own) { $own } else { Join-Path $repo "starter\$name" }), $utf8)
+                $cur = if (Test-Path -LiteralPath $out) { [IO.File]::ReadAllText($out, $utf8) } else { $null }
+                $stateFile = Join-Path $stateDir "starter-$name.sha256"
+                if ($cur -ceq $src) {
+                    if (-not $DryRun) { Set-Content -LiteralPath $stateFile (Get-Hash $src) -NoNewline }
+                    "starter: up to date ($out)"; continue
+                }
+                $ours = $false
+                if ($null -ne $cur) {
+                    # the record does not say which folder it is about: a text it does not know may still be an earlier one of ours
+                    $ours = ((Test-Path -LiteralPath $stateFile) -and (Get-Hash $cur) -eq (Get-Content -LiteralPath $stateFile -Raw).Trim()) -or (Test-EarlierStarter $name $out)
+                }
+                if ($null -ne $cur -and -not $ours -and -not $replaceOwn) {
+                    "starter: SKIPPED $out (exists and differs: the user's own or edited by hand; to keep its text copy it to my/starter/$name, to replace it rerun with -StarterDir <folder> -Force, a copy is kept)"
+                    continue
+                }
+                if ($DryRun) { "starter: would write $out"; continue }
+                if ($null -ne $cur) {
+                    if (-not $ours) { "starter: the old file is kept as $(Save-OwnCopy $out)" }
+                    Copy-Item -LiteralPath $out -Destination "$out.bak" -Force
+                }
+                [IO.File]::WriteAllText($out, $src, $utf8)
+                Set-Content -LiteralPath $stateFile (Get-Hash $src) -NoNewline
+                "starter: wrote $out"
+            } catch {
+                "starter: SKIPPED - $out cannot be updated ($($_.Exception.Message)). Free or repair that file, then rerun."
+                $failed = $true
+            }
+        }
+    }
+    if ($failed -and $Target -eq 'starter') { $status = 1 }
 }
 if (-not $DryRun -and $status -eq 0) {
     Set-Content (Join-Path $stateDir 'playbook.txt') "playbook $(Get-PlaybookCommit $repo)`ndeployed $(Get-Date -Format s)`n" -NoNewline

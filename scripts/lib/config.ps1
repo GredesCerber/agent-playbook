@@ -100,16 +100,33 @@ function Get-ProjectsMap([string]$cfg) {
     $null
 }
 
-# The starter folder named on the "Starter folder" line of my/setup.md (a backticked absolute path), else ''.
-# Under a test home it is <home>\dev\<its name>, so a trial run never touches the real one.
-function Get-StarterDir([string]$cfg, [string]$TargetHome = $HOME) {
+# What the "Starter folder" line of my/setup.md says. Dir: the folder (a backticked absolute path), '' when there is none;
+# the word none wins over a path on the same line. Unread: the value, when it looks like a path but is not in that form.
+# Under a test home Dir is <home>\dev\<its name>, so a trial run never touches the real one.
+function Get-StarterSetting([string]$cfg, [string]$TargetHome = $HOME) {
+    $found = [pscustomobject]@{ Dir = ''; Unread = '' }
     $setup = Join-Path $cfg 'my\setup.md'
-    if (-not (Test-Path -LiteralPath $setup)) { return '' }
+    if (-not (Test-Path -LiteralPath $setup)) { return $found }
     $line = Get-Content -LiteralPath $setup | Where-Object { $_ -match 'Starter folder' } | Select-Object -First 1
-    if (-not ($line -and $line -match '`([A-Za-z]:\\[^`]+)`')) { return '' }
-    $dir = $Matches[1]
-    if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $dir = Join-Path $TargetHome ('dev\' + (Split-Path -Leaf $dir)) }
-    $dir
+    # the value alone: without the label, its hint in brackets, and the template's ", or `none`" left behind a filled-in path
+    $value = $line -replace '^.*?Starter folder\**\s*(\([^)]*\)(?=\s*:))?[\s:*]*', '' -replace '(?<=`),?\s+or\s+`none`', ''
+    if ($value -match '^none\b|`none`') { return $found }
+    if ($value -match '`([A-Za-z]:[\\/][^`]+)`') {
+        $dir = $Matches[1].Replace('/', '\')
+        if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $dir = Join-Path $TargetHome ('dev\' + (Split-Path -Leaf $dir)) }
+        $found.Dir = $dir
+    } elseif ($value -match '[\\/~]') { $found.Unread = $value.Trim() }
+    $found
+}
+
+# Makes a folder, or throws with the reason (New-Item -Force says nothing when a file is in the way).
+# -DryRun makes nothing and throws for the same two reasons: no such drive, a file in the way.
+function New-Folder([string]$Path, [switch]$DryRun) {
+    $up = $Path
+    while ($up -and -not (Test-Path -LiteralPath $up)) { $up = [IO.Path]::GetDirectoryName($up) }
+    if (-not $up) { throw "there is no drive $([IO.Path]::GetPathRoot($Path)) here" }
+    if (-not (Test-Path -LiteralPath $up -PathType Container)) { throw "$up is a file" }
+    if (-not $DryRun) { $null = [IO.Directory]::CreateDirectory($Path) }
 }
 
 # The user's own folders that are backed up and restored besides settings and agents: a path under the

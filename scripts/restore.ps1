@@ -280,25 +280,16 @@ try {
     # The starter folder named in my/setup.md ("Starter folder" line).
     $setupFile = Join-Path $cfg 'my\setup.md'; $starter = ''
     if (Test-Path $setupFile) {
-        $starter = Get-StarterDir $cfg $TargetHome
-        if ($starter) {
-            # the old machine may have had another drive: a folder that cannot be made is a note, not the end
-            try {
-                if (-not (Test-Path ([IO.Path]::GetPathRoot($starter)))) { throw "there is no drive $([IO.Path]::GetPathRoot($starter)) here" }
-                if (-not $DryRun) { New-Item -ItemType Directory -Force $starter | Out-Null }
-                $a.StarterDir = $starter
-                Say "starter folder: $starter"
-            } catch {
-                Say "note: starter folder $starter skipped: $($_.Exception.Message)"
-                $byHand.Add("starter folder $starter cannot be made here ($($_.Exception.Message)): correct the `"Starter folder`" line in $setupFile, then run scripts/install.ps1 -StarterDir <folder>")
-            }
-        }
+        $starter = (Get-StarterSetting $cfg $TargetHome).Dir
+        if ($starter) { $a.StarterDir = $starter; Say "starter folder: $starter" }
         $gone = @([regex]::Matches([IO.File]::ReadAllText($setupFile, $utf8), '`([A-Za-z]:\\[^`<>*?|"\r\n]+)`') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Where-Object { $_ -ine $starter -and -not (Test-Path -LiteralPath $_) })
         if ($gone) { $byHand.Add("$setupFile names folders that do not exist here: $($gone -join ', '). Create them, or correct the lines and run scripts/deploy-instructions.ps1") }
     }
     $out = & (Join-Path $PSScriptRoot 'install.ps1') @a *>&1 | Out-String
     $code = $LASTEXITCODE
     ($out -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { "  $_" }) | ForEach-Object { Say $_ }
+    # the old machine may have had another drive: a starter folder that cannot be written is a note, not the end
+    foreach ($l in $out -split "`r?`n") { if ($l -clike 'starter: SKIPPED - *') { $byHand.Add($l.Substring('starter: SKIPPED - '.Length) + ' After that run scripts/install.ps1 again.') } }
     if ($code -ne 0) { $failures.Add("install.ps1 exited $code (see its output above)") } else { $restored.Add('install.ps1 (agents, skills, global instructions)') }
 
     # ---- 7. agents ----

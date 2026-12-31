@@ -126,10 +126,12 @@ try {
     Check ($c -eq 1 -and (Head $cB) -eq $goodB -and (Txt (Join-Path $cB 'backup\claude\settings.json')) -match 'Read\(secret\)' -and (Test-Path (Join-Path $cB 'backup\claude\skills\invoice\SKILL.md')) -and $out -match 'restore\.ps1') "a home that never took part in this backup cannot overwrite it (exit $c)"
     [IO.File]::WriteAllBytes((Join-Path $cB 'my\projects.md'), [Text.Encoding]::Latin1.GetBytes("caf" + [char]0xE9 + " $hB\code"))
     $legacy = (Get-FileHash (Join-Path $cB 'my\projects.md')).Hash
+    Put (Join-Path $hR 'dev\new-project') 'A FILE'   # in the place of the starter folder
     $c = Run $restore @('-ConfigDir', $cB, '-TargetHome', $hR)
     $sR = Join-Path $hR '.claude\settings.json'
     Check ($c -eq 0 -and (Txt $sR) -match 'tiny' -and (Txt "$sR.from-backup") -match 'Read\(secret\)') "...and its restore holds the good version, although .last-sync exists (exit $c) $(if ($c) { $out })"
     Check ((Get-FileHash (Join-Path $cB 'my\projects.md')).Hash -eq $legacy -and $out -match 'not saved as UTF-8') 'a file that is not UTF-8 is left exactly as it is, and named'
+    Check ($out -match '(?s)For you to merge.*new-project cannot be made here' -and (Txt (Join-Path $hR 'dev\new-project')) -eq 'A FILE') 'a file in the place of the starter folder stays and is a note in the report'
     Remove-Item $sR   # the person deletes the small file first and renames later
     $c = Run $backup @('-ConfigDir', $cB, '-TargetHome', $hR, '-NoPush')
     Check ($c -eq 0 -and (Txt (Join-Path $cB 'backup\claude\settings.json')) -match 'Read\(secret\)') "a held file that was deleted at home stays in the backup (exit $c) $(if ($c) { $out })"

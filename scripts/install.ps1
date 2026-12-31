@@ -135,7 +135,7 @@ if ($DryRun) { $deployArgs.DryRun = $true }
 $left = [Collections.Generic.List[string]]::new()
 # what the deploy left out of the starter folder counts in the RESULT line below
 & (Join-Path $PSScriptRoot 'deploy-instructions.ps1') @deployArgs | ForEach-Object {
-    if ($_ -clike 'starter: SKIPPED - *') { $left.Add('the starter folder is not in place (see SKIPPED)') }
+    if ($_ -clike 'starter: SKIPPED - *') { if (-not $left.Count) { $left.Add('the starter folder is not in place (see SKIPPED)') } }
     elseif ($_ -clike 'starter: SKIPPED *') { $skipped.Add($_) }
     $_
 }

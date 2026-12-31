@@ -194,6 +194,43 @@ try {
     Set-Content (& $installed 'dev\taken') 'a file, not a folder'; Set-StarterLine 'C:\dev\taken'
     $out = Run 'install.ps1' @{ TargetHome = $homeDir }
     Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED - the folder [^\r\n]*taken' -and $out -match 'RESULT: NOT complete - the starter folder') "a folder that cannot be made does not stop the install, and the last line says so (exit $script:code)"
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; DryRun = $true }
+    Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED - the folder [^\r\n]*taken' -and $out -notmatch 'would write [^\r\n]*taken') 'the preview says it too'
+    $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'starter'; StarterDir = (& $installed 'dev\taken\below') }
+    Check ($script:code -eq 1 -and $out -match 'starter: SKIPPED - the folder ' -and (Get-Content (& $installed 'dev\taken') -Raw).Trim() -eq 'a file, not a folder') "the same for a folder below that file, named by hand (exit $script:code)"
+    # one file that cannot be written: the other one and the install go on
+    $blocked = & $installed 'dev\blocked'
+    New-Item -ItemType Directory -Force (Join-Path $blocked 'AGENTS.md') | Out-Null; Set-StarterLine 'C:\dev\blocked'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED - [^\r\n]*AGENTS\.md' -and $out -match 'RESULT: NOT complete - the starter folder' -and (Test-Path (Join-Path $blocked 'CLAUDE.md') -PathType Leaf)) "a starter file that cannot be written does not stop the install either (exit $script:code)"
+    # brackets in the folder's name are not a wildcard
+    $odd = & $installed 'dev\new [x]'; $oddFile = Join-Path $odd 'AGENTS.md'
+    $null = [IO.Directory]::CreateDirectory($odd); Set-Content -LiteralPath $oddFile 'OWN-IN-BRACKETS'
+    Set-StarterLine 'C:\dev\new [x]'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and (Get-Content -LiteralPath $oddFile -Raw).Trim() -eq 'OWN-IN-BRACKETS' -and $out -match 'starter: SKIPPED ' -and (Test-Path -LiteralPath (Join-Path $odd 'CLAUDE.md'))) "a folder with brackets in its name: the user's own file stays (exit $script:code)"
+    $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'starter'; StarterDir = $odd; Force = $true }
+    $kept = @(Get-ChildItem -LiteralPath $odd | Where-Object { $_.Name -like 'AGENTS.md.before-playbook-*' })
+    Check ($script:code -eq 0 -and (Get-Content -LiteralPath $oddFile -Raw).Trim() -eq 'MY-STARTER-3' -and $kept.Count -eq 1 -and (Get-Content -LiteralPath $kept[0].FullName -Raw).Trim() -eq 'OWN-IN-BRACKETS') "...and with -Force its text is kept as a copy (exit $script:code)"
+    # what the line can say
+    Set-StarterLine '~/new-project'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED - the path on ' -and $out -match 'RESULT: NOT complete - the starter folder') "a path in another form is named, and the last line says so (exit $script:code)"
+    $lineCfg = Join-Path $root 'line-config'; New-Item -ItemType Directory -Force (Join-Path $lineCfg 'my') | Out-Null
+    foreach ($case in @(
+            @{ Says = '`C:\dev\new-project`.'; Dir = 'C:\dev\new-project'; Unread = $false }
+            @{ Says = '`C:\dev\new-project`, or `none`.'; Dir = 'C:\dev\new-project'; Unread = $false }   # the end of the template's line left in place
+            @{ Says = '`C:/dev/new-project`.'; Dir = 'C:\dev\new-project'; Unread = $false }
+            @{ Says = '`none`, new projects go to `D:\work`.'; Dir = ''; Unread = $false }
+            @{ Says = 'new projects go to `D:\work`, so `none` here.'; Dir = ''; Unread = $false }
+            @{ Says = 'none.'; Dir = ''; Unread = $false }
+            @{ Says = '`~/dev/new-project`.'; Dir = ''; Unread = $true }
+            @{ Says = '"C:\dev\new-project"'; Dir = ''; Unread = $true }
+            @{ Says = 'C:\dev\new-project'; Dir = ''; Unread = $true })) {
+        Set-Content (Join-Path $lineCfg 'my\setup.md') "- **Starter folder** (where a new chat starts; see ``starter/``): $($case.Says)"
+        $got = & { . (Join-Path $repo 'scripts\lib\config.ps1'); Get-StarterSetting $lineCfg }
+        Check ($got.Dir -ceq $case.Dir -and [bool]$got.Unread -eq $case.Unread) "the line says $($case.Says) (folder '$($got.Dir)', not read '$($got.Unread)')"
+    }
     Set-StarterLine 'none'
     $out = Run 'install.ps1' @{ TargetHome = $homeDir }
     Check ($script:code -eq 0 -and $out -match 'starter: skipped' -and $out -match 'RESULT: complete') 'none: no starter folder, and the install is complete'
@@ -277,6 +314,8 @@ try {
 
         # a starter folder from before its hash was recorded: an earlier text of the playbook is updated, any other stays
         $oldDir = Join-Path $root 'old-starter'; New-Item -ItemType Directory -Force $oldDir | Out-Null
+        $oldDir2 = Join-Path $root 'old-starter-2'; New-Item -ItemType Directory -Force $oldDir2 | Out-Null
+        Copy-Item (Join-Path $clone 'starter\CLAUDE.md') $oldDir2
         Copy-Item (Join-Path $clone 'starter\CLAUDE.md') $oldDir; Set-Content (Join-Path $oldDir 'AGENTS.md') 'OWN-STARTER'
         Add-Content (Join-Path $author 'starter\CLAUDE.md') 'NEW-STARTER-MARK'
         Push-Author 'test: new starter text'
@@ -285,6 +324,9 @@ try {
         $out = & (Join-Path $clone 'scripts\deploy-instructions.ps1') -Target starter -StarterDir $oldDir -TargetHome $homeDir *>&1 | Out-String
         Check ($LASTEXITCODE -eq 0 -and (Get-Content (Join-Path $oldDir 'CLAUDE.md') -Raw) -match 'NEW-STARTER-MARK') "an earlier playbook text without a record is updated (exit $LASTEXITCODE) $out"
         Check ($out -match 'starter: SKIPPED [^\r\n]*AGENTS\.md' -and (Get-Content (Join-Path $oldDir 'AGENTS.md') -Raw).Trim() -eq 'OWN-STARTER') 'the user''s own text without a record stays'
+        # now there is a record, but it is about the first folder
+        $out = & (Join-Path $clone 'scripts\deploy-instructions.ps1') -Target starter -StarterDir $oldDir2 -TargetHome $homeDir *>&1 | Out-String
+        Check ($LASTEXITCODE -eq 0 -and (Get-Content (Join-Path $oldDir2 'CLAUDE.md') -Raw) -match 'NEW-STARTER-MARK') "an earlier playbook text in another folder is updated too (exit $LASTEXITCODE) $out"
 
         # stale hooks of the renamed expansion (backup -> config-backup) are repaired
         $stale = Join-Path $root 'stale-home'
