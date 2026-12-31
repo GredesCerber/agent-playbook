@@ -10,6 +10,7 @@
 #                          ~/.gemini/config/skills/<name>/ (Antigravity, only when ~/.gemini exists)
 #   expansions/<switched on>/skills/<name>/ the same way: the command of an expansion comes and goes with it
 #   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, starter folder)
+#   (without -StarterDir: the folder on the "Starter folder" line of my/setup.md)
 #   and prints the settings to merge into ~/.claude/settings.json.
 # The last line is RESULT: complete, or NOT complete with what was left out and the next step.
 # It never edits settings.json. It keeps records of what it installed (<config>\.deployed\playbook\installed.json):
@@ -131,7 +132,13 @@ if (-not $DryRun) {
 $deployArgs = @{ TargetHome = $TargetHome; Force = $Force; ConfigDir = $ConfigDir }
 if ($StarterDir) { $deployArgs.StarterDir = $StarterDir }
 if ($DryRun) { $deployArgs.DryRun = $true }
-& (Join-Path $PSScriptRoot 'deploy-instructions.ps1') @deployArgs
+$left = [Collections.Generic.List[string]]::new()
+# what the deploy left out of the starter folder counts in the RESULT line below
+& (Join-Path $PSScriptRoot 'deploy-instructions.ps1') @deployArgs | ForEach-Object {
+    if ($_ -clike 'starter: SKIPPED - *') { $left.Add('the starter folder is not in place (see SKIPPED)') }
+    elseif ($_ -clike 'starter: SKIPPED *') { $skipped.Add($_) }
+    $_
+}
 $deployStatus = $LASTEXITCODE
 
 $snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
@@ -141,7 +148,6 @@ $snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
 $snippet
 "Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>. With update-reminder the agent tells you when a newer playbook is out."
 ""
-$left = [Collections.Generic.List[string]]::new()
 if ($deployStatus -ne 0) { $left.Add('the global rules are not in place (see STOP under "Global instructions")') }
 if ($skipped.Count) { $left.Add("$($skipped.Count) file(s) of the user's own left as they were (see SKIPPED)") }
 $next = "Next: do what the STOP and SKIPPED lines above say, then rerun. Use -Force only after the user's own text is in $my (docs/SETUP-FOR-AGENTS.md, step 5)."

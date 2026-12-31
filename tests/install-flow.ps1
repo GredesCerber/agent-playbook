@@ -169,6 +169,35 @@ try {
 
     $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'claude'; Force = $true }
 
+    # --- starter folder: the path comes from my/setup.md, our own text is updated, the user's is not ---
+    Remove-Item (& $installed '.claude\agents\scout.md')   # hand-edited above; without it an install is complete
+    $setupFile = Join-Path $my 'setup.md'; $ownStarter = Join-Path $my 'starter\AGENTS.md'
+    function Set-StarterLine([string]$value) { (Get-Content $setupFile -Raw) -replace '(?m)^(- \*\*Starter folder\*\*).*$', "`$1: ``$value``." | Set-Content $setupFile }
+    $starter = & $installed 'dev\new-project\AGENTS.md'
+    Set-StarterLine 'C:\dev\new-project'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; DryRun = $true }
+    Check ($out -match 'would write [^\r\n]*new-project' -and -not (Test-Path (Split-Path $starter))) 'without -StarterDir the preview names the starter folder of my/setup.md and makes nothing'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'RESULT: complete' -and (Get-Content $starter -Raw).Trim() -eq 'MY-STARTER' -and (Test-Path (Join-Path (Split-Path $starter) 'CLAUDE.md'))) "the install fills that folder (exit $script:code)"
+    Set-Content $ownStarter 'MY-STARTER-2'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($out -match 'RESULT: complete' -and (Get-Content $starter -Raw).Trim() -eq 'MY-STARTER-2' -and (Get-Content "$starter.bak" -Raw).Trim() -eq 'MY-STARTER') 'a starter file that is still ours is updated without -Force'
+    Check (-not (Get-ChildItem (Split-Path $starter) -Filter '*.before-playbook-*')) 'our own text gets no kept copy'
+    Set-Content $starter 'HAND-STARTER'; Set-Content $ownStarter 'MY-STARTER-3'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and (Get-Content $starter -Raw).Trim() -eq 'HAND-STARTER' -and $out -match 'starter: SKIPPED [^\r\n]*AGENTS\.md' -and $out -match 'RESULT: NOT complete - 1 file\(s\)') 'a starter file edited by hand stays, and the last line counts it'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir; Force = $true }
+    Check ((Get-Content $starter -Raw).Trim() -eq 'HAND-STARTER' -and $out -match 'starter: SKIPPED ') '-Force alone does not reach it'
+    $out = Run 'deploy-instructions.ps1' @{ TargetHome = $homeDir; Target = 'starter'; StarterDir = (Split-Path $starter); Force = $true }
+    $kept = @(Get-ChildItem (Split-Path $starter) -Filter 'AGENTS.md.before-playbook-*')
+    Check ($script:code -eq 0 -and (Get-Content $starter -Raw).Trim() -eq 'MY-STARTER-3' -and $kept.Count -eq 1 -and (Get-Content $kept[0].FullName -Raw).Trim() -eq 'HAND-STARTER') '-StarterDir with -Force replaces it and keeps the old text'
+    Set-Content (& $installed 'dev\taken') 'a file, not a folder'; Set-StarterLine 'C:\dev\taken'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'starter: SKIPPED - the folder [^\r\n]*taken' -and $out -match 'RESULT: NOT complete - the starter folder') "a folder that cannot be made does not stop the install, and the last line says so (exit $script:code)"
+    Set-StarterLine 'none'
+    $out = Run 'install.ps1' @{ TargetHome = $homeDir }
+    Check ($script:code -eq 0 -and $out -match 'starter: skipped' -and $out -match 'RESULT: complete') 'none: no starter folder, and the install is complete'
+
     # --- the PowerShell version check ---
     $need = Join-Path $repo 'scripts\lib\require-pwsh.ps1'
     $old = & $need -Have '7.4.6' 6>&1 | Out-String
@@ -245,6 +274,17 @@ try {
         $out = Update @{ TargetHome = $homeDir; Apply = $true }
         Check ((Get-Content (Join-Path $clone 'instructions\shared\AGENTS.md') -Raw) -match 'LATER-RULE-MARK' -and $out -match '\+- LATER-RULE-MARK') '-Apply shows the difference and takes the newest'
         Remove-Item (Join-Path $cfg 'expansions.txt')
+
+        # a starter folder from before its hash was recorded: an earlier text of the playbook is updated, any other stays
+        $oldDir = Join-Path $root 'old-starter'; New-Item -ItemType Directory -Force $oldDir | Out-Null
+        Copy-Item (Join-Path $clone 'starter\CLAUDE.md') $oldDir; Set-Content (Join-Path $oldDir 'AGENTS.md') 'OWN-STARTER'
+        Add-Content (Join-Path $author 'starter\CLAUDE.md') 'NEW-STARTER-MARK'
+        Push-Author 'test: new starter text'
+        $null = Update @{ TargetHome = $homeDir; Apply = $true }
+        Get-ChildItem $state -Recurse -Filter 'starter-*.sha256' | Remove-Item
+        $out = & (Join-Path $clone 'scripts\deploy-instructions.ps1') -Target starter -StarterDir $oldDir -TargetHome $homeDir *>&1 | Out-String
+        Check ($LASTEXITCODE -eq 0 -and (Get-Content (Join-Path $oldDir 'CLAUDE.md') -Raw) -match 'NEW-STARTER-MARK') "an earlier playbook text without a record is updated (exit $LASTEXITCODE) $out"
+        Check ($out -match 'starter: SKIPPED [^\r\n]*AGENTS\.md' -and (Get-Content (Join-Path $oldDir 'AGENTS.md') -Raw).Trim() -eq 'OWN-STARTER') 'the user''s own text without a record stays'
 
         # stale hooks of the renamed expansion (backup -> config-backup) are repaired
         $stale = Join-Path $root 'stale-home'

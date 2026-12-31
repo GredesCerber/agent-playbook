@@ -126,7 +126,7 @@ The agent does this for you with the sentence in the README. By hand you also ne
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project -DryRun
    pwsh -File scripts/install.ps1 -StarterDir C:\dev\new-project
    ```
-   Omit `-StarterDir` to skip the starter folder. The installer skips differing copies and stops on untracked or hand-edited global instructions. If you already have your own `CLAUDE.md` or `AGENTS.md`, first copy its text into `my/rules.md` (or `my/rules.claude.md` / `my/rules.codex.md` / `my/rules.antigravity.md`), then use `-Force`. Each replaced file of yours is kept next to the new one as `<name>.before-playbook-<date>`.
+   Without `-StarterDir` the installer takes the folder from the "Starter folder" line of `my/setup.md` (`none` there skips it). It updates files that are still as it wrote them, skips copies that you wrote or changed, and stops on untracked or hand-edited global instructions. If you already have your own `CLAUDE.md` or `AGENTS.md`, first copy its text into `my/rules.md` (or `my/rules.claude.md` / `my/rules.codex.md` / `my/rules.antigravity.md`), then use `-Force`. Each replaced file of yours is kept next to the new one as `<name>.before-playbook-<date>`.
 4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: `pwsh -File scripts/expansion.ps1 list`, then `enable <name>` for the add-ons you want.
 5. **Open a new chat** and check it: asking "which subagents do you have?" lists advisor, reader and scout.
 

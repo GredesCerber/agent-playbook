@@ -6,7 +6,8 @@
 #   Over an agent's size limit it stops for that agent rather than let the end, your own rules, be cut off.
 #   A local model has a small memory: it gets only instructions/local/AGENTS.md with my/setup.md in it, and
 #   my/rules.local.md. Not the shared rules, the expansions' rules or my/rules.md.
-#   starter/AGENTS.md, starter/CLAUDE.md (or your my/starter/<same name>) -> -StarterDir (only when given)
+#   starter/AGENTS.md, starter/CLAUDE.md (or your my/starter/<same name>) -> -StarterDir, else the folder on the
+#   "Starter folder" line of my/setup.md (none there: skipped)
 # my/ is the my folder of your config folder (see scripts/init-config.ps1); only setup.md is required.
 # Usage (run by hand, never from a hook):
 #   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|antigravity|local|starter|all] [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
@@ -14,6 +15,8 @@
 # - Stops when my/setup.md is missing or still has a "<FILL:" value.
 # - If a target was edited by hand since the last deploy (its hash differs from the one recorded
 #   in <config>\.deployed\playbook\), stops and asks you to move the edits into the sources, unless -Force.
+# - A starter file is replaced only while it is still what was deployed (recorded the same way) or an earlier
+#   version of the playbook's own text; one you wrote or edited is left alone and named as SKIPPED, unless -Force comes with -StarterDir.
 # - The previous copy of every file it overwrites is kept as <file>.bak.
 # - Records the playbook commit in <config>\.deployed\playbook\playbook.txt, so a restore knows the version.
 param(
@@ -174,26 +177,60 @@ if ($targets | Where-Object { $_.Name -eq 'antigravity' }) {
     }
 }
 
+# True when $file is an earlier version of starter/$name in this clone's history: installs from before the hash was
+# recorded. git compares the whole text, line endings aside. Not in the history (a zip, a shallow clone): false, the file stays.
+function Test-EarlierStarter([string]$name, [string]$file) {
+    $blob = git -C $repo hash-object --path "starter/$name" -- (Get-FullPath $file) 2>$null
+    if ($LASTEXITCODE -or -not $blob) { return $false }
+    [bool](git -C $repo log -1 --format=%H "--find-object=$blob" -- "starter/$name" 2>$null)
+}
+
 # Starter folder: plain copies (no generated header, nothing to merge).
 if ($Target -in 'starter', 'all') {
+    $replaceOwn = $Force -and $StarterDir   # -Force meant for the rules must not reach a folder nobody named in this run
     if (-not $StarterDir) {
-        if ($Target -eq 'starter') { "starter: STOP - pass -StarterDir <folder>"; $status = 1 }
-        else { "starter: skipped (no -StarterDir given)" }
-    } else {
+        $StarterDir = Get-StarterDir $ConfigDir $TargetHome
+        if ($StarterDir) {
+            # a folder that cannot be made (another drive on this computer) does not stop the rest
+            try {
+                if (-not (Test-Path ([IO.Path]::GetPathRoot($StarterDir)))) { throw "there is no drive $([IO.Path]::GetPathRoot($StarterDir)) here" }
+                if (-not $DryRun) { New-Item -ItemType Directory -Force $StarterDir | Out-Null }
+            } catch {
+                "starter: SKIPPED - the folder $StarterDir cannot be made here ($($_.Exception.Message)). Correct the ""Starter folder"" line in $setupFile, or write none there."
+                $StarterDir = ''
+                if ($Target -eq 'starter') { $status = 1 }
+            }
+        }
+        elseif ($Target -eq 'starter') { "starter: STOP - pass -StarterDir <folder>, or name it on the ""Starter folder"" line in $setupFile"; $status = 1 }
+        else { "starter: skipped (no -StarterDir given and no folder on the ""Starter folder"" line in my/setup.md)" }
+    }
+    if ($StarterDir) {
         foreach ($name in 'AGENTS.md', 'CLAUDE.md') {
             $own = Join-Path $MyDir "starter\$name"
             $src = [IO.File]::ReadAllText($(if (Test-Path $own) { $own } else { Join-Path $repo "starter\$name" }), $utf8)
             $out = Join-Path $StarterDir $name
             $cur = if (Test-Path $out) { [IO.File]::ReadAllText($out, $utf8) } else { $null }
-            if ($cur -ceq $src) { "starter: up to date ($out)"; continue }
-            if ($null -ne $cur -and -not $Force) {
-                "starter: SKIPPED $out (exists and differs; use -Force to replace)"
+            $stateFile = Join-Path $stateDir "starter-$name.sha256"
+            if ($cur -ceq $src) {
+                if (-not $DryRun) { Set-Content $stateFile (Get-Hash $src) -NoNewline }
+                "starter: up to date ($out)"; continue
+            }
+            $ours = $false
+            if ($null -ne $cur) {
+                $ours = if (Test-Path $stateFile) { (Get-Hash $cur) -eq (Get-Content $stateFile -Raw).Trim() } else { Test-EarlierStarter $name $out }
+            }
+            if ($null -ne $cur -and -not $ours -and -not $replaceOwn) {
+                "starter: SKIPPED $out (exists and differs: the user's own or edited by hand; to keep its text copy it to my/starter/$name, to replace it rerun with -StarterDir <folder> -Force, a copy is kept)"
                 continue
             }
             if ($DryRun) { "starter: would write $out"; continue }
             New-Item -ItemType Directory -Force $StarterDir | Out-Null
-            if ($cur -ne $null) { "starter: the old file is kept as $(Save-OwnCopy $out)"; Copy-Item $out "$out.bak" -Force }
+            if ($null -ne $cur) {
+                if (-not $ours) { "starter: the old file is kept as $(Save-OwnCopy $out)" }
+                Copy-Item $out "$out.bak" -Force
+            }
             [IO.File]::WriteAllText($out, $src, $utf8)
+            Set-Content $stateFile (Get-Hash $src) -NoNewline
             "starter: wrote $out"
         }
     }

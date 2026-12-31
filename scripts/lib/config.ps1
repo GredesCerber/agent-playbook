@@ -100,6 +100,18 @@ function Get-ProjectsMap([string]$cfg) {
     $null
 }
 
+# The starter folder named on the "Starter folder" line of my/setup.md (a backticked absolute path), else ''.
+# Under a test home it is <home>\dev\<its name>, so a trial run never touches the real one.
+function Get-StarterDir([string]$cfg, [string]$TargetHome = $HOME) {
+    $setup = Join-Path $cfg 'my\setup.md'
+    if (-not (Test-Path -LiteralPath $setup)) { return '' }
+    $line = Get-Content -LiteralPath $setup | Where-Object { $_ -match 'Starter folder' } | Select-Object -First 1
+    if (-not ($line -and $line -match '`([A-Za-z]:\\[^`]+)`')) { return '' }
+    $dir = $Matches[1]
+    if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $dir = Join-Path $TargetHome ('dev\' + (Split-Path -Leaf $dir)) }
+    $dir
+}
+
 # The user's own folders that are backed up and restored besides settings and agents: a path under the
 # home folder -> a path under <config>\backup. One list, so backup.ps1 and restore.ps1 cannot disagree.
 function Get-OwnFolders {

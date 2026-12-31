@@ -277,13 +277,11 @@ try {
     $a = @{ TargetHome = $TargetHome; ConfigDir = $cfg }
     if ($DryRun) { $a.DryRun = $true }
     if ($Force) { $a.Force = $true }
-    # The starter folder named in my/setup.md ("Starter folder" line); under a test home it goes to <home>\dev\<its name>.
+    # The starter folder named in my/setup.md ("Starter folder" line).
     $setupFile = Join-Path $cfg 'my\setup.md'; $starter = ''
     if (Test-Path $setupFile) {
-        $sl = Get-Content $setupFile | Where-Object { $_ -match 'Starter folder' } | Select-Object -First 1
-        if ($sl -and $sl -match '`([A-Za-z]:\\[^`]+)`') {
-            $starter = $Matches[1]
-            if ((Get-FullPath $TargetHome) -ine (Get-FullPath $HOME)) { $starter = Join-Path $TargetHome ("dev\" + (Split-Path -Leaf $starter)) }
+        $starter = Get-StarterDir $cfg $TargetHome
+        if ($starter) {
             # the old machine may have had another drive: a folder that cannot be made is a note, not the end
             try {
                 if (-not (Test-Path ([IO.Path]::GetPathRoot($starter)))) { throw "there is no drive $([IO.Path]::GetPathRoot($starter)) here" }
