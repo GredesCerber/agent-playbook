@@ -20,7 +20,7 @@ A public, generic setup for Claude Code, Codex, Antigravity and a local model: s
 When unsure, start lower: homebrew first, an expansion once others need it, core only when leaving it out would hurt everyone.
 
 ## Conventions
-- English everywhere except `README.ru.md` and `docs/REFERENCE.ru.md`, which mirror the English ones, and the pictures `docs/images/*.ru.svg`: change both languages together.
+- English everywhere except `README.ru.md` and `docs/REFERENCE.ru.md`, which mirror the English ones, and the pictures `docs/images/*.ru.*`: change both languages together.
 - The README stays short (under 800 words): what it gives, the install phrase, one line per expansion, the limits. Everything else goes to `docs/REFERENCE.md`; a new expansion gets a line in the README table and its description there.
 - `my/` must never exist in this repository (CI fails if it does); personal values go only into users' private config folders. Templates for `my/` live in `examples/`.
 - Keep updates safe for users: do not rename agents, skills or starter files that users may override by name in `my/`; add new personal knobs as templates for `my/`, never as edits users must make in the clone.
