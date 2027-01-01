@@ -1,6 +1,7 @@
-// Stops dangerous commands in Codex and Antigravity by the list Claude Code already has: the Bash(...) and
-// PowerShell(...) entries under permissions.ask and permissions.deny of ~/.claude/settings.json, or of
-// examples/settings.snippet.json here when there are none.
+// Stops dangerous commands before they run, in Codex and Antigravity (Claude Code has rules of its own for that).
+// One list for all agents: instructions/shared/commands.txt here, the user's my/commands.txt in their config folder
+// (a line is a command to ask about; "deny <command>" is never run; "off <command>" is not asked about), and the
+// Bash(...) and PowerShell(...) rules of ~/.claude/settings.json for those who have them.
 //   node guard.mjs codex | antigravity     a hook: the agent sends JSON on stdin
 //   node guard.mjs test "<command>"        what it would say about a command
 //   node guard.mjs status                  when it last ran in each agent
@@ -15,21 +16,26 @@ import { fileURLToPath } from 'node:url'
 
 const home = process.env.AGENT_PLAYBOOK_TEST_HOME || os.homedir()   // tests only
 const dir = path.join(home, '.agent-playbook', 'guard')
-const snippet = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../examples/settings.snippet.json')
+const shared = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../instructions/shared/commands.txt')
 const [agent, text] = process.argv.slice(2)
 
-function patterns(file) {
-  const p = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).permissions ?? {}
-  const take = kind => [...new Set((p[kind] ?? []).map(x => /^(?:Bash|PowerShell)\(([\s\S]+)\)$/.exec(x)?.[1]).filter(Boolean))]
-    .map(name => ({ kind, name, re: new RegExp('^' + name.replace(/:\*$/, '*').split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*').replace(/ \[\\s\\S\]\*$/, '(?: [\\s\\S]*)?') + '$', 'i') }))
-  return [...take('deny'), ...take('ask')]
+const read = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
+// A file that is not there holds nothing; one that cannot be read is a fault, and a fault stops (see below).
+const orNone = get => { try { return get() } catch (e) { if (e.code === 'ENOENT') return []; throw e } }
+const lines = file => read(file).split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'))
+  .map(l => { const [, kind = 'ask', name] = /^(?:(ask|deny|off)\s+)?(.+)$/.exec(l); return { kind, name } })
+function claude() {
+  try {
+    const p = JSON.parse(read(path.join(home, '.claude/settings.json'))).permissions ?? {}
+    return ['deny', 'ask'].flatMap(kind => (p[kind] ?? []).map(x => /^(?:Bash|PowerShell)\(([\s\S]+)\)$/.exec(x)?.[1]).filter(Boolean).map(name => ({ kind, name })))
+  } catch { return [] }   // no Claude Code here, or a broken file: the two lists are enough
 }
 function list() {
-  try {
-    const own = patterns(path.join(home, '.claude/settings.json'))
-    if (own.length) return own
-  } catch { /* no Claude Code here, or a broken file */ }
-  return patterns(snippet)
+  const own = orNone(() => lines(path.join(JSON.parse(read(path.join(home, '.agent-playbook/config.json'))).configDir, 'my/commands.txt')))
+  const off = new Set(own.filter(p => p.kind === 'off').map(p => p.name.toLowerCase()))
+  const all = [...own, ...claude(), ...lines(shared)].filter(p => p.kind === 'deny' || (p.kind === 'ask' && !off.has(p.name.toLowerCase())))
+  return [...new Map(all.map(p => [`${p.kind} ${p.name}`, p])).values()].sort((a, b) => (a.kind === 'ask') - (b.kind === 'ask'))
+    .map(p => ({ ...p, re: new RegExp('^' + p.name.replace(/:\*$/, '*').split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*').replace(/ \[\\s\\S\]\*$/, '(?: [\\s\\S]*)?') + '$', 'i') }))
 }
 
 const SHELL = /^(?:pwsh|powershell|bash|sh|zsh|cmd)$/i

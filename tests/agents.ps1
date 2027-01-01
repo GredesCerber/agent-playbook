@@ -42,6 +42,27 @@ try {
     $flight = & (Join-Path $repo 'scripts\preflight.ps1') -TargetHome $root -NoGitHub *>&1 | Out-String
     Check ($flight -match 'playbook\s+~\\\.pi\\local-llm\\AGENTS\.md') 'preflight shows them'
 
+    # any other agent that reads a rules file
+    Add-Content (Join-Path $my 'setup.md') "`n- **Other agents** (more): ``~\.any agent\AGENTS.md``, ``~/.two/rules.md``, ``~\.codex\AGENTS.md``, ``C:\elsewhere-$PID\X.md``, ``~\.env``."
+    Set-Content (Join-Path $my 'rules.other.md') "## Mine`n`n- OTHER-MARK"
+    $codex = [IO.File]::ReadAllText((Join-Path $root '.codex\AGENTS.md'))
+    Deploy
+    $any = Join-Path $root '.any agent\AGENTS.md'; $two = Join-Path $root '.two\rules.md'
+    $text = if (Test-Path $any) { [IO.File]::ReadAllText($any) } else { '' }
+    Check ($code -eq 0 -and $text -match 'SHARED-MARK' -and $text -match 'OTHER-MARK' -and $text -match '## Approval' -and $text -match '# Expansions' -and $text -match 'no roles, no hooks' -and (Test-Path $two)) 'another agent named in my/setup.md gets the shared rules, two of them too'
+    Check ($text -notmatch '<playbook>|invoke_subagent|# Claude Code only' -and -not (Test-Path "C:\elsewhere-$PID") -and -not (Test-Path (Join-Path $root '.env'))) 'nothing of a certain agent in them; a file outside this home, or not .md, is not written'
+    Check ([IO.File]::ReadAllText((Join-Path $root '.codex\AGENTS.md')) -match '# Codex only' -and $codex -match '# Codex only') 'the file of an agent of the table keeps its own text'
+    Deploy
+    Check ($out -match "other: up to date \($([regex]::Escape($any))\)" -and $out -match "other: up to date \($([regex]::Escape($two))\)") 'a second deploy changes nothing'
+    Set-Content $two 'my own rules'
+    Deploy
+    Check ($code -ne 0 -and $out -match 'other: STOP' -and [IO.File]::ReadAllText($two) -match 'my own rules') "a file edited by hand is not overwritten"
+    New-Item -ItemType Directory -Force (Join-Path $root '.agent-playbook') | Out-Null
+    @{ playbookDir = $repo; configDir = (Join-Path $root 'agent-config') } | ConvertTo-Json | Set-Content (Join-Path $root '.agent-playbook\config.json')
+    $flight = & (Join-Path $repo 'scripts\preflight.ps1') -TargetHome $root -NoGitHub *>&1 | Out-String
+    Check ($flight -match "playbook\s+$([regex]::Escape($any))" -and $flight -match "REPLACED\s+$([regex]::Escape($two))") 'preflight shows them'
+    Remove-Item $two
+
     Set-Content (Join-Path $my 'rules.local.md') "## Mine`n`n- $('длинно ' * 700)"
     Deploy
     Check ($code -ne 0 -and $out -match 'local: STOP.*rules\.local\.md' -and [IO.File]::ReadAllText($local) -match 'LOCAL-NEW') 'rules too long for it stop the deploy and leave the old ones'

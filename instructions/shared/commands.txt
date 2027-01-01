@@ -1,0 +1,68 @@
+# Commands that need the user's "yes" first, for every agent: one a line, * stands for anything.
+# This file comes from the playbook: do not edit it. Your own list is my/commands.txt in your config folder, the same form;
+# "deny <command>" there is never run, "off <command>" takes a line of this file out.
+# Codex and Antigravity: the guard add-on reads both lists before every command.
+# Claude Code: its own permission rules (examples/settings.snippet.json, tests/guard.mjs compares them) and your list.
+
+# Overwriting what is on the server
+git push --force*
+git push -f*
+git push * --force*
+git push * -f *
+git push * -f
+git * push --force*
+git * push * --force*
+git * push -f*
+git * push * -f
+git * push * -f *
+git push * +*
+git -C * push * +*
+git push* -uf*
+git -C * push* -uf*
+git push * -fu*
+git -C * push * -fu*
+git push * "+*
+
+# Deleting a branch on the server, or mirroring over it
+git push* --mirror*
+git push* --delete*
+git push* -d *
+git push * -d
+
+# Throwing away work that is not committed
+git clean *
+git checkout -- *
+git checkout .*
+git checkout -f*
+git restore *
+git stash drop*
+git stash clear*
+git reset --hard*
+git reset * --hard*
+git -C * reset --hard*
+git -C * reset * --hard*
+git checkout * -- *
+git checkout * -f*
+git checkout* --force*
+git switch -f*
+git switch * -f*
+git switch* --force*
+git switch* --discard-changes*
+git checkout * .
+
+# GitHub: merge, delete, publish
+gh pr merge*
+gh repo delete*
+gh release create*
+gh repo create*--public*
+
+# Publishing and production
+npm publish*
+npx *supabase* db push*
+npx *supabase* db reset*
+vercel --prod*
+vercel * --prod*
+npx vercel* --prod*
+vercel* --prod*
+supabase db push*
+supabase db reset*

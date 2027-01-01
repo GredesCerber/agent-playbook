@@ -10,7 +10,7 @@ The agent asks a few questions, offers to install what is missing and shows what
 
 ![Four steps: today the core; right after, add-ons; with GitHub nothing gets lost; later all your projects in order.](images/what-grows.svg)
 
-**Do you need GitHub?** Not to start. It is worth having: a free account and the config-backup add-on save your settings to a private repository after every answer of Claude Code, and one command brings them to a new computer (you sign in to your accounts yourself). Your projects can live there too.
+**Do you need GitHub?** Not to start. It is worth having: a free account and the config-backup add-on save your settings to a private repository after every answer of your agent, and one command brings them to a new computer (you sign in to your accounts yourself). Your projects can live there too.
 
 **Your config folder must stay private.** Never copy files from `my/` to public places: issues, gists, forks, chats with others. The core setup creates no GitHub repository. The locks for a backup on GitHub (a private-only check and a pre-push hook) come with the config-backup expansion; until then, if you back the folder up to GitHub yourself, make that repository private. The agent rules also forbid copying `my/` to public places.
 
@@ -87,10 +87,12 @@ flowchart TD
 | Path | What it is |
 |---|---|
 | `instructions/shared/AGENTS.md` | Rules for all agents: approval before risky actions, verify before reporting, other projects belong to their own sessions, automate checks, where files go, hand-over files |
+| `instructions/shared/commands.txt` | The commands that need your yes, one list for all agents |
 | `instructions/claude/CLAUDE.part.md` | Claude-only part: model roles, when to delegate, other chats |
 | `instructions/codex/AGENTS.part.md` | Codex-only part: the same roles for Codex |
 | `instructions/antigravity/AGENTS.part.md` | Antigravity-only part: the same roles for Antigravity (`advisor`, `reader`, `scout`) |
 | `instructions/local/AGENTS.md` | All the rules of a local model: short, because its memory is small. No roles and no rules of expansions |
+| `instructions/other/AGENTS.part.md` | The part for [any other agent](#any-other-agent): what it has to do itself |
 | `scripts/lib/agents.ps1` | The table of agents: which there are, where their rules go, how long these may be. A new agent starts with a row here |
 | `agents/claude/`, `agents/codex/`, `agents/antigravity/` | Subagent definitions: advisor, reader, scout (Claude Code also Explore) |
 | `skills/github-actions-minutes/` | Skill: keeping GitHub Actions cheap in private repositories, loaded only when needed |
@@ -121,14 +123,14 @@ The agent does this for you with the sentence in the README. By hand you also ne
    pwsh -File scripts/init-config.ps1
    ```
    It creates `agent-config\my\` next to the clone (`-ConfigDir <folder>` picks another place) and writes the pointer `~/.agent-playbook/config.json`. It creates no GitHub repository.
-2. **Fill in all six fields in `my/setup.md`** in the config folder, including the config folder path. Use an absolute path for the projects map. The starter folder and map each accept `none`.
+2. **Fill in every `<FILL: ...>` in `my/setup.md`** in the config folder, including the config folder path. Use an absolute path for the projects map. The starter folder and map each accept `none`.
 3. **Preview, then install** (run from the clone). `pwsh -File scripts/preflight.ps1` first shows which of your own files are in the way; the installer's last line says `RESULT: complete` or what is left:
    ```powershell
    pwsh -File scripts/install.ps1 -DryRun
    pwsh -File scripts/install.ps1
    ```
    The starter folder is the one named in `my/setup.md` (`none` leaves it out; `-StarterDir <folder>` names another). Your own `AGENTS.md` or `CLAUDE.md` there stays, unless you give both `-StarterDir` and `-Force`. The installer skips differing copies and stops on untracked or hand-edited global instructions. If you already have your own `CLAUDE.md` or `AGENTS.md`, first copy its text into `my/rules.md` (or `my/rules.claude.md` / `my/rules.codex.md` / `my/rules.antigravity.md`), then use `-Force`. Each replaced file of yours is kept next to the new one as `<name>.before-playbook-<date>`.
-4. **Take the offered settings:** `pwsh -File scripts/expansion.ps1 enable core -DryRun` shows what it adds to `~/.claude/settings.json`, without `-DryRun` it adds it. What you already have stays. Optional: `pwsh -File scripts/expansion.ps1 list`, then `enable <name>` for the add-ons you want.
+4. **Take the offered settings:** `pwsh -File scripts/expansion.ps1 enable core -DryRun` shows what it adds to `~/.claude/settings.json`, without `-DryRun` it adds it. What you already have stays. For Antigravity and Codex the add-on `guard` does the same. Optional: `pwsh -File scripts/expansion.ps1 list`, then `enable <name>` for the add-ons you want.
 5. **Open a new chat** and check it: asking "which subagents do you have?" lists advisor, reader and scout.
 
 **Later:**
@@ -136,6 +138,19 @@ The agent does this for you with the sentence in the README. By hand you also ne
 - **Playbook update** (the update-reminder expansion tells you when there is one): `pwsh -File scripts/update.ps1` shows what would change and changes nothing; run the `-Apply` command it prints (hooks run from the clone, so their new code is active right then), then `install.ps1`. It also renews the playbook's own entries in your settings. What you changed or deleted there stays, and it names it; rules that ask or refuse are only ever added.
 - **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, own skills and commands, memory, expansions and the push lock with machine paths rewritten, runs the installer, and ends with a list of what differs, what the backup did not hold and what is left to do; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](../expansions/config-backup/README.md).
   Not sure where your config is? `pwsh -File scripts/find-config.ps1` looks on this machine and in your private GitHub repositories. Anything personal the playbook cannot know (your tools, plugins, MCP servers, skill repos) goes into `my/restore.extra.ps1` in your config: the restore runs it last, so nothing personal has to be remembered.
+
+## Any other agent
+
+The playbook knows the files, roles and hooks of Antigravity, Claude Code, Codex and a local model in Pi. Any other agent that reads a Markdown file with rules in every project can use the same rules:
+
+1. Find in its documentation where that file is.
+2. Put the full path on the "Other agents" line of `my/setup.md`, in backticks; several are separated by commas:
+   ```markdown
+   - **Other agents** (...): `~\.some-agent\AGENTS.md`.
+   ```
+3. Run `pwsh -File scripts/install.ps1`. If the file already holds rules of yours, it stops and says how to keep them.
+
+It gets the shared rules, those of the add-ons that are on, and your `my/rules.md` and `my/rules.other.md`; the notes in a project (`AGENTS.md`, `docs/STATUS.md`) are plain files for everyone. It has no helpers, and nothing stops a command there: it rests on the rules. To stop using it, take the path off the line and delete the file.
 
 ## Your own add-on
 
@@ -155,15 +170,16 @@ Something of your own that runs by itself, has rules or needs setting up (a copy
 
 ## Expansions
 
-Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enable <name>` (`list` shows them, `disable` turns one off; weekly-report also has a scheduled task, see its README). Settings, the status line and most hooks work in Claude Code only (guard, fast-check and config-backup also have hooks for Codex and Antigravity). The rules of an expansion (`rules.md`) reach every agent, those in `rules.<agent>.md` only that one. Each lives in its own folder under [expansions/](../expansions/) with a README that says what it gives and what it needs. The script merges an expansion's settings into `~/.claude/settings.json` (a `.bak` is kept, `-DryRun` previews) and the deploy adds its rules. Each works almost out of the box and is meant to be tuned as you work: change its values in your settings or add rules in `my/`. The list:
+Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enable <name>` (`list` shows them, `disable` turns one off; weekly-report also has a scheduled task, see its README). Most work in Antigravity, Claude Code and Codex; those marked "Claude Code" set up something only it has. Antigravity and Codex keep hooks in files of their own, and Codex runs a new one only after you have trusted it in `/hooks`. The rules of an expansion (`rules.md`) reach every agent, those in `rules.<agent>.md` only that one. Each lives in its own folder under [expansions/](../expansions/) with a README that says what it gives and what it needs. The script merges an expansion's entries into the settings of each agent (a `.bak` is kept, `-DryRun` previews) and the deploy adds its rules. Each works almost out of the box and is meant to be tuned as you work: change its values in your settings or add rules in `my/`. The list:
 
-- **statusline:** model, context %, 5-hour and 7-day limits, folder in a line under the chat, plus the branch in a git worktree session.
+- **statusline** (Claude Code): model, context %, 5-hour and 7-day limits, folder in a line under the chat, plus the branch in a git worktree session.
   Who needs this: you use Claude Code and want the model, context and plan limits in view while you work.
-- **cleanup-mcp** (Windows): stops chrome-devtools MCP servers left over from closed sessions, and ECC hooks that have hung for more than 30 minutes.
+- **cleanup-mcp** (Claude Code): stops chrome-devtools MCP servers left over from closed sessions, and ECC hooks that have hung for more than 30 minutes.
   Who needs this: you use the chrome-devtools MCP server or the ECC plugin with Claude Code on Windows.
-- **guard:** a hook in Codex and Antigravity that stops a dangerous command (force-push, a merge, a production deploy) by the list from your Claude Code settings. It guards against mistakes and is not a wall.
-- **fast-check:** in all three agents: before a turn ends, runs the project's `scripts/check.ps1` and sends a failure back to the agent (allow-listed projects only).
-  Who needs this: your projects have tests and you want Claude Code to run them before it says it is done.
+- **guard:** stops a dangerous command (force-push, a merge, a production deploy) before it runs and has the agent ask you. One list for all agents: `instructions/shared/commands.txt` and your own `my/commands.txt`. A hook in Antigravity and Codex; in Claude Code the offered settings (`core`) do it. It guards against mistakes and is not a wall.
+  Who needs this: you use Antigravity or Codex.
+- **fast-check:** before a turn ends, runs the project's `scripts/check.ps1` and sends a failure back to the agent (allow-listed projects only).
+  Who needs this: your projects have tests and you want the agent to run them before it says it is done.
 - **wsl-ci:** runs a project's full CI on a clean copy of a commit inside WSL before you push, plus a WSL toolchain installer (`-Check`, `-Update`).
   Who needs this: your project's CI runs on Linux and you want to run it on your computer before you push.
 - **sandbox** (Windows): starts a copy of a project or program on a bare Linux (WSL) or in a throwaway Windows (Windows Sandbox), so you see what it is missing; also keeps a stranger's code away from your disk and network.
@@ -173,9 +189,9 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
 - **weekly-report:** a weekly Markdown report: old drafts to clean (moved to a trash folder only with -Apply), big build folders, unpushed projects, Codex instruction size, GitHub Actions minutes.
   Who needs this: you have many projects and drafts on one computer and want one page a week about what piles up.
 - **config-backup:** after every turn, copies your Claude Code and Codex config, your own skills and Claude's notes about your projects into your private config repo, commits and pushes; private-only push lock, secret scan, delete guard.
-  Who needs this: you use Claude Code and want your agent settings saved to a private GitHub repository after every turn.
+  Who needs this: you want your agent settings saved to a private GitHub repository after every turn.
 - **update-reminder:** once a week looks whether a newer playbook is out, or a skill you copied from GitHub or a plugin has changed there, and has the agent tell you; it never updates by itself.
-  Who needs this: you use Claude Code and do not want to look for updates of the playbook, skills and plugins yourself.
+  Who needs this: you do not want to look for updates of the playbook, skills and plugins yourself.
 - **many-chats:** rules for several chats at once: work goes to the chat that owns the project, and that chat starts and checks its cloud sessions.
   Who needs this: you keep several chats open, use cloud sessions or pass work from one chat to another.
 - **dispatcher** (Claude Code): turns one chat you choose into the one you talk to about everything: it passes each request to the project's own chat and brings back the result. A hook stops it from starting subagents that would do the project's work there. Other chats do not change.
@@ -186,7 +202,7 @@ Add-ons that switch on one at a time with `pwsh -File scripts/expansion.ps1 enab
   Who needs this: you use Claude Code, your plan has room to spare and you want ready language reviewers and build fixers from a third-party plugin.
 - **burn-mode:** when you say "burn mode" or type `/burn-mode`, the agent spends plan limits that are about to reset on unfinished work in your projects, one chat per project, and stops at the lines you set. Work for GPT and Gemini (Windows only) goes through a script that sends only repositories you have named; the list is empty at first.
   Who needs this: you often leave part of a weekly limit unused and have projects with unfinished work.
-- **lean:** for Claude Pro and other tight plans: subagents default to Haiku and the rules keep the code in a Sonnet main chat, the advisor to once per task. Pair it with the ECC `minimal` hook profile.
+- **lean** (Claude Code): for Claude Pro and other tight plans: subagents default to Haiku and the rules keep the code in a Sonnet main chat, the advisor to once per task. Pair it with the ECC `minimal` hook profile.
   Who needs this: you use Claude Code on Claude Pro or another plan where limits run out fast.
 
 ## Optional modules
@@ -210,10 +226,10 @@ Parts of the same working setup that depend on your machine or accounts, so they
 
 ## Design notes
 
-- **One source, all agents.** Rules shared by Claude, Codex and Antigravity are written once; each agent gets the shared part plus its own short part.
+- **One source, all agents, none of them the main one.** The rules and the list of dangerous commands are written once, in files that belong to no agent; each agent gets them through a small part of its own.
 - **Generic in public, personal in private.** The playbook holds the method; your config folder holds your values, map and history.
-- **State lives in the repository, not in a chat.** `AGENTS.md` + `docs/STATUS.md` let any session (Claude, Codex or Antigravity, today or next month) pick up a project without the old conversation.
+- **State lives in the repository, not in a chat.** `AGENTS.md` + `docs/STATUS.md` let any session (in any agent, today or next month) pick up a project without the old conversation.
 - **A report is a claim.** Subagent output is checked against the diff or the command output before the user hears "done".
 - **Findings do not get lost.** A subagent does not fix what is outside its task, it reports it; the main chat fixes the small ones in files it already changes, writes the rest into `docs/STATUS.md` where it may change that file (never a security hole of a public repository) and tells the user.
 - **The user approves; the agent checks.** Risky actions need an explicit "yes", while tests and checks run without asking, and their evidence goes into the report.
-- **What really stops an agent.** The rules are text: they tell the agent to ask, and it can still slip. If you took the offered settings (`enable core`), Claude Code itself also stops before the listed commands (force-push, `gh pr merge`, `git clean`, a production deploy and others, see `examples/settings.snippet.json`). In Codex and Antigravity the guard add-on stops the same commands. Deleting files and a plain `git push` rest on the rules alone.
+- **What really stops an agent.** The rules are text: they tell the agent to ask, and it can still slip. Before the listed commands (force-push, `gh pr merge`, `git clean`, a production deploy and others, see `instructions/shared/commands.txt`) the agent is really stopped: in Antigravity and Codex by the guard add-on, in Claude Code by the offered settings (`enable core`). Deleting files and a plain `git push` rest on the rules alone.

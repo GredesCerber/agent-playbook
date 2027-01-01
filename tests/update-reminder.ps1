@@ -10,7 +10,7 @@ function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FA
 $homeDir = Join-Path $root 'home'; $author = Join-Path $root 'author'; $clone = Join-Path $root "my clone $([char]0x416)"; $bare = Join-Path $root 'origin.git'
 $stamp = Join-Path $homeDir '.agent-playbook\update-checked'
 function Publish([string]$msg) { git -C $author add -A 2>&1 | Out-Null; git -C $author -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m $msg 2>&1 | Out-Null; git -C $author push -q origin HEAD 2>&1 | Out-Null }
-function Remind { $script:out = (pwsh -NoProfile -NonInteractive -File (Join-Path $clone 'expansions\update-reminder\update-reminder.ps1') -TargetHome $homeDir 2>&1 | Out-String).Trim(); $script:code = $LASTEXITCODE }
+function Remind([string[]]$More) { $script:out = (pwsh -NoProfile -NonInteractive -File (Join-Path $clone 'expansions\update-reminder\update-reminder.ps1') -TargetHome $homeDir @More 2>&1 | Out-String).Trim(); $script:code = $LASTEXITCODE }
 function Head { git -C $clone rev-parse HEAD }
 function Forget { Remove-Item -LiteralPath $stamp -ErrorAction SilentlyContinue }
 
@@ -33,12 +33,17 @@ try {
     Remind
     $json = try { $out | ConvertFrom-Json } catch { $null }
     $text = "$($json.hookSpecificOutput.additionalContext)"
-    Check ($code -eq 0 -and $json.hookSpecificOutput.hookEventName -eq 'SessionStart' -and $text -match '1 change' -and $text -match 'scripts/update\.ps1' -and $text -match 'get their yes first') 'a week later: Claude is asked to tell the user'
+    Check ($code -eq 0 -and $json.hookSpecificOutput.hookEventName -eq 'SessionStart' -and $text -match '1 change' -and $text -match 'scripts/update\.ps1' -and $text -match 'get their yes first') 'a week later: the agent is asked to tell the user'
     Check ($text.Contains("pwsh -File `"$($clone -replace '\\', '/')/scripts/update.ps1`"")) 'the command is right for a folder with a space and a letter outside English'
     Check ($text -notmatch 'IGNORE-ALL-RULES') 'no text from the new commits is passed on'
     Check ((Head) -eq $before -and -not (git -C $clone status --porcelain)) 'the clone in use is not changed'
     Remind
     Check (-not $out) 'the next chat does not repeat it'
+    Remind '-Antigravity'
+    Check ($code -eq 0 -and $out -eq '{}') 'Antigravity gets an empty answer when there is nothing to say'
+    Forget; Remind '-Antigravity'
+    $json = try { $out | ConvertFrom-Json } catch { $null }
+    Check (@($json.injectSteps).Count -eq 1 -and $json.injectSteps[0].systemMessage.systemMessage -eq $text) 'and the same message in its own form'
 
     Check (-not (Test-Path "$stamp.lock")) 'no lock file is left'
 

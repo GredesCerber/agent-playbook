@@ -6,12 +6,13 @@
 #   Over an agent's size limit it stops for that agent rather than let the end, your own rules, be cut off.
 #   A local model has a small memory: it gets only instructions/local/AGENTS.md with my/setup.md in it, and
 #   my/rules.local.md. Not the shared rules, the expansions' rules or my/rules.md.
+#   Any other agent gets the same rules in the file that the "Other agents" line of my/setup.md names.
 #   starter/AGENTS.md, starter/CLAUDE.md (or your my/starter/<same name>) -> the starter folder named in my/setup.md,
 #   or -StarterDir. A text the playbook put there earlier is renewed; a file of your own is left alone and named
 #   (SKIPPED), and -Force replaces it only together with -StarterDir.
 # my/ is the my folder of your config folder (see scripts/init-config.ps1); only setup.md is required.
 # Usage (run by hand, never from a hook):
-#   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|antigravity|local|starter|all] [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
+#   pwsh -File scripts/deploy-instructions.ps1 [-Target claude|codex|antigravity|local|other|starter|all] [-StarterDir <folder>] [-ConfigDir <folder>] [-DryRun] [-Force]
 # Safety:
 # - Stops when my/setup.md is missing or still has a "<FILL:" value.
 # - If a target was edited by hand since the last deploy (its hash differs from the one recorded
@@ -19,7 +20,7 @@
 # - The previous copy of every file it overwrites is kept as <file>.bak.
 # - Records the playbook commit in <config>\.deployed\playbook\playbook.txt, so a restore knows the version.
 param(
-    [ValidateSet('claude', 'codex', 'antigravity', 'local', 'starter', 'all')] [string]$Target = 'all',
+    [ValidateSet('claude', 'codex', 'antigravity', 'local', 'other', 'starter', 'all')] [string]$Target = 'all',
     [string]$StarterDir,
     [switch]$DryRun,
     [switch]$Force,
@@ -67,7 +68,7 @@ function Get-RulesText([string]$file) {
 }
 # Enabled expansions (<config>\expansions.txt, managed by expansion.ps1) add their rules.md after the agent part,
 # then rules.<agent>.md, which only that agent gets: no agent reads rules it cannot use.
-$agents = @(Get-PlaybookAgents)
+$agents = @(Get-PlaybookAgents) + @(Get-OtherAgents $setupText $TargetHome)
 $expansionText = @{}
 $agents | Where-Object { -not $_.Short } | ForEach-Object { $expansionText[$_.Name] = '' }
 $listFile = Join-Path $ConfigDir 'expansions.txt'
@@ -87,7 +88,7 @@ foreach ($t in $targets) {
     if ($Target -eq 'all' -and $t.Needs -and -not (Test-Path (Join-Path $TargetHome $t.Needs))) {
         "$($t.Name): skipped (no $(Join-Path $TargetHome $t.Needs), so $($t.Title) is not set up here)"
         $targets = @($targets | Where-Object { $_.Name -ne $t.Name })
-    } else { $t.Out = Join-Path $TargetHome $t.Rules; $t.Part = Join-Path $repo $t.Part }
+    } else { $t.Out = [IO.Path]::Combine($TargetHome, $t.Rules); $t.Part = Join-Path $repo $t.Part }
 }
 
 function Get-Hash([string]$text) {
@@ -113,7 +114,7 @@ foreach ($t in $targets) {
     }
     if ($own) { $new += "`n`n$ownHeading`n`n$own" }
     $new = $new.Replace('<playbook>', $playbookFwd) + "`n"
-    $stateFile = Join-Path $stateDir "$($t.Name).sha256"
+    $stateFile = Join-Path $stateDir "$($t.Id ?? $t.Name).sha256"
     $current = if (Test-Path $t.Out) { [IO.File]::ReadAllText($t.Out, $utf8) } else { $null }
     if ($null -ne $current -and -not $current.Trim() -and -not (Test-Path $stateFile)) { $current = $null }   # an empty file holds no rules
     # these rules were part of the core until 2026-12-24

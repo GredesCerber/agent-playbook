@@ -1,19 +1,30 @@
 # Expansion: guard
 
-**Gives you:** Codex and Antigravity stop before a dangerous command, such as a force-push, a merge, a production deploy or a clean-up git cannot undo, and ask you. The list is the one Claude Code already has, so all three agents stop at the same things. Price: under a second before every command (in Antigravity about a tenth).
+**Gives you:** before a dangerous command, such as a force-push, a merge, a production deploy or a clean-up git cannot undo, the agent stops and asks you. One list for all your agents, and you can add your own commands. Price: under a second before every command (in Antigravity about a tenth).
 
-**Who needs this:** you use Codex or Antigravity next to Claude Code, or instead of it.
+**Who needs this:** you use Antigravity or Codex. In Claude Code its own settings stop the same commands: `scripts/expansion.ps1 enable core`.
 
 **Check first:** are Codex or Antigravity on this computer (`~/.codex`, `~/.gemini`), and is Node.js?
-
-Claude Code has permission rules of its own, so nothing is added there.
 
 **What it does with a command:**
 
 - **On your list under `ask`:** it is stopped, and the agent is told to ask you. While it answers your next message, exactly the same command passes once; later it is stopped again.
 - **Under `deny`:** it is stopped every time.
 
-**The list:** the `Bash(...)` and `PowerShell(...)` entries under `permissions.ask` and `permissions.deny` in `~/.claude/settings.json`. Add a line there and all three agents know it. If there are none, `guard` takes the list from `examples/settings.snippet.json` of this playbook; do not edit that one, Claude Code does not read it. Try a command: `node expansions/guard/guard.mjs test "git push origin main --force"`.
+**The list** is made of two files that belong to no agent:
+- `instructions/shared/commands.txt` in the playbook. Do not edit it: updates bring new lines.
+- `my/commands.txt` in your config folder, yours (make it when you need it). One command a line, `*` stands for anything:
+
+```text
+# ask me first
+terraform apply*
+# never run this
+deny format *
+# do not ask about this line of the playbook's list
+off npm publish*
+```
+
+Antigravity and Codex read both before every command. Claude Code gets your lines with the next `scripts/install.ps1`, when `core` is on; a question it already has is never taken away by itself, so for `off`, or after you delete a line, take it out of `~/.claude/settings.json` too. If you have rules for commands there, `guard` keeps to them as well. Try a command: `node expansions/guard/guard.mjs test "git push origin main --force"`.
 
 **What it cannot do:**
 - **Your next message is not checked for a "yes".** A hook cannot ask you in either agent (their own "ask" answer lets the command through), so the command is held until you have written something. That gives you the chance to say no; the agent still has to understand your answer. In Antigravity a message with exactly the same words as the one before does not count.

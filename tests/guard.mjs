@@ -20,7 +20,7 @@ const settings = permissions => {
   fs.writeFileSync(path.join(root, '.claude/settings.json'), typeof permissions === 'string' ? permissions : JSON.stringify({ permissions }))
 }
 
-// the offered list, when there is no Claude Code here
+// the shared list, when there is no Claude Code here
 for (const c of ['git push --force', 'git push origin main --force', 'git -C "my folder" push -f', 'git -c a=b --no-pager push --force', 'gh pr merge 5 --merge', 'cd x && gh pr merge 5', 'cd x; git clean -fd',
   'pwsh -NoProfile -Command "git push --force"', "bash -lc 'gh pr merge 5 && ls'", 'cmd /c "git clean -fdx"', 'bash -c "pwsh -Command \'gh pr merge 5\'"', '"C:\\Program Files\\Git\\bin\\git.exe" push -f', 'if ($x) { git reset --hard }',
   'X=1 sudo git reset --hard', 'git push "--force"', 'echo "it\'s"; git push -f', "echo it's; git push -f", 'echo $(git push -f)', 'GIT PUSH --FORCE', 'git push \\\n  --force', 'git push `\r\n  --force', 'git push 2>&1 --force', 'x="$(gh pr merge 5)"', 'echo `git push -f`', '$r = git push --force', '$r=git push --force', 'if true; then git push -f; fi',
@@ -39,11 +39,31 @@ check(['git reset HEAD --hard', 'git -C x reset HEAD --hard', 'git push origin +
 check(!['git commit -m "Add push notifications + tests"', 'git commit -m "docs: git reset HEAD --hard"', 'git push -u origin main', 'git push origin fix/a+b', 'git checkout main'].some(claude), 'Claude Code: ordinary commands and commit messages pass')
 check(of('Bash', 'git') === of('PowerShell', 'git') && new Set(offered).size === offered.length, 'the git entries are the same for Bash and PowerShell, none twice')
 
-// the user's own list wins over the offered one
+// the shared list and the permission rules Claude Code gets are the same commands
+const sharedList = fs.readFileSync(path.join(repo, 'instructions/shared/commands.txt'), 'utf8').split(/\r?\n/).filter(l => l && !l.startsWith('#'))
+const names = [...new Set(offered.map(x => /^\w+\((.+)\)$/.exec(x)[1]))]
+check(sharedList.length === new Set(sharedList).size && sharedList.slice().sort().join('\n') === names.sort().join('\n'), 'instructions/shared/commands.txt and examples/settings.snippet.json name the same commands')
+
+// the user's own list, for all agents, and the rules of Claude Code on top of the shared one
+const own = text => {
+  fs.mkdirSync(path.join(root, '.agent-playbook'), { recursive: true }); fs.mkdirSync(path.join(root, 'cfg/my'), { recursive: true })
+  fs.writeFileSync(path.join(root, '.agent-playbook/config.json'), JSON.stringify({ configDir: path.join(root, 'cfg') }))
+  fs.writeFileSync(path.join(root, 'cfg/my/commands.txt'), text)
+}
+own('\uFEFF# mine\r\n\r\nterraform apply*\r\n  ask fly deploy*\r\ndeny format *\r\noff npm publish*\r\noff GH release create*\r\n')
+check(test('terraform apply -auto-approve') === 'ask: terraform apply*' && test('fly deploy') === 'ask: fly deploy*' && test('format c:') === 'deny: format *', 'my/commands.txt: questions and refusals of the user, without Claude Code')
+check(test('npm publish') === 'passes' && test('gh release create v1') === 'passes' && test('gh pr merge 5') === 'ask: gh pr merge*', '"off" takes out that line and no other')
+settings({ ask: ['Bash(npm publish*)'], deny: ['Bash(gh release create*)'] })
+check(test('npm publish') === 'passes' && test('gh release create v1') === 'deny: gh release create*', '"off" holds against a question of Claude Code too, never against a refusal')
+fs.rmSync(path.join(root, 'cfg'), { recursive: true })
+check(test('terraform apply') === 'passes' && test('gh pr merge 5').startsWith('ask'), 'the file is gone: the shared list still holds')
+fs.writeFileSync(path.join(root, '.agent-playbook/config.json'), '{ broken')
+check(/fault/.test(node([guard, 'codex'], JSON.stringify({ tool_input: { command: 'ls' } })).stdout), 'a list that cannot be found out stops, out loud')
+fs.rmSync(path.join(root, '.agent-playbook/config.json'))
 settings({ ask: ['Bash(make deploy*)', 'PowerShell(npm run:*)', 'Edit(x)', 'mcp__a__b'], deny: ['Bash(cat *.secret*)'] })
-check(test('make deploy prod') === 'ask: make deploy*' && test('npm run build') === 'ask: npm run:*' && test('cat a.secret') === 'deny: cat *.secret*' && test('gh pr merge 5') === 'passes', "the list is the user's own, in every form Claude Code writes it")
+check(test('make deploy prod') === 'ask: make deploy*' && test('npm run build') === 'ask: npm run:*' && test('cat a.secret') === 'deny: cat *.secret*' && test('gh pr merge 5') === 'ask: gh pr merge*', 'rules of Claude Code count too, in every form it writes them, and hide no shared one')
 settings('{ broken')
-check(test('gh pr merge 5').startsWith('ask'), 'broken Claude Code settings: the offered list')
+check(test('gh pr merge 5').startsWith('ask'), 'broken Claude Code settings: the shared list')
 settings({ ask: ['Bash(gh pr merge*)'], deny: ['Bash(git clean *)'] })
 
 // Codex
@@ -112,7 +132,7 @@ if (process.platform === 'win32') {
   const hooks = (e, a) => [...fs.readFileSync(path.join(repo, 'expansions', e, `${a}-hooks.json`), 'utf8').matchAll(/"command": "((?:\\.|[^"\\])*)"/g)].map(m => JSON.parse(`"${m[1]}"`).replace('<EXPANSION>', path.join(repo, 'expansions', e).replace(/\\/g, '/')).replace('<PLAYBOOK>', repo.replace(/\\/g, '/')))
   check(/TRAPPED/.test(cmd('node -v').stdout), 'the trap works: plain cmd takes the program of the project')
   for (const a in shells) for (const s in shells[a]) {
-    const seen = ['guard', 'fast-check', 'config-backup'].flatMap(e => hooks(e, a)).map(c => shells[a][s](c.replace(/(node|pwsh) .*$/, '$1 -v')).stdout)
+    const seen = ['guard', 'fast-check', 'config-backup', 'update-reminder'].flatMap(e => hooks(e, a)).map(c => shells[a][s](c.replace(/(node|pwsh) .*$/, '$1 -v')).stdout)
     check(seen.length >= 4 && seen.every(o => /^\D*\d+\.\d+/.test(o) && !/TRAPPED/.test(o)), `${a}, ${s}: every hook starts the real program`)
     fs.rmSync(path.join(root, '.agent-playbook/guard/off'), { force: true })
     const ask = JSON.stringify(a === 'codex' ? { session_id: s, cwd: trap, hook_event_name: 'PreToolUse', tool_input: { command: 'gh pr merge 5 "я"' } } : { conversationId: s, cwd: trap, hookEventName: 'PreToolUse', toolCall: { args: { CommandLine: 'gh pr merge 5 "я"' } } })

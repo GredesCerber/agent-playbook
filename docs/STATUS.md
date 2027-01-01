@@ -153,6 +153,11 @@ The owner asked whether to start again from scratch. No: most of the worst defec
 3. A link to a cloud chat (a copy of the map and rules in a synced folder, how to talk to it): runs as one user's own expansion since 2027-01-01. The general part comes here, off by default, after it has worked there for some days.
 4. One command that says what is on, what is broken and what is left to do by hand: done (`scripts/doctor.ps1`, `tests/doctor.ps1`). Repeats in the rules are gone; what is left is different rules, not the same twice. The README shows a real recording (`docs/images/clean-up.gif`): two answers of Claude Code on a made-up project, shortened.
 
+5. Done (2027-01-01, the owner: "it must be multi, not mono; the whole concept is that we fit practically any agent"): one list of dangerous commands that belongs to no agent (`instructions/shared/commands.txt`, the user's `my/commands.txt`; guard used to read the settings of Claude Code), the same rules for any other agent named in `my/setup.md`, update-reminder in all three agents, documents and README without a main agent. The rule for later changes: AGENTS.md, "No agent is the main one".
+   - `examples/settings.snippet.json` still holds the same commands in the form of Claude Code; `tests/guard.mjs` fails when the two differ. Making one from the other at run time was left out (the advisor: it would touch the record of settings for nothing).
+   - guard adds its lists together now. Before, one rule of the user's own in Claude Code hid the whole list of the playbook. So a question somebody had deleted in Claude Code comes back in Antigravity and Codex; `off <command>` in `my/commands.txt` takes it out.
+   - The start hook was tried live in Antigravity 1.6.7. In Codex only the form of its answer was checked against the source: a new hook has to be trusted by the user first.
+
 Finished when: a second install changes nothing; an update reaches the settings without work by hand; `disable` takes only what the playbook wrote; an own expansion is switched on and off with one command; the check finds no entry without an owner.
 
 ## Finish (the owner, 2026-12-29)

@@ -72,7 +72,7 @@ Then delete the skill folders that are left empty (after the `.bak` copies in th
 
 ## 3. Global instructions
 
-The files are `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/config/AGENTS.md` and, for a local model, `~/.pi/local-llm/AGENTS.md`. For each:
+The files are `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/config/AGENTS.md` for a local model `~/.pi/local-llm/AGENTS.md`, and the files on the "Other agents" line of `my/setup.md`. For each:
 
 ```powershell
 Get-ChildItem "$HOME\.claude\CLAUDE.md*"   # the same for the others
