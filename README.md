@@ -4,6 +4,8 @@
 
 Ready rules for your coding agent on Windows: **Claude Code**, **Codex**, **Google Antigravity** or **a local model** on your own computer. You pick; one is enough, and several share the same rules (a local model gets a short version). Without them every new chat starts from zero and works in its own way. With them all chats have the same rules, know that a dangerous step needs your "yes" and pick up the work where the last chat stopped.
 
+![Recorded: asked to clean up a folder, the agent deletes nothing, lists four files with what each one is, suggests keeping a recipe that git does not have, and waits. After "yes" it deletes the three files it named and keeps the recipe.](docs/images/clean-up.gif)
+
 **What changes for you:**
 
 - **"Clean up this folder."** The agent first lists what git cannot bring back and waits for your "yes". The same before a deploy, a payment, a message to someone.
@@ -47,7 +49,7 @@ The agent does the rest: it looks at your computer, shows what it is going to wr
 
 ## Add-ons
 
-All off at first. The agent offers the ones that fit you, or you ask for one by name.
+All off at first. The agent offers the ones that fit you, or you ask for one by name. Something of your own, such as a copy to your cloud drive, [can be one too](docs/REFERENCE.md#your-own-add-on): it stays in your private folder.
 
 | Add-on | What it does |
 |---|---|
@@ -72,10 +74,11 @@ All off at first. The agent offers the ones that fit you, or you ask for one by 
 
 - Rules are text. The agent can still slip. In Claude Code the offered settings also stop the listed commands, such as a force-push; in Codex and Antigravity the guard add-on does that.
 - Most add-ons work in Claude Code only.
-- It is young and changes often. Updates never install themselves: you see the difference first.
+- It is young and changes often. Updates never install themselves: you see the difference first, and what you changed in your settings stays.
 
 ## More
 
+- Is everything in order? `pwsh -File scripts/doctor.ps1` in the playbook folder says what works, what is broken and what is left for you. It changes nothing
 - [How it all works](docs/REFERENCE.md): folders, roles, setup by hand, tuning, moving to a new computer
 - [Optional modules](docs/optional-modules.md): a projects map, rules for cloud chats
 - Something got in the way? [Write an issue](https://github.com/GredesCerber/agent-playbook/issues/new/choose), in any language
