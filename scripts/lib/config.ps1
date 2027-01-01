@@ -170,13 +170,16 @@ function Get-InstallRecords([string]$ConfigDir, [string]$TargetHome = $HOME) {
 }
 
 # Expansions that were renamed: an old name in expansions.txt or on the command line means the new one.
+$renamed = @{ 'backup' = 'config-backup' }
 function Resolve-ExpansionName([string]$Name) {
-    $renamed = @{ 'backup' = 'config-backup' }
     if ($renamed.ContainsKey($Name)) { $renamed[$Name] } else { $Name }
 }
+# The name of an expansion with its earlier ones.
+function Get-ExpansionNames([string]$Name) { $Name; $renamed.Keys | Where-Object { $renamed[$_] -eq $Name } }
 
-# Names in <config>\expansions.txt, the expansions that are switched on.
-function Get-EnabledExpansions([string]$ConfigDir) {
+# Names in <config>\expansions.txt, the expansions that are switched on. The line `core` there is no expansion: it says
+# that the settings of examples/settings.snippet.json are on. -WithCore gives it too.
+function Get-EnabledExpansions([string]$ConfigDir, [switch]$WithCore) {
     $file = Join-Path $ConfigDir 'expansions.txt'
-    if (Test-Path $file) { Get-Content $file | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ } | Select-Object -Unique }
+    if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ } | Where-Object { $WithCore -or $_ -ne 'core' } | Select-Object -Unique }
 }

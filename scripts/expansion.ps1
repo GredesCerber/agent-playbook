@@ -1,14 +1,16 @@
-# Switches expansions (expansions/<name>/) on and off, one at a time.
+# Switches expansions (expansions/<name>/) on and off, one at a time, and keeps their settings up to date.
 #   pwsh -File scripts/expansion.ps1 list
 #   pwsh -File scripts/expansion.ps1 enable  <name> [-DryRun] [-Force]
 #   pwsh -File scripts/expansion.ps1 disable <name> [-DryRun]
+#   pwsh -File scripts/expansion.ps1 sync [-DryRun]     brings the settings of everything that is on to this version
+#                                                       of the playbook; install.ps1 runs it
+# <name> is an expansion, or `core`: the settings every user is offered (examples/settings.snippet.json: questions
+# before commands that cannot be undone, .env files closed, the model of subagents).
 # An expansion folder may hold:
-#   settings.json - keys merged into ~/.claude/settings.json; "<EXPANSION>" is replaced with the
-#                   folder's full path (forward slashes). Hooks are appended per event and recognised
-#                   later by that path; env, enabledPlugins and extraKnownMarketplaces are merged
-#                   entry by entry; other top-level keys are set only when absent or equal. A
-#                   different existing value (key, entry or this expansion's own hooks of an event) stops
-#                   the enable unless -Force, which replaces only that. Disable removes only what equals the expansion's.
+#   settings.json - what goes into ~/.claude/settings.json; "<EXPANSION>" is replaced with the folder's full path
+#                   (forward slashes). Hooks go next to the user's own; env, enabledPlugins and extraKnownMarketplaces are
+#                   merged entry by entry, permissions.ask and deny rule by rule (permissions.allow is refused);
+#                   any other top-level key as a whole.
 #   codex-hooks.json, antigravity-hooks.json - the same for ~/.codex/hooks.json and ~/.gemini/config/hooks.json,
 #                   when that agent is on this computer; "<PLAYBOOK>" is this clone. Hooks start in the
 #                   project's folder. Codex starts them with PowerShell (pwsh or the old 5.1: no "&&" there).
@@ -19,10 +21,12 @@
 #   rules.md      - rules appended to every agent's instructions by deploy-instructions.ps1, after the
 #                   playbook rules and before my/rules.md; rules.<agent>.md (claude, codex, antigravity)
 #                   goes to that agent only.
-# The enabled list is <config>\expansions.txt. settings.json is backed up to settings.json.bak before
-# every write, and -DryRun only shows what would change.
+# What was written is recorded, so the playbook changes and removes only its own entries; lib/settings.ps1 says how.
+# A value the user already has or changed: enable stops and names it (-Force replaces it), sync leaves it and says so.
+# What is on stands in <config>\expansions.txt. A settings file is copied to <name>.bak before every write, and
+# -DryRun only shows what would change.
 param(
-    [Parameter(Position = 0, Mandatory)] [ValidateSet('list', 'enable', 'disable')] [string]$Action,
+    [Parameter(Position = 0, Mandatory)] [ValidateSet('list', 'enable', 'disable', 'sync')] [string]$Action,
     [Parameter(Position = 1)] [string]$Name,
     [switch]$DryRun,
     [switch]$Force,
@@ -33,13 +37,14 @@ if (-not (& (Join-Path $PSScriptRoot 'lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\config.ps1')
+. (Join-Path $PSScriptRoot 'lib\settings.ps1')
 try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 $utf8 = [Text.UTF8Encoding]::new($false)
 $expRoot = Join-Path $repo 'expansions'
 $listFile = Join-Path $ConfigDir 'expansions.txt'
-$settingsFile = Join-Path $TargetHome '.claude\settings.json'
+$coreFile = Join-Path $repo 'examples\settings.snippet.json'
 
-function Get-Enabled { @(Get-EnabledExpansions $ConfigDir) }
+function Get-Enabled { @(Get-EnabledExpansions $ConfigDir -WithCore) }
 function Save-Enabled([string[]]$names) {
     if ($DryRun) { return }
     [IO.File]::WriteAllText($listFile, ("# Enabled agent-playbook expansions, one per line (managed by scripts/expansion.ps1)`n" + (($names | Sort-Object -Unique) -join "`n") + "`n"), $utf8)
@@ -47,159 +52,104 @@ function Save-Enabled([string[]]$names) {
 
 if ($Action -eq 'list') {
     $enabled = Get-Enabled
+    '{0} {1,-22} {2}' -f $(if ($enabled -contains 'core') { '[on] ' } else { '[off]' }), 'core', 'The offered settings of Claude Code (not an add-on): it asks before commands that cannot be undone and leaves .env files closed'
     Get-ChildItem $expRoot -Directory | ForEach-Object {
         $title = (Get-Content (Join-Path $_.FullName 'README.md') -TotalCount 1) -replace '^#\s*(Expansion:\s*)?', ''
         '{0} {1,-22} {2}' -f $(if ($enabled -contains $_.Name) { '[on] ' } else { '[off]' }), $_.Name, $title
         # what the user gets and pays, who it is for, and which fact to check on this computer before offering it
         Get-Content (Join-Path $_.FullName 'README.md') -TotalCount 10 | Where-Object { $_ -match '^\*\*(Gives you|Who needs this|Check first):\*\*' } | ForEach-Object { "        $($_ -replace '\*\*', '')" }
     }
-    foreach ($n in $enabled) { if (-not (Test-Path (Join-Path $expRoot $n))) { "[on]  $n (MISSING: no such expansion in this playbook)" } }
+    foreach ($n in $enabled) { if ($n -ne 'core' -and -not (Test-Path (Join-Path $expRoot $n))) { "[on]  $n (MISSING: no such expansion in this playbook)" } }
     exit 0
 }
 
-if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an expansion (see: expansion.ps1 list)."; exit 1 }
-# Renamed expansions: the old name still works, and the enabled list is moved to the new one.
-$resolved = Resolve-ExpansionName $Name
-if ($resolved -ne $Name) { "note: '$Name' is now '$resolved'"; $Name = $resolved }
-$dir = Join-Path $expRoot $Name
-if (-not (Test-Path $dir)) {
-    # taken out of the playbook while the user had it on: the list must let go of it, or no later deploy works
-    if ($Action -eq 'disable' -and (Get-Enabled) -contains $Name) {
-        Save-Enabled @(Get-Enabled | Where-Object { $_ -ne $Name })
-        "$(if ($DryRun) { 'would be' } else { 'now' }) off: $Name (it is no longer in the playbook; docs/UNINSTALL.md says what it may have left)"
-        exit 0
-    }
-    "STOP - no expansion '$Name' in $expRoot."; exit 1
+$enabled = Get-Enabled
+if ($Action -eq 'sync') {
+    if ($Name) { 'STOP - sync takes no name: it goes through everything that is on.'; exit 1 }
+    $units = @(@($enabled | Where-Object { $_ -eq 'core' }) + @($enabled | Where-Object { $_ -ne 'core' -and (Test-Path (Join-Path $expRoot $_)) }))
+} else {
+    if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an expansion (see: expansion.ps1 list)."; exit 1 }
+    # Renamed expansions: the old name still works, and the enabled list is moved to the new one.
+    $resolved = Resolve-ExpansionName $Name
+    if ($resolved -ne $Name) { "note: '$Name' is now '$resolved'"; $Name = $resolved }
+    # taken out of the playbook while the user had it on: disable still takes its entries away, and no later deploy stops on it
+    if ($Name -ne 'core' -and -not (Test-Path (Join-Path $expRoot $Name)) -and -not ($Action -eq 'disable' -and $enabled -contains $Name)) { "STOP - no expansion '$Name' in $expRoot."; exit 1 }
+    $units = @($Name)
 }
-$dirFwd = (Get-FullPath $dir) -replace '\\', '/'
 
-function Read-Settings([string]$file) {
-    if (-not (Test-Path $file)) { return [ordered]@{} }
-    $read = [IO.File]::ReadAllText($file, $utf8) | ConvertFrom-Json -AsHashtable -DateKind String
-    if ($null -eq $read) { [ordered]@{} } else { $read }   # an empty file
-}
-function Get-Json($value) { ConvertTo-Json -InputObject $value -Depth 100 -Compress }
-# A hook group belongs to this expansion when one of its commands names the expansion's folder.
-function Test-Ours($group) { foreach ($h in @($group.hooks)) { if ("$($h.command)".Replace('\', '/').Contains($dirFwd)) { return $true } }; $false }
-# The commands of a group that are not this expansion's: the user's own command may stand in the same group.
-function Get-Theirs($group) { $group.hooks | Where-Object { -not (Test-Ours @{ hooks = @($_) }) } }
-
-# Map-like keys whose entries are merged one by one; every other key is set or removed as a whole.
-$mapKeys = @('env', 'enabledPlugins', 'extraKnownMarketplaces')
-
-# What the expansion adds, per agent. Codex has hooks in Claude Code's shape; in Antigravity's file every top-level key is
-# one named set of hooks, ours are called agent-playbook-<name>. An agent that is not on this computer is left out.
-$plan = [Collections.Generic.List[object]]::new()
-foreach ($t in @{ Add = 'settings.json'; File = $settingsFile; Label = 'settings.json' },
-    @{ Add = 'codex-hooks.json'; File = Join-Path $TargetHome '.codex\hooks.json'; Label = 'Codex hooks.json'; Needs = '.codex' },
-    @{ Add = 'antigravity-hooks.json'; File = Join-Path $TargetHome '.gemini\config\hooks.json'; Label = 'Antigravity hooks.json'; Needs = '.gemini' }) {
-    $fragFile = Join-Path $dir $t.Add
-    if (-not (Test-Path $fragFile)) { continue }
-    if ($t.Needs -and -not (Test-Path (Join-Path $TargetHome $t.Needs))) { "$($t.Label): skipped, there is no ~/$($t.Needs) here (after installing that agent run this again)"; continue }
-    $fragment = ([IO.File]::ReadAllText($fragFile, $utf8).Replace('<EXPANSION>', $dirFwd).Replace('<PLAYBOOK>', ((Get-FullPath $repo) -replace '\\', '/'))) | ConvertFrom-Json -AsHashtable -DateKind String
-    $file = $t.File
-    $settings = Read-Settings $file
-    $changes = [Collections.Generic.List[string]]::new()
-
-    if ($Action -eq 'enable' -and $fragment) {
-        foreach ($key in @($fragment.Keys)) {
-            if ($key -eq 'hooks') {
-                if (-not $settings.Contains('hooks')) { $settings['hooks'] = [ordered]@{} }
-                if ($settings.hooks -isnot [Collections.IDictionary]) { "STOP - 'hooks' in $file is not in the form the agent reads (a map of events). Repair it first."; exit 1 }
-                foreach ($event in @($fragment.hooks.Keys)) {
-                    $existing = [Collections.Generic.List[object]]::new()
-                    if ($settings.hooks.Contains($event)) { foreach ($g in @($settings.hooks[$event])) { $existing.Add($g) } }
-                    # an older or tuned version of our hook is replaced, never doubled: both would run
-                    $ours = @($existing | Where-Object { Test-Ours $_ })
-                    $new = @($fragment.hooks[$event])
-                    if ($ours.Count) {
-                        if ((Get-Json $ours) -eq (Get-Json $new)) { continue }
-                        if (-not $Force) { "STOP - $file already has a different 'hooks.$event' entry of this expansion. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
-                        foreach ($group in $ours) {
-                            $theirs = @(Get-Theirs $group)
-                            if ($theirs.Count) { $group.hooks = $theirs } else { $null = $existing.Remove($group) }
-                        }
-                        $changes.Add("replace hook $event")
-                    } else { $changes.Add("add hook $event") }
-                    foreach ($group in $new) { $existing.Add($group) }
-                    $settings.hooks[$event] = $existing.ToArray()
-                }
-            } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
-                foreach ($sub in @($fragment[$key].Keys)) {
-                    if (-not $settings[$key].Contains($sub)) {
-                        $settings[$key][$sub] = $fragment[$key][$sub]; $changes.Add("set $key.$sub")
-                    } elseif ((Get-Json $settings[$key][$sub]) -ne (Get-Json $fragment[$key][$sub])) {
-                        if (-not $Force) { "STOP - $file already has a different '$key.$sub'. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
-                        $settings[$key][$sub] = $fragment[$key][$sub]; $changes.Add("replace $key.$sub")
-                    }
-                }
-            } elseif (-not $settings.Contains($key)) {
-                $settings[$key] = $fragment[$key]; $changes.Add("set $key")
-            } elseif ((Get-Json $settings[$key]) -ne (Get-Json $fragment[$key])) {
-                if (-not $Force) { "STOP - $file already has a different '$key'. Rerun with -Force to replace it (a .bak is kept)."; exit 1 }
-                $settings[$key] = $fragment[$key]; $changes.Add("replace $key")
+$stateFile = Join-Path (Get-StateDir $ConfigDir $TargetHome) 'settings.json'
+# The settings files, and where a unit keeps what it offers for each. An agent that is not on this computer is left out.
+$targets = @(
+    @{ Id = 'claude'; Add = 'settings.json'; File = Join-Path $TargetHome '.claude\settings.json'; Label = 'settings.json' }
+    @{ Id = 'codex'; Add = 'codex-hooks.json'; File = Join-Path $TargetHome '.codex\hooks.json'; Label = 'Codex hooks.json'; Needs = '.codex' }
+    @{ Id = 'antigravity'; Add = 'antigravity-hooks.json'; File = Join-Path $TargetHome '.gemini\config\hooks.json'; Label = 'Antigravity hooks.json'; Needs = '.gemini' }
+)
+$open = [ordered]@{}
+try {
+    $records = Read-JsonFile $stateFile
+    foreach ($unit in $units) {
+        $dir = Join-Path $expRoot $unit
+        $dirFwd = (Get-FullPath $dir) -replace '\\', '/'
+        $unitRec = if ($records.Contains($unit)) { $records[$unit] } else { New-Map }
+        foreach ($t in $targets) {
+            $source = if ($unit -ne 'core') { Join-Path $dir $t.Add } elseif ($t.Id -eq 'claude') { $coreFile }
+            $offers = $source -and (Test-Path -LiteralPath $source)
+            $was = $unitRec[$t.Id]
+            # an expansion that is gone: its hooks are still known by the path of its folder
+            if (-not $offers -and -not $was -and (Test-Path $dir)) { continue }
+            if ($t.Needs -and -not (Test-Path (Join-Path $TargetHome $t.Needs))) {
+                if ($Action -ne 'sync') { "$($t.Label): skipped, there is no ~/$($t.Needs) here (after installing that agent run this again)" }
+                continue
             }
-        }
-    }
-    if ($Action -eq 'disable' -and $fragment) {
-        foreach ($key in @($fragment.Keys)) {
-            if ($key -eq 'hooks') {
-                if ($settings['hooks'] -isnot [Collections.IDictionary]) { continue }
-                foreach ($event in @($settings.hooks.Keys)) {
-                    $removed = 0
-                    $keep = @(foreach ($group in @($settings.hooks[$event])) {
-                        if (-not (Test-Ours $group)) { $group; continue }
-                        $theirs = @(Get-Theirs $group)
-                        $removed += @($group.hooks).Count - $theirs.Count
-                        if ($theirs.Count) { $group.hooks = $theirs; $group }
-                    })
-                    if ($removed) {
-                        $changes.Add("remove $removed hook(s) from $event")
-                        if ($keep.Count) { $settings.hooks[$event] = $keep } else { $settings.hooks.Remove($event) }
-                    }
-                }
-                if ($settings.hooks.Count -eq 0) { $settings.Remove('hooks') }
-            } elseif ($mapKeys -contains $key -and $settings.Contains($key) -and $settings[$key] -is [Collections.IDictionary] -and $fragment[$key] -is [Collections.IDictionary]) {
-                foreach ($sub in @($fragment[$key].Keys)) {
-                    if (-not $settings[$key].Contains($sub)) { continue }
-                    if ((Get-Json $settings[$key][$sub]) -eq (Get-Json $fragment[$key][$sub])) { $settings[$key].Remove($sub); $changes.Add("remove $key.$sub") }
-                    else { "  kept $key.$sub (it differs from the expansion's value, so it is yours)" }
-                }
-                if ($settings[$key].Count -eq 0) { $settings.Remove($key) }
-            } elseif ($settings.Contains($key) -and ($key -like 'agent-playbook-*' -or (Get-Json $settings[$key]) -eq (Get-Json $fragment[$key]))) {
-                $settings.Remove($key); $changes.Add("remove $key")
-            } elseif ($settings.Contains($key)) {
-                "  kept $key (it differs from the expansion's value, so it is yours)"
+            $wanted = New-Map
+            if ($offers) {
+                $text = [IO.File]::ReadAllText($source, $utf8).Replace('<EXPANSION>', $dirFwd).Replace('<PLAYBOOK>', ((Get-FullPath $repo) -replace '\\', '/'))
+                $wanted = Get-Entries ($text | ConvertFrom-Json -AsHashtable -DateKind String) $unit
             }
+            if (-not $open.Contains($t.Id)) { $open[$t.Id] = New-AgentFile $t.File $t.Label }
+            $f = $open[$t.Id]
+            $new = Merge-Unit $f $unit $wanted $was $Action ($enabled -contains $unit) $Force
+            if ($new) { $unitRec[$t.Id] = $new } else { $unitRec.Remove($t.Id) }
         }
+        if ($unitRec.Count) { $records[$unit] = $unitRec } else { $records.Remove($unit) }
     }
-    $plan.Add(@{ File = $file; Label = $t.Label; Settings = $settings; Changes = $changes })
-}
+} catch { "STOP - $($_.Exception.Message)"; exit 1 }
 
 # nothing is written before every file has passed: a stop above leaves all of them as they were
-if (-not $plan.Count) { 'settings.json: nothing to change' }
-foreach ($p in $plan) {
-    if (-not $p.Changes.Count) { "$($p.Label): nothing to change"; continue }
-    "$($p.Label): $($p.Changes -join '; ')"
+if (-not $open.Count) { 'settings.json: nothing to change' }
+foreach ($f in $open.Values) {
+    $f.Notes
+    $new = @($f.Rules | Where-Object { $_ -like '+*' }).Count; $out = $f.Rules.Count - $new
+    if ($new) { $f.Changes.Add("add $new rule(s) to permissions") }
+    if ($out) { $f.Changes.Add("remove $out rule(s) from permissions") }
+    if (-not $f.Changes.Count) { "$($f.Label): nothing to change"; continue }
+    "$($f.Label): $($f.Changes -join '; ')"
+    $f.Rules | ForEach-Object { "  $_" }
     if ($DryRun) { continue }
-    New-Item -ItemType Directory -Force (Split-Path $p.File) | Out-Null
-    if (Test-Path $p.File) {
+    if (Test-Path -LiteralPath $f.Path) {
         # -Force replaced a value of the user's: keep the whole file under a name no later run reuses
-        if ($p.Changes | Where-Object { $_ -like 'replace *' }) { "your settings from before are kept as $(Save-OwnCopy $p.File)" }
-        Copy-Item $p.File "$($p.File).bak" -Force
+        if ($f.Replaced) { "your settings from before are kept as $(Save-OwnCopy $f.Path)" }
+        Copy-Item -LiteralPath $f.Path -Destination "$($f.Path).bak" -Force
     }
-    $tmp = "$($p.File).tmp"
-    [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $p.Settings -Depth 100), $utf8)
-    $null = [IO.File]::ReadAllText($tmp, $utf8) | ConvertFrom-Json -AsHashtable   # never leave a broken file
-    Move-Item $tmp $p.File -Force
+    Write-JsonFile $f.Path $f.Json
 }
-if ($Action -eq 'enable' -and ($plan | Where-Object { $_.Label -like 'Codex*' -and $_.Changes.Count })) {
+if (-not $DryRun -and ($records.Count -or (Test-Path -LiteralPath $stateFile))) { Write-JsonFile $stateFile $records }
+if ($Action -ne 'disable' -and $open.Contains('codex') -and $open['codex'].Changes.Count) {
     'Codex runs a new or changed hook only after you have trusted it once: open Codex, type /hooks and look at it. Until then it skips the hook without a word.'
 }
+if ($Action -eq 'sync') { exit 0 }
 
-$enabled = Get-Enabled
 if ($Action -eq 'enable') { Save-Enabled (@($enabled) + $Name) } else { Save-Enabled @($enabled | Where-Object { $_ -ne $Name }) }
 "$(if ($DryRun) { 'would be' } else { 'now' }) $(if ($Action -eq 'enable') { 'on' } else { 'off' }): $Name"
+if ($Name -eq 'core') {
+    if ($Action -eq 'enable') {
+        'From now on install.ps1 also adds the questions that a newer playbook brings. A rule you delete from settings.json stays out.'
+        "The .env rules stop Claude Code's file tools and the file commands it recognizes. In the folder you work in, .env and every .env.* are closed except .env.example; elsewhere only the listed names. A script or program that opens the file itself, a search that does not name it, and other agents are not stopped."
+    }
+    exit 0
+}
+$dir = Join-Path $expRoot $Name
+if (-not (Test-Path $dir)) { 'It is no longer in the playbook; docs/UNINSTALL.md says what else it may have left.'; exit 0 }
 if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
     # no later run would clear them, and the status line would say "backup failed" forever
     Remove-Item (Join-Path $ConfigDir '.sync-failed'), (Join-Path $TargetHome '.agent-playbook\backup-failed') -ErrorAction SilentlyContinue

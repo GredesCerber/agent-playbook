@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-31, Claude Code
+Updated: 2027-01-01, Claude Code
 
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
@@ -145,6 +145,15 @@ The three-layer work from branch `three-layers`:
 
 ## Done (2027-01-01, dispatcher in the cloud)
 - The dispatcher expansion says what to agree on when the dispatcher is a cloud chat: one owner per repository, look before starting, where answers are read, what a cloud agent reads. Asked for by the owner during the pause below, after a cloud agent and a chat on the computer had fixed the same defects at the same time (PR 38 and 39). Text only. Issue 40 would replace the reading order with one ready file.
+
+## In work (2027-01-01, asked for by the owner): one way to write settings, and a finish
+The owner asked whether to start again from scratch. No: most of the worst defects had one cause, entries written into the user's settings without a record of whose they are. Four steps, then only defects:
+1. Done on a branch: every entry is recorded (`scripts/lib/settings.ps1`), the offered settings are the unit `core`, `expansion.ps1 sync` runs in `install.ps1`, `tests/settings-sync.ps1`.
+2. Expansions of the user's own in `<config>/my/expansions/`, in the same form.
+3. A link to a cloud chat (a copy of the map and rules in a synced folder, how to talk to it): first as one user's own expansion, then the general part here, off by default.
+4. One command that says what is on, what is broken and what is left to do by hand; shorter rules without repeats.
+
+Finished when: a second install changes nothing; an update reaches the settings without work by hand; `disable` takes only what the playbook wrote; an own expansion is switched on and off with one command; the check finds no entry without an owner.
 
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.

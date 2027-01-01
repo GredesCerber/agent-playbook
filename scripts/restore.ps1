@@ -280,7 +280,7 @@ try {
 
     # ---- 6. install ----
     Step '6. install.ps1 (agents, skills, global instructions)'
-    $a = @{ TargetHome = $TargetHome; ConfigDir = $cfg }
+    $a = @{ TargetHome = $TargetHome; ConfigDir = $cfg; NoSettings = $true }   # steps 5, 8 and 10 do the settings
     if ($DryRun) { $a.DryRun = $true }
     if ($Force) { $a.Force = $true }
     # The starter folder named in my/setup.md ("Starter folder" line); under a test home it goes to <home>\dev\<its name>.
@@ -368,11 +368,7 @@ try {
 
     # ---- 10. expansions ----
     Step '10. expansions'
-    $list = Join-Path $cfg 'expansions.txt'
-    $names = @()
-    if (Test-Path $list) {
-        $names = @(Get-Content $list | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { if ($_ -eq 'backup') { 'config-backup' } else { $_ } } | Select-Object -Unique)
-    }
+    $names = @(Get-EnabledExpansions $cfg -WithCore)   # core: the offered settings
     if (-not $names) { Say 'no expansions.txt (or it is empty): nothing to enable.' }
     foreach ($name in $names) {
         $a = @{ TargetHome = $TargetHome; ConfigDir = $cfg }

@@ -85,7 +85,7 @@ foreach ($k in $snippet.env.Keys) {
     else { $settings.Add("  offered   env.$k") }
 }
 foreach ($k in 'ask', 'deny') {
-    $have = if ($now.permissions) { @($now.permissions[$k]) } else { @() }
+    $have = if ($now.permissions) { @($now.permissions[$k]) + @($now.permissions.deny) } else { @() }   # refused outright is stricter than asked about
     $n = @($snippet.permissions[$k] | Where-Object { $have -notcontains $_ }).Count
     if ($n) { $settings.Add("  offered   permissions.${k}: $n rule(s) to add") }
 }
