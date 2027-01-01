@@ -53,9 +53,9 @@ $commandsFile = Join-Path $ConfigDir 'my\commands.txt'
 # The user's list of commands for all agents, in the form of Claude Code. "off" takes back what this unit offers.
 function Add-OwnCommands($wanted) {
     if (-not (Test-Path -LiteralPath $commandsFile)) { return }
-    foreach ($line in [IO.File]::ReadAllLines($commandsFile, $utf8)) {
-        if ($line -cnotmatch '^\s*(?!#)(?:(ask|deny|off)\s+)?(\S.*?)\s*$') { continue }
-        $kind = if ($Matches[1]) { $Matches[1] } else { 'ask' }; $command = $Matches[2]
+    $lines = foreach ($line in [IO.File]::ReadAllLines($commandsFile, $utf8)) { if ($line -match '^\s*(?!#)(?:(ask|deny|off)\s+)?(\S.*?)\s*$') { [pscustomobject]@{ Kind = "$($Matches[1])".ToLowerInvariant(); Command = $Matches[2] } } }
+    foreach ($l in @($lines | Where-Object Kind -ne 'off') + @($lines | Where-Object Kind -eq 'off')) {   # "off" last: it also holds against a line of the same file
+        $kind = if ($l.Kind) { $l.Kind } else { 'ask' }; $command = $l.Command
         foreach ($shell in 'Bash', 'PowerShell') {
             if ($kind -eq 'off') { foreach ($k in @(Get-Keys $wanted)) { if ($k -ieq "list:ask/$shell($command)") { $wanted.Remove($k) } } } else { $wanted["list:$kind/$shell($command)"] = $true }
         }

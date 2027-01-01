@@ -99,7 +99,8 @@ foreach ($n in $enabled | Where-Object { $_ -ne 'core' }) {
     if ($code) { Bad "${n}: $(if ($rest) { $rest -join '; ' } else { "its check ended with $code and said nothing" })" } else { Ok "$n$(if ($rest) { ": $($rest -join '; ')" })" }
     foreach ($s in $steps) { You "${n}: $($s.Substring(5))" }
 }
-if ($enabled -notcontains 'core') { You 'the offered settings are off: scripts/expansion.ps1 enable core -DryRun shows them' }
+if ($enabled -notcontains 'core') { You 'the offered settings of Claude Code are off: scripts/expansion.ps1 enable core -DryRun shows them' }
+if ($enabled -notcontains 'guard' -and ((Test-Path -LiteralPath (Join-Path $TargetHome '.codex\config.toml')) -or (Test-Path -LiteralPath (Join-Path $TargetHome '.gemini')))) { '  note    in Antigravity and Codex nothing stops a dangerous command: scripts/expansion.ps1 enable guard' }
 
 ''
 if ($broken.Count) { "RESULT: $($broken.Count) broken$(if ($you.Count) { ", $($you.Count) for you" }). See BROKEN above."; exit 1 }

@@ -150,7 +150,7 @@ The playbook knows the files, roles and hooks of Antigravity, Claude Code, Codex
    ```
 3. Run `pwsh -File scripts/install.ps1`. If the file already holds rules of yours, it stops and says how to keep them.
 
-It gets the shared rules, those of the add-ons that are on, and your `my/rules.md` and `my/rules.other.md`; the notes in a project (`AGENTS.md`, `docs/STATUS.md`) are plain files for everyone. It has no helpers, and nothing stops a command there: it rests on the rules. To stop using it, take the path off the line and delete the file.
+It gets the shared rules, those of the add-ons that are on, and your `my/rules.md` and `my/rules.other.md`; the notes in a project (`AGENTS.md`, `docs/STATUS.md`) are plain files for everyone. It has no helpers, and nothing stops a command there: it rests on the rules. An entry it cannot use is named and the install is not complete until you correct it. To stop using it, take the path off the line and delete the file.
 
 ## Your own add-on
 

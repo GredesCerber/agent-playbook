@@ -24,7 +24,9 @@ deny format *
 off npm publish*
 ```
 
-Antigravity and Codex read both before every command. Claude Code gets your lines with the next `scripts/install.ps1`, when `core` is on; a question it already has is never taken away by itself, so for `off`, or after you delete a line, take it out of `~/.claude/settings.json` too. If you have rules for commands there, `guard` keeps to them as well. Try a command: `node expansions/guard/guard.mjs test "git push origin main --force"`.
+Antigravity and Codex read both before every command. Claude Code gets your lines with the next `scripts/install.ps1`, when `core` is on; a question it already has is never taken away by itself, so for `off`, or after you delete or soften a line, take the old rule out of `~/.claude/settings.json` too. If you have rules for commands there, `guard` keeps to them as well. The other way round, a question you deleted there is still asked in Antigravity and Codex: `off` takes it out.
+
+Write your line as you type the command (`deny ./deploy.sh*`, `psql *DROP TABLE*`). A line without a `*` at the end is exactly that command. Try one: `node expansions/guard/guard.mjs test "git push origin main --force"`.
 
 **What it cannot do:**
 - **Your next message is not checked for a "yes".** A hook cannot ask you in either agent (their own "ask" answer lets the command through), so the command is held until you have written something. That gives you the chance to say no; the agent still has to understand your answer. In Antigravity a message with exactly the same words as the one before does not count.

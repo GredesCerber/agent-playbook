@@ -22,7 +22,7 @@ $hasAntigravity = Test-Path (Join-Path $TargetHome '.gemini')
 $rules = [Collections.Generic.List[string]]::new()
 $own = 0; $ours = 0; $broken = 0; $missing = 0
 $setup = if ($cfg) { Join-Path $cfg 'my\setup.md' }
-$others = if ($setup -and (Test-Path -LiteralPath $setup)) { Get-OtherAgents ([IO.File]::ReadAllText($setup)) $TargetHome }
+$others = if ($setup -and (Test-Path -LiteralPath $setup)) { Get-OtherAgents ([IO.File]::ReadAllText($setup)) $TargetHome | Where-Object { -not $_.Problem } }
 foreach ($f in @(Get-PlaybookAgents) + @($others | Where-Object { $_ })) {
     if ($f.Needs -and -not (Test-Path (Join-Path $TargetHome $f.Needs))) { continue }
     $path = [IO.Path]::Combine($TargetHome, $f.Rules)

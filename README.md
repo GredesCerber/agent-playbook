@@ -66,7 +66,7 @@ All off at first. The agent offers the ones that fit you, or you ask for one by 
 | Add-on | What it does |
 |---|---|
 | [guard](expansions/guard/README.md) | stops dangerous commands before they run and asks you; one list for all agents, with your own lines |
-| [config-backup](expansions/config-backup/README.md) | saves your agent settings to your private GitHub after every answer; looks for keys and passwords first |
+| [config-backup](expansions/config-backup/README.md) | saves your agent settings to your private GitHub after every answer (of Antigravity only its helpers and skills); looks for keys and passwords first |
 | [update-reminder](expansions/update-reminder/README.md) | says when the playbook, a copied skill or a plugin has a newer version |
 | [fast-check](expansions/fast-check/README.md) | does not let the agent stop while the quick tests fail |
 | [advisor-checkpoints](expansions/advisor-checkpoints/README.md) | makes the second opinion of the strongest model a fixed step |

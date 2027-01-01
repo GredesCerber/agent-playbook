@@ -6,7 +6,7 @@
 
 **Check first:** is the config folder already in a private GitHub repository? If not, a dead disk takes the rules, agents and memory with it.
 
-After every turn, copies your Claude Code and Codex configuration into your private config repository, commits and pushes. If a machine dies or a setting gets lost, you restore from a repository that is always a turn behind at most.
+After every turn, copies the configuration of Claude Code and Codex, and the helpers and skills of Antigravity (not its settings), into your private config repository, commits and pushes. If a machine dies or a setting gets lost, you restore from a repository that is always a turn behind at most.
 
 **Runs after every turn of Claude Code, Codex and Antigravity** (the last two when they are on this computer; Antigravity also needs Node.js). **Codex skips a new hook until you have trusted it:** open Codex, type `/hooks`. A failed backup is told by Claude Code only; without it look now and then for `.sync-failed` in the config folder.
 

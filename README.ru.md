@@ -66,7 +66,7 @@
 | Дополнение | Что делает |
 |---|---|
 | [guard](expansions/guard/README.md) | останавливает опасную команду до запуска и спрашивает вас; список один на всех агентов, можно добавить своё |
-| [config-backup](expansions/config-backup/README.md) | после каждого ответа сохраняет настройки агентов в ваш закрытый GitHub; перед этим ищет в них ключи и пароли |
+| [config-backup](expansions/config-backup/README.md) | после каждого ответа сохраняет настройки агентов в ваш закрытый GitHub (у Antigravity только помощников и навыки); перед этим ищет в них ключи и пароли |
 | [update-reminder](expansions/update-reminder/README.md) | говорит, когда обновились playbook, скопированный навык или плагин |
 | [fast-check](expansions/fast-check/README.md) | не даёт агенту закончить, пока падают быстрые тесты |
 | [advisor-checkpoints](expansions/advisor-checkpoints/README.md) | делает второе мнение сильнейшей модели обязательным шагом |

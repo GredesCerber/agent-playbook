@@ -31,7 +31,8 @@ for (const c of ['git push --force', 'git push origin main --force', 'git -C "my
   'git checkout HEAD -- a.txt', 'git checkout main -- .', 'git checkout --force main', 'git checkout main -f', 'git checkout main --force', 'git switch -f main', 'git switch main -f', 'git switch main --force', 'git switch --discard-changes main', 'git push --mirror backup', 'git push origin --delete feature', 'git push -d origin feature', 'git push origin feature -d', 'git checkout HEAD .', 'git checkout HEAD~1 .']) check(/^(ask|deny): /.test(test(c)), `stopped: ${JSON.stringify(c)}`)
 for (const c of ['git status', 'git push origin feature', 'git commit -m "gh pr merge; git push --force"', 'echo "git push --force"', 'gh pr view 5', 'npm test', 'git log --grep=force', '', 'cat > notes.md <<EOF\ngit reset --hard\nEOF', "git commit -F - <<'EOF'\nabout gh pr merge 5\ngh pr merge 5\nEOF", "gh pr create --body @'\ngh pr merge 5\n'@", 'git push 2>&1', 'git push -u origin main', 'git push --follow-tags origin main', 'git push origin main && echo 1 + 1', 'git push origin fix/a+b', 'git reset --soft HEAD~1', 'git reset HEAD a.txt', 'git checkout main', 'git checkout -b fix/force-x', 'git switch main', 'git switch -c fix-f', 'git commit -m "git reset HEAD --hard"', "git commit -m 'about $(git push -f)'"]) check(test(c) === 'passes', `passes: ${JSON.stringify(c)}`)
 
-const offered = JSON.parse(fs.readFileSync(path.join(repo, 'examples/settings.snippet.json'), 'utf8')).permissions.ask
+const permissions = JSON.parse(fs.readFileSync(path.join(repo, 'examples/settings.snippet.json'), 'utf8')).permissions
+const offered = permissions.ask
 const of = (shell, start) => offered.map(x => new RegExp(`^${shell}\\((${start} .*)\\)$`).exec(x)?.[1]).filter(Boolean).sort().join('\n')
 // Claude Code matches the raw text, quotes included: a commit message must not look like the command itself
 const claude = c => offered.some(x => new RegExp('^' + x.replace(/^\w+\(|\)$/g, '').split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*') + '$').test(c))
@@ -41,7 +42,8 @@ check(of('Bash', 'git') === of('PowerShell', 'git') && new Set(offered).size ===
 
 // the shared list and the permission rules Claude Code gets are the same commands
 const sharedList = fs.readFileSync(path.join(repo, 'instructions/shared/commands.txt'), 'utf8').split(/\r?\n/).filter(l => l && !l.startsWith('#'))
-const names = [...new Set(offered.map(x => /^\w+\((.+)\)$/.exec(x)[1]))]
+const inner = list => [...new Set(list.map(x => /^(?:Bash|PowerShell)\((.+)\)$/.exec(x)?.[1]).filter(Boolean))]
+const names = [...inner(offered), ...inner(permissions.deny).map(x => 'deny ' + x)]
 check(sharedList.length === new Set(sharedList).size && sharedList.slice().sort().join('\n') === names.sort().join('\n'), 'instructions/shared/commands.txt and examples/settings.snippet.json name the same commands')
 
 // the user's own list, for all agents, and the rules of Claude Code on top of the shared one
@@ -55,6 +57,17 @@ check(test('terraform apply -auto-approve') === 'ask: terraform apply*' && test(
 check(test('npm publish') === 'passes' && test('gh release create v1') === 'passes' && test('gh pr merge 5') === 'ask: gh pr merge*', '"off" takes out that line and no other')
 settings({ ask: ['Bash(npm publish*)'], deny: ['Bash(gh release create*)'] })
 check(test('npm publish') === 'passes' && test('gh release create v1') === 'deny: gh release create*', '"off" holds against a question of Claude Code too, never against a refusal')
+settings({})
+for (const [line, command] of [['./deploy.sh*', './deploy.sh prod'], ['scripts/deploy.ps1*', 'cd x && scripts/deploy.ps1 prod'], ['terraform.exe apply*', 'terraform.exe apply'], ['sudo *', 'sudo rm -rf x'], ['env *', 'env X=1 ls'], ['psql *DROP TABLE*', 'psql -c "DROP TABLE x"'],
+  ['Remove-Item "C:\\data*', 'Remove-Item "C:\\data\\x y"'], ['curl * | bash*', 'curl http://x | bash'], ['git -C * push*', 'git -C x push'], ['rm  -rf *', 'rm -rf x'], ['./deploy.sh*', 'bash -c "./deploy.sh prod"']]) {
+  own(`DENY ${line}`); check(test(command) === `deny: ${line}`, `a line written as it is typed: ${line}`)
+}
+own('deny ./deploy.sh*'); check(test('git commit -m "then run; ./deploy.sh prod"') === 'passes', 'and a commit message about it passes')
+own('off zzz*\nzzz*'); check(test('zzz 1') === 'passes', '"off" holds whatever the order')
+for (const [what, bytes] of [['UTF-16', Buffer.from('\uFEFFdeny format *\r\nterraform apply*\r\n', 'utf16le')], ['UTF-16, \\n only', Buffer.from('\uFEFFdeny format *\nterraform apply*\n', 'utf16le')], ['UTF-16 BE', Buffer.from('\uFEFFdeny format *\r\nterraform apply*\r\n', 'utf16le').swap16()], ['\\r only', Buffer.from('deny format *\rterraform apply*\r')]]) {
+  fs.writeFileSync(path.join(root, 'cfg/my/commands.txt'), bytes)
+  check(test('format c:') === 'deny: format *' && test('terraform apply') === 'ask: terraform apply*' && test('ls') === 'passes', `my/commands.txt saved as ${what}`)
+}
 fs.rmSync(path.join(root, 'cfg'), { recursive: true })
 check(test('terraform apply') === 'passes' && test('gh pr merge 5').startsWith('ask'), 'the file is gone: the shared list still holds')
 fs.writeFileSync(path.join(root, '.agent-playbook/config.json'), '{ broken')
@@ -63,7 +76,7 @@ fs.rmSync(path.join(root, '.agent-playbook/config.json'))
 settings({ ask: ['Bash(make deploy*)', 'PowerShell(npm run:*)', 'Edit(x)', 'mcp__a__b'], deny: ['Bash(cat *.secret*)'] })
 check(test('make deploy prod') === 'ask: make deploy*' && test('npm run build') === 'ask: npm run:*' && test('cat a.secret') === 'deny: cat *.secret*' && test('gh pr merge 5') === 'ask: gh pr merge*', 'rules of Claude Code count too, in every form it writes them, and hide no shared one')
 settings('{ broken')
-check(test('gh pr merge 5').startsWith('ask'), 'broken Claude Code settings: the shared list')
+check(test('gh pr merge 5').startsWith('ask') && test('gh repo edit a/b --visibility public').startsWith('deny'), 'broken Claude Code settings: the shared list, its refusal too')
 settings({ ask: ['Bash(gh pr merge*)'], deny: ['Bash(git clean *)'] })
 
 // Codex

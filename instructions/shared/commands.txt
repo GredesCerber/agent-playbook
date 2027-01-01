@@ -1,6 +1,6 @@
-# Commands that need the user's "yes" first, for every agent: one a line, * stands for anything.
+# Commands that need the user's "yes" first, for every agent: one a line, * stands for anything; "deny" in front: never.
 # This file comes from the playbook: do not edit it. Your own list is my/commands.txt in your config folder, the same form;
-# "deny <command>" there is never run, "off <command>" takes a line of this file out.
+# "off <command>" there takes a question of this file out.
 # Codex and Antigravity: the guard add-on reads both lists before every command.
 # Claude Code: its own permission rules (examples/settings.snippet.json, tests/guard.mjs compares them) and your list.
 
@@ -55,6 +55,7 @@ gh pr merge*
 gh repo delete*
 gh release create*
 gh repo create*--public*
+deny gh repo edit*--visibility*
 
 # Publishing and production
 npm publish*
