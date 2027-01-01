@@ -99,6 +99,7 @@ flowchart TD
 | `expansions/` | Optional add-ons, each switched on by itself, [listed below](#expansions) |
 | `scripts/expansion.ps1` | Lists, switches on and switches off expansions and the offered settings (`core`); merges their settings with a `.bak` and `-DryRun`, and remembers what it wrote |
 | `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
+| `scripts/doctor.ps1` | Says whether everything works on this computer: what is on, what is broken, what is left for you. Changes nothing |
 | `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, brings the settings of everything that is on to this version |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/config/AGENTS.md`; refuses to overwrite hand edits |
 | `scripts/update.ps1` | Shows the incoming commits and differences; `-Apply` takes them (fast-forward only) and previews the install |
@@ -147,6 +148,7 @@ Something of your own that runs by itself, has rules or needs setting up (a copy
 | `codex-hooks.json`, `antigravity-hooks.json` | the same for the other two |
 | `rules.md`, `rules.claude.md`, `rules.codex.md`, `rules.antigravity.md` | rules for every agent, or for one |
 | `skills/<name>/` | a command |
+| `check.ps1` | `scripts/doctor.ps1` asks it whether all is well: short lines, exit 0 or 1, changes nothing; a line that begins with `you: ` is a step for you |
 | your scripts | the hooks start them from here |
 
 `pwsh -File scripts/expansion.ps1 enable <name>`, then `scripts/install.ps1`; `disable` takes everything out again. The name has small letters, digits and `-`, and should be one the playbook does not have (if a later version brings the same name, yours stays in its place). After you change the folder, run `install.ps1`. The folders in `expansions/` show the form; do not copy one with scripts, they use other files of the playbook. Useful to others as well? Offer it as an issue, without anything personal.

@@ -149,9 +149,9 @@ The three-layer work from branch `three-layers`:
 ## In work (2027-01-01, asked for by the owner): one way to write settings, and a finish
 The owner asked whether to start again from scratch. No: most of the worst defects had one cause, entries written into the user's settings without a record of whose they are. Four steps, then only defects:
 1. Done: every entry is recorded (`scripts/lib/settings.ps1`), the offered settings are the unit `core`, `expansion.ps1 sync` runs in `install.ps1`, `tests/settings-sync.ps1`.
-2. Done on a branch: expansions of the user's own in `<config>/my/expansions/`, in the same form and with the same commands (`tests/own-expansions.ps1`).
+2. Done: expansions of the user's own in `<config>/my/expansions/`, in the same form and with the same commands (`tests/own-expansions.ps1`).
 3. A link to a cloud chat (a copy of the map and rules in a synced folder, how to talk to it): first as one user's own expansion, then the general part here, off by default.
-4. One command that says what is on, what is broken and what is left to do by hand; shorter rules without repeats.
+4. One command that says what is on, what is broken and what is left to do by hand: done on a branch (`scripts/doctor.ps1`, `tests/doctor.ps1`). Still to do: shorter rules without repeats, a README with a real recording.
 
 Finished when: a second install changes nothing; an update reaches the settings without work by hand; `disable` takes only what the playbook wrote; an own expansion is switched on and off with one command; the check finds no entry without an owner.
 

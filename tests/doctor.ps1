@@ -1,0 +1,67 @@
+# Checks scripts/doctor.ps1 in a throwaway home: it says "all well" when it is, finds what is broken, tells the user's own
+# hooks from the playbook's, asks an add-on's own check, and never changes a file.
+# Run by CI and by hand: pwsh -File tests/doctor.ps1
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$root = Join-Path ([IO.Path]::GetTempPath()) "playbook-doc-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$failures = [Collections.Generic.List[string]]::new()
+function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $failures.Add($what); $script:out } }
+function Put([string]$file, [string]$text) { New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; [IO.File]::WriteAllText($file, $text) }
+function Run([string]$script, [hashtable]$p) { $script:out = & (Join-Path $repo "scripts\$script.ps1") @p *>&1 | Out-String; $script:code = $LASTEXITCODE }
+function Doctor { Run doctor @{ TargetHome = $h } }
+function Edit([string]$file, [scriptblock]$change) { $j = [IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable; $null = & $change $j; [IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $j -Depth 50)) }
+function Snap { @(Get-ChildItem -LiteralPath $root -Recurse -File -Force | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join "`n" }
+
+try {
+    $h = Join-Path $root 'my home'; $cfg = Join-Path $root 'agent-config'; $s = Join-Path $h '.claude\settings.json'
+    New-Item -ItemType Directory -Force (Join-Path $h '.codex') | Out-Null
+    Doctor
+    Check ($code -eq 1 -and $out -match 'RESULT: the playbook is not set up here') 'nothing installed: it says so'
+
+    Run init-config @{ ConfigDir = $cfg; TargetHome = $h }
+    Put (Join-Path $cfg 'my\setup.md') ([IO.File]::ReadAllText((Join-Path $cfg 'my\setup.md')) -replace '<FILL:[^>]*>', 'test')
+    Put $s '{ "theme": "dark" }'
+    foreach ($n in 'core', 'statusline', 'guard', 'many-chats') { Run expansion @{ Action = 'enable'; Name = $n; TargetHome = $h } }
+    Doctor
+    Check ($code -eq 0 -and $out -match 'install\.ps1 has \d+ change\(s\) to bring' -and $out -match 'RESULT: works, \d+ step\(s\) for you') 'before the install: it is left for the user'
+    Run install @{ TargetHome = $h }
+    $was = Snap; Doctor
+    Check ($code -eq 0 -and $out -match 'RESULT: all well' -and $out -notmatch 'BROKEN|YOU ' -and (Snap) -eq $was) 'after it: all well, and no file changed'
+
+    # the user's own hook, and a dead one
+    Put (Join-Path $root 'tools dir\mine.ps1') '1'; $t = (Join-Path $root 'tools dir').Replace('\', '/')
+    Edit $s { param($j) $j.hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = "pwsh -File `"$t/mine.ps1`"" }, @{ type = 'command'; command = 'echo hi' }, @{ type = 'prompt'; prompt = 'x' }) }) } }
+    Doctor
+    Check ($code -eq 0 -and $out -match 'yours\s+Claude Code: .*mine\.ps1' -and $out -match 'yours\s+Claude Code: echo hi' -and $out -match 'RESULT: all well') 'the user''s own hooks are listed and are no fault'
+    Remove-Item -LiteralPath (Join-Path $root 'tools dir\mine.ps1'); Doctor
+    Check ($code -eq 1 -and $out -match 'BROKEN\s+Claude Code starts a script that is not there: .*mine\.ps1') 'a hook whose script is gone is broken'
+    Edit $s { param($j) $j.Remove('hooks') }
+
+    # a hook of an add-on that is off
+    Edit (Join-Path $h '.codex\hooks.json') { param($j) $j.hooks.Stop = @(@{ hooks = @(@{ type = 'command'; command = "pwsh -File `"$($repo.Replace('\', '/'))/expansions/fast-check/stop-check.ps1`"" }) }) }
+    Doctor
+    Check ($code -eq 1 -and $out -match "BROKEN\s+Codex starts a script of 'fast-check', which is off") 'a hook left from an add-on that is off is found'
+    Run expansion @{ Action = 'disable'; Name = 'fast-check'; TargetHome = $h }; Doctor
+    Check ($code -eq 0 -and $out -match 'RESULT: all well') 'and what it says to run puts it right'
+
+    # an add-on of one's own with a check
+    $own = Join-Path $cfg 'my\expansions\link'
+    Put "$own\README.md" '# Link'; Put "$own\check.ps1" "'copies are fine'; 'you: sign in to the drive'; exit 0"
+    Run expansion @{ Action = 'enable'; Name = 'link'; TargetHome = $h }; Doctor
+    Check ($code -eq 0 -and $out -match 'ok\s+link: copies are fine' -and $out -match 'YOU\s+link: sign in to the drive' -and $out -match '1 step\(s\) for you') 'its check is asked, a step for the user is passed on'
+    Put "$own\check.ps1" "'the copy is old'; exit 1"; Doctor
+    Check ($code -eq 1 -and $out -match 'BROKEN\s+link: the copy is old') 'and a failure counts'
+    Put "$own\check.ps1" 'throw "boom"'; Doctor
+    Check ($code -eq 1 -and $out -match 'BROKEN\s+link: .*boom' -and $out -match 'RESULT:') 'a check that crashes does not take the doctor with it'
+    Remove-Item -LiteralPath $own -Recurse; Doctor
+    Check ($code -eq 1 -and $out -match 'link is on, but its folder is gone') 'an add-on whose folder is gone is found'
+    Run expansion @{ Action = 'disable'; Name = 'link'; TargetHome = $h }
+
+    Run expansion @{ Action = 'enable'; Name = 'config-backup'; TargetHome = $h }; Put (Join-Path $cfg '.sync-failed') '2027-01-01 push failed'; Doctor
+    Check ($code -eq 1 -and $out -match 'config-backup: the last backup failed: 2027-01-01 push failed') 'a failed backup is found'
+    Put $s '{ broken'; Doctor
+    Check ($code -eq 1 -and $out -match 'BROKEN\s+Claude Code: .*cannot be read' -and $out -match 'RESULT:') 'a broken settings.json is found'
+} finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+if ($failures.Count) { "`n$($failures.Count) FAILED"; exit 1 }
+"`nall ok"
+exit 0
