@@ -10,12 +10,14 @@
 #                          ~/.gemini/config/skills/<name>/ (Antigravity, only when ~/.gemini exists)
 #   expansions/<switched on>/skills/<name>/ the same way: the command of an expansion comes and goes with it
 #   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, and the starter folder from my/setup.md or -StarterDir)
-#   and prints the settings to merge into ~/.claude/settings.json.
+#   and runs expansion.ps1 sync: the settings of everything that is on (the offered settings `core` and the expansions)
+#   are brought to this version; a value the user changed stays. While `core` is off it says how to look at it and take it.
+#   -NoSettings leaves the settings files alone (restore.ps1 does them itself).
 # The last line is RESULT: complete, or NOT complete with what was left out and the next step.
-# It never edits settings.json. It keeps records of what it installed (<config>\.deployed\playbook\installed.json):
+# It keeps records of what it installed (<config>\.deployed\playbook\installed.json):
 # files that still match their record are updated or removed as the sources change; a file changed
 # by hand is left alone unless -Force (then the old copy is kept as <file>.bak).
-param([string]$StarterDir, [switch]$DryRun, [switch]$Force, [string]$TargetHome = $HOME, [string]$ConfigDir)
+param([string]$StarterDir, [switch]$DryRun, [switch]$Force, [switch]$NoSettings, [string]$TargetHome = $HOME, [string]$ConfigDir)
 if (-not (& (Join-Path $PSScriptRoot 'lib\require-pwsh.ps1'))) { exit 1 }
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -24,6 +26,11 @@ $homeDir = $TargetHome
 try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 $my = Join-Path $ConfigDir 'my'
 "Config folder: $ConfigDir"
+
+# nothing is written for a home that uses another clone (restore.ps1 has moved it over by now)
+$inUse = Get-OtherClone $repo $TargetHome
+if ($inUse -and $DryRun) { "note: this home uses the playbook in $inUse. The install itself would stop here." }
+elseif ($inUse) { "STOP - this home uses the playbook in $inUse. Run the install there, or move over to this clone first: pwsh -File scripts/init-config.ps1 -ConfigDir `"$ConfigDir`""; exit 1 }
 
 # Records of what this script installed (target path -> hash), in the config folder. A target that
 # still matches its record is ours and is updated freely: a changed playbook file, an edited or
@@ -135,19 +142,43 @@ $deployOut = @(& (Join-Path $PSScriptRoot 'deploy-instructions.ps1') @deployArgs
 $deployStatus = $LASTEXITCODE
 $deployOut
 
-$snippet = Get-Content (Join-Path $repo 'examples\settings.snippet.json') -Raw
-""
-"Merge these keys into $homeDir\.claude\settings.json (the script does not edit it):"
-"(The .env rules stop Claude Code's file tools and the file commands it recognizes. In the folder you work in, .env and every .env.* are blocked except .env.example; elsewhere only the listed names, so other .env.* files there stay readable. A script or program that opens the file itself, a search that does not name it, and other agents are not stopped. The Claude Code docs describe the command check for Bash only; for PowerShell these rules rest on the Read rules, which the docs do not promise.)"
-$snippet
+# the clone was moved or renamed: the pointer follows
+$pointer = Get-PointerPath $TargetHome
+if (-not $DryRun -and (Test-Path -LiteralPath $pointer)) {
+    try { $ptr = Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json -AsHashtable } catch { $ptr = $null }
+    if ($ptr -is [Collections.IDictionary] -and $ptr['playbookDir'] -ine (Get-FullPath $repo)) {
+        $ptr['playbookDir'] = Get-FullPath $repo
+        try { [IO.File]::WriteAllText($pointer, ($ptr | ConvertTo-Json), [Text.UTF8Encoding]::new($false)); "pointer: $pointer now names this clone" }
+        catch { "note: $pointer still names the old place of the clone: $($_.Exception.Message)" }
+    }
+}
+$settingsStatus = 0; $trust = $null
+if (-not $NoSettings) {
+    ""
+    "Settings:"
+    $on = @(Get-EnabledExpansions $ConfigDir -WithCore)
+    if ($on.Count) {
+        $syncArgs = @{ Action = 'sync'; TargetHome = $TargetHome; ConfigDir = $ConfigDir; DryRun = $DryRun }
+        $syncOut = @(& (Join-Path $PSScriptRoot 'expansion.ps1') @syncArgs)
+        $settingsStatus = $LASTEXITCODE
+        $syncOut
+        $trust = $syncOut -match '^Codex runs a new or changed hook only after'
+    }
+    if ($on -notcontains 'core') {
+        "The offered settings of Claude Code are off: it asks before commands that cannot be undone and leaves .env files closed."
+        "  look: pwsh -File scripts\expansion.ps1 enable core -DryRun     take: the same without -DryRun     back: disable core"
+    }
+}
 "Optional expansions (status line, MCP cleanup and more): pwsh -File scripts\expansion.ps1 list, then enable <name>. With update-reminder the agent tells you when a newer playbook is out."
 ""
 $left = [Collections.Generic.List[string]]::new()
 if ($deployStatus -ne 0) { $left.Add('the global rules are not in place (see STOP under "Global instructions")') }
+if ($settingsStatus -ne 0) { $left.Add('the settings are not up to date (see STOP under "Settings")') }
 if ($skipped.Count) { $left.Add("$($skipped.Count) file(s) of the user's own left as they were (see SKIPPED)") }
 if ($deployOut -cmatch '^starter: SKIPPED') { $left.Add('the starter folder is not up to date (see "starter: SKIPPED"; no starter folder wanted: write `none` on its line in my/setup.md)') }
 $next = "Next: do what the STOP and SKIPPED lines above say, then rerun. Use -Force only after the user's own text is in $my (docs/SETUP-FOR-AGENTS.md, step 5)."
 if ($left.Count) { "RESULT: NOT complete - $($left -join '; '). $next" }
 elseif ($DryRun) { 'RESULT: preview only, nothing is installed yet. Rerun without -DryRun.' }
-else { 'RESULT: complete. Open a new chat to use it.' }
+else { "RESULT: complete. Open a new chat to use it.$(if ($trust) { ' One step only the user can do: in Codex type /hooks and trust the changed hook. Until then Codex skips it.' })" }
 if ($deployStatus -ne 0) { exit $deployStatus }
+if ($settingsStatus -ne 0) { exit $settingsStatus }

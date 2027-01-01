@@ -61,14 +61,10 @@ if (-not $upToDate) {
     # which of the changed expansions are switched on here
     $on = @()
     try {
-        $list = Join-Path (Resolve-ConfigDir '' $TargetHome) 'expansions.txt'
-        if (Test-Path $list) { $on = @(Get-Content $list | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ }) }
+        $on = @(Get-EnabledExpansions (Resolve-ConfigDir '' $TargetHome))
     } catch { }
     $hit = @(git -C $repo diff --name-only $head $target -- expansions | ForEach-Object { ($_ -split '/')[1] } | Select-Object -Unique | Where-Object { $on -contains $_ })
     if ($hit) { "Switched on here and changed by this update: $($hit -join ', ')." }
-    # the hook entries in the agents' settings are copies made by enable, so an update does not renew them
-    $stale = @($hit | Where-Object { git -C $repo diff --name-only $head $target -- "expansions/$_/settings.json" "expansions/$_/codex-hooks.json" "expansions/$_/antigravity-hooks.json" })
-    if ($stale) { "Their entry in the settings of Claude Code, Codex or Antigravity changed too. After the update, renew it: $(($stale | ForEach-Object { "pwsh -File scripts/expansion.ps1 enable $_" }) -join '; '). If it stops, it names the value that differs; -Force replaces it, also when you had set it yourself." }
     "Hooks run straight from this clone: once the update is taken, their new code is active, also before install.ps1."
     if (-not $take) {
         "Nothing was changed. To take exactly this: pwsh -File scripts/update.ps1 -Apply -To $(git -C $repo rev-parse --short $target)"
@@ -100,4 +96,4 @@ if (-not $take) { exit 0 }
 "What install.ps1 would change:"
 & (Join-Path $PSScriptRoot 'install.ps1') -DryRun -TargetHome $TargetHome
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-"If that looks right: pwsh -File scripts/install.ps1 (it deploys the rules and copies changed agents and skills)."
+"If that looks right: pwsh -File scripts/install.ps1 (it deploys the rules, copies changed agents and skills and renews the playbook's own entries in the settings)."

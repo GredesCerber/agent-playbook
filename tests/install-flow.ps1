@@ -296,6 +296,7 @@ try {
         }
         Push-Author 'test: working tree'
         git clone -q $src $clone 2>$null
+        & (Join-Path $clone 'scripts\init-config.ps1') -ConfigDir $cfg -TargetHome $homeDir | Out-Null   # this home now uses that clone
         $out = Update @{ TargetHome = $homeDir }
         Check ($script:code -eq 0 -and $out -match 'Up to date') 'update.ps1 reports up to date'
 

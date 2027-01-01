@@ -71,14 +71,12 @@ $agents = @(Get-PlaybookAgents)
 $expansionText = @{}
 $agents | Where-Object { -not $_.Short } | ForEach-Object { $expansionText[$_.Name] = '' }
 $listFile = Join-Path $ConfigDir 'expansions.txt'
-if (Test-Path $listFile) {
-    foreach ($exp in Get-Content $listFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ }) {
-        $expDir = Join-Path $repo "expansions\$exp"
-        if (-not (Test-Path $expDir)) { "STOP - expansion '$exp' is enabled in $listFile but missing from the playbook. Run scripts/expansion.ps1 disable $exp."; exit 1 }
-        foreach ($agent in @($expansionText.Keys)) {
-            $parts = @('rules.md', "rules.$agent.md" | ForEach-Object { Get-RulesText (Join-Path $expDir $_) } | Where-Object { $_ })
-            if ($parts) { $expansionText[$agent] += "`n`n" + ($parts -join "`n`n") }
-        }
+foreach ($exp in Get-EnabledExpansions $ConfigDir) {
+    $expDir = Join-Path $repo "expansions\$exp"
+    if (-not (Test-Path $expDir)) { "STOP - expansion '$exp' is enabled in $listFile but missing from the playbook. Run scripts/expansion.ps1 disable $exp."; exit 1 }
+    foreach ($agent in @($expansionText.Keys)) {
+        $parts = @('rules.md', "rules.$agent.md" | ForEach-Object { Get-RulesText (Join-Path $expDir $_) } | Where-Object { $_ })
+        if ($parts) { $expansionText[$agent] += "`n`n" + ($parts -join "`n`n") }
     }
 }
 $rulesText = Get-RulesText (Join-Path $MyDir 'rules.md')

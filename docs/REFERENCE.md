@@ -97,9 +97,9 @@ flowchart TD
 | `skills/project-handoff/` | Skill and templates for `AGENTS.md` (stable rules) and `docs/STATUS.md` (current state) in every project |
 | `starter/` | Instructions for a folder where a chat for a new project starts: it creates the project, plans before writing code, and moves into the project folder |
 | `expansions/` | Optional add-ons, each switched on by itself, [listed below](#expansions) |
-| `scripts/expansion.ps1` | Lists, switches on and switches off expansions; merges their settings with a `.bak` and `-DryRun` |
+| `scripts/expansion.ps1` | Lists, switches on and switches off expansions and the offered settings (`core`); merges their settings with a `.bak` and `-DryRun`, and remembers what it wrote |
 | `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
-| `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, prints the settings to merge |
+| `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, brings the settings of everything that is on to this version |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/config/AGENTS.md`; refuses to overwrite hand edits |
 | `scripts/update.ps1` | Shows the incoming commits and differences; `-Apply` takes them (fast-forward only) and previews the install |
 | `scripts/preflight.ps1` | Shows what is on this computer and what an install would change; changes nothing |
@@ -127,12 +127,12 @@ The agent does this for you with the sentence in the README. By hand you also ne
    pwsh -File scripts/install.ps1
    ```
    The starter folder is the one named in `my/setup.md` (`none` leaves it out; `-StarterDir <folder>` names another). Your own `AGENTS.md` or `CLAUDE.md` there stays, unless you give both `-StarterDir` and `-Force`. The installer skips differing copies and stops on untracked or hand-edited global instructions. If you already have your own `CLAUDE.md` or `AGENTS.md`, first copy its text into `my/rules.md` (or `my/rules.claude.md` / `my/rules.codex.md` / `my/rules.antigravity.md`), then use `-Force`. Each replaced file of yours is kept next to the new one as `<name>.before-playbook-<date>`.
-4. **Merge the settings** the installer prints into `~/.claude/settings.json` (it never edits that file). Optional: `pwsh -File scripts/expansion.ps1 list`, then `enable <name>` for the add-ons you want.
+4. **Take the offered settings:** `pwsh -File scripts/expansion.ps1 enable core -DryRun` shows what it adds to `~/.claude/settings.json`, without `-DryRun` it adds it. What you already have stays. Optional: `pwsh -File scripts/expansion.ps1 list`, then `enable <name>` for the add-ons you want.
 5. **Open a new chat** and check it: asking "which subagents do you have?" lists advisor, reader and scout.
 
 **Later:**
 - **Your own rule:** add it to `my/rules.md` (all agents) or `my/rules.claude.md` / `my/rules.codex.md` / `my/rules.antigravity.md` (one agent), log it in `my/DEVLOG.md`, run `pwsh -File scripts/deploy-instructions.ps1` (`-DryRun` first shows what would change).
-- **Playbook update** (the update-reminder expansion tells you when there is one): `pwsh -File scripts/update.ps1` shows what would change and changes nothing; run the `-Apply` command it prints (hooks run from the clone, so their new code is active right then), then `install.ps1`.
+- **Playbook update** (the update-reminder expansion tells you when there is one): `pwsh -File scripts/update.ps1` shows what would change and changes nothing; run the `-Apply` command it prints (hooks run from the clone, so their new code is active right then), then `install.ps1`. It also renews the playbook's own entries in your settings. What you changed or deleted there stays, and it names it; rules that ask or refuse are only ever added.
 - **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, own skills and commands, memory, expansions and the push lock with machine paths rewritten, runs the installer, and ends with a list of what differs, what the backup did not hold and what is left to do; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](../expansions/config-backup/README.md).
   Not sure where your config is? `pwsh -File scripts/find-config.ps1` looks on this machine and in your private GitHub repositories. Anything personal the playbook cannot know (your tools, plugins, MCP servers, skill repos) goes into `my/restore.extra.ps1` in your config: the restore runs it last, so nothing personal has to be remembered.
 
@@ -199,4 +199,4 @@ Parts of the same working setup that depend on your machine or accounts, so they
 - **A report is a claim.** Subagent output is checked against the diff or the command output before the user hears "done".
 - **Findings do not get lost.** A subagent does not fix what is outside its task, it reports it; the main chat fixes the small ones in files it already changes, writes the rest into `docs/STATUS.md` where it may change that file (never a security hole of a public repository) and tells the user.
 - **The user approves; the agent checks.** Risky actions need an explicit "yes", while tests and checks run without asking, and their evidence goes into the report.
-- **What really stops an agent.** The rules are text: they tell the agent to ask, and it can still slip. If you merged the offered settings, Claude Code itself also stops before the listed commands (force-push, `gh pr merge`, `git clean`, a production deploy and others, see `examples/settings.snippet.json`). In Codex and Antigravity the guard add-on stops the same commands. Deleting files and a plain `git push` rest on the rules alone.
+- **What really stops an agent.** The rules are text: they tell the agent to ask, and it can still slip. If you took the offered settings (`enable core`), Claude Code itself also stops before the listed commands (force-push, `gh pr merge`, `git clean`, a production deploy and others, see `examples/settings.snippet.json`). In Codex and Antigravity the guard add-on stops the same commands. Deleting files and a plain `git push` rest on the rules alone.

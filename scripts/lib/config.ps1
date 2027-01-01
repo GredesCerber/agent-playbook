@@ -47,6 +47,17 @@ function Get-PointerPath([string]$TargetHome = $HOME) {
     Join-Path $TargetHome '.agent-playbook\config.json'
 }
 
+# The playbook clone this home uses, as the pointer names it, when it is another one than $repo and still there; else $null.
+# With a second clone (say, to work on the playbook) only the one in use writes into the home.
+function Get-OtherClone([string]$repo, [string]$TargetHome = $HOME) {
+    try {
+        $dir = (Get-Content -LiteralPath (Get-PointerPath $TargetHome) -Raw -ErrorAction Stop | ConvertFrom-Json).playbookDir
+        if (-not $dir -or -not (Test-Path -LiteralPath (Join-Path $dir 'scripts\expansion.ps1') -ErrorAction Stop)) { return $null }
+        $real = @($dir, $repo | ForEach-Object { $i = Get-Item -LiteralPath $_ -Force; $l = $i.ResolveLinkTarget($true); $(if ($l) { $l.FullName } else { $i.FullName }).TrimEnd('\', '/') })
+        if ($real[0] -ine $real[1]) { $dir }
+    } catch { $null }   # no pointer, a broken one, or a drive that is gone: no other clone
+}
+
 function Resolve-ConfigDir([string]$ConfigDir, [string]$TargetHome = $HOME) {
     if (-not $ConfigDir) {
         $pointer = Get-PointerPath $TargetHome
@@ -170,13 +181,16 @@ function Get-InstallRecords([string]$ConfigDir, [string]$TargetHome = $HOME) {
 }
 
 # Expansions that were renamed: an old name in expansions.txt or on the command line means the new one.
+$renamed = @{ 'backup' = 'config-backup' }
 function Resolve-ExpansionName([string]$Name) {
-    $renamed = @{ 'backup' = 'config-backup' }
     if ($renamed.ContainsKey($Name)) { $renamed[$Name] } else { $Name }
 }
+# The name of an expansion with its earlier ones.
+function Get-ExpansionNames([string]$Name) { $Name; $renamed.Keys | Where-Object { $renamed[$_] -eq $Name } }
 
-# Names in <config>\expansions.txt, the expansions that are switched on.
-function Get-EnabledExpansions([string]$ConfigDir) {
+# Names in <config>\expansions.txt, the expansions that are switched on. The line `core` there is no expansion: it says
+# that the settings of examples/settings.snippet.json are on. -WithCore gives it too.
+function Get-EnabledExpansions([string]$ConfigDir, [switch]$WithCore) {
     $file = Join-Path $ConfigDir 'expansions.txt'
-    if (Test-Path $file) { Get-Content $file | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ } | Select-Object -Unique }
+    if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { Resolve-ExpansionName $_ } | Where-Object { $WithCore -or $_ -ne 'core' } | Select-Object -Unique }
 }

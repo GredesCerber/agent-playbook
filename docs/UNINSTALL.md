@@ -14,7 +14,7 @@ Commands are for PowerShell 7 and are run in the playbook clone.
 Get-Content "$HOME\.agent-playbook\config.json"
 ```
 
-`playbookDir` is the clone, `configDir` is your private config folder. If you have already moved the clone, move it back first: expansion hooks name its old path, and `disable` recognises them by that path.
+`playbookDir` is the clone, `configDir` is your private config folder. If you moved the clone, run the commands from where it is now.
 
 ## 1. Switch the expansions off
 
@@ -96,7 +96,9 @@ Keep `CLAUDE.md` if the `AGENTS.md` it imports stays. Projects you created from 
 
 ## 5. settings.json
 
-No script removes what was merged by hand during setup. Compare `~/.claude/settings.json` with `examples/settings.snippet.json`:
+`pwsh -File scripts/expansion.ps1 disable core` removes the offered settings that the playbook added and leaves what you had before (`-DryRun` shows it first). These rules work without the playbook, so consider keeping them: then skip this command.
+
+In a setup from before 2027 they were merged by hand, and `list` shows `core` as off. Compare `~/.claude/settings.json` with `examples/settings.snippet.json`:
 
 - `env.CLAUDE_CODE_SUBAGENT_MODEL`: if you had this setting before the setup, leave it (the setup keeps your value). Remove it only if the setup added it. The setup's entry in `my/DEVLOG.md` or your memory may tell; if unsure, ask the user.
 - `permissions.ask` and `permissions.deny`: Claude Code asks before force pushes, `gh pr merge`, `gh repo delete`, `gh release create`, `npm publish`, `git reset --hard` and other commands that discard work, Vercel production deploys, `gh repo create --public` and `supabase db push` or `db reset`. It refuses outright to change a repository's visibility (`gh repo edit --visibility`) and to read `.env` files. These work without the playbook, so consider keeping them. Remove only the entries you do not want, and keep any you had before the setup.
