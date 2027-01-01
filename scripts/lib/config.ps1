@@ -47,6 +47,17 @@ function Get-PointerPath([string]$TargetHome = $HOME) {
     Join-Path $TargetHome '.agent-playbook\config.json'
 }
 
+# The playbook clone this home uses, as the pointer names it, when it is another one than $repo and still there; else $null.
+# With a second clone (say, to work on the playbook) only the one in use writes into the home.
+function Get-OtherClone([string]$repo, [string]$TargetHome = $HOME) {
+    try {
+        $dir = (Get-Content -LiteralPath (Get-PointerPath $TargetHome) -Raw -ErrorAction Stop | ConvertFrom-Json).playbookDir
+        if (-not $dir -or -not (Test-Path -LiteralPath (Join-Path $dir 'scripts\expansion.ps1') -ErrorAction Stop)) { return $null }
+        $real = @($dir, $repo | ForEach-Object { $i = Get-Item -LiteralPath $_ -Force; $l = $i.ResolveLinkTarget($true); $(if ($l) { $l.FullName } else { $i.FullName }).TrimEnd('\', '/') })
+        if ($real[0] -ine $real[1]) { $dir }
+    } catch { $null }   # no pointer, a broken one, or a drive that is gone: no other clone
+}
+
 function Resolve-ConfigDir([string]$ConfigDir, [string]$TargetHome = $HOME) {
     if (-not $ConfigDir) {
         $pointer = Get-PointerPath $TargetHome

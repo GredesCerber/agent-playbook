@@ -75,14 +75,9 @@ if ($Action -eq 'sync') {
 }
 
 $repoFwd = (Get-FullPath $repo) -replace '\\', '/'
-# Two clones on one computer (a second one to work on the playbook): only the one in use writes into this home.
-$pointer = Get-PointerPath $TargetHome
-if ($Action -ne 'disable' -and (Test-Path -LiteralPath $pointer)) {
-    $inUse = "$((Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json).playbookDir)"
-    if ($inUse -and (Get-FullPath $inUse) -ine (Get-FullPath $repo) -and (Test-Path -LiteralPath (Join-Path $inUse 'scripts\expansion.ps1'))) {
-        "STOP - this home uses the playbook in $inUse. Run the script there, or move over to this clone first: pwsh -File scripts/init-config.ps1 -ConfigDir `"$ConfigDir`""; exit 1
-    }
-}
+$inUse = if ($Action -ne 'disable') { Get-OtherClone $repo $TargetHome }
+if ($inUse -and $DryRun) { "note: this home uses the playbook in $inUse; below is what would change if it used this one." }
+elseif ($inUse) { "STOP - this home uses the playbook in $inUse. Run the script there, or move over to this clone first: pwsh -File scripts/init-config.ps1 -ConfigDir `"$ConfigDir`""; exit 1 }
 $stateFile = Join-Path $TargetHome '.agent-playbook\settings-record.json'
 # The settings files, and where a unit keeps what it offers for each. An agent that is not on this computer is left out.
 $targets = @(
@@ -100,6 +95,7 @@ try {
     foreach ($unit in $units) {
         $dir = Join-Path $expRoot $unit
         $dirFwd = (Get-FullPath $dir) -replace '\\', '/'
+        $legacy = -not $records.Contains($unit)   # switched on by a playbook that kept no record
         $unitRec = if ($records.Contains($unit)) { $records[$unit] } else { New-Map }
         foreach ($t in $targets) {
             $source = if ($unit -ne 'core') { Join-Path $dir $t.Add } elseif ($t.Id -eq 'claude') { $coreFile }
@@ -120,7 +116,7 @@ try {
             $f = $open[$t.Id]
             $otherNames = @($records.get_Keys() | Where-Object { $_ -ne $unit -and $enabled -contains $_ -and $records[$_][$t.Id] })
             $others = @($otherNames | ForEach-Object { , $records[$_][$t.Id]['entries'] })
-            $new = Merge-Unit $f $unit $wanted $was $Action ($enabled -contains $unit) $Force $others $made[$t.Id] $repoFwd
+            $new = Merge-Unit $f $unit $wanted $was $Action ($enabled -contains $unit) $legacy $Force $others $made[$t.Id] $repoFwd
             if ($new) { $unitRec[$t.Id] = $new } else { $unitRec.Remove($t.Id) }
             # -Force had put this unit's value in the place of another one's: that one is back
             foreach ($key in @($f.Removed)) {

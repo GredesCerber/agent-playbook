@@ -129,6 +129,10 @@ function Get-Placeless($f, $v) {
     $u = $f.Unit
     $u.Pattern.Replace((Get-Canon $v).Replace('\\', '/'), [Text.RegularExpressions.MatchEvaluator]{ param($m) if (Test-OurPlace $u $m) { "<PLAYBOOK>/$(if ($m.Groups[2].Value -eq 'scripts/lib') { 'lib' })/$($m.Groups[3].Value)" } else { $m.Value } })
 }
+function Test-Dead($f, $v) {
+    foreach ($m in $f.Unit.Pattern.Matches((Get-Canon $v).Replace('\\', '/'))) { if (-not (Test-Path -LiteralPath $m.Value)) { return $true } }
+    $false
+}
 function Test-Same($a, $b) { (Get-Canon $a) -ceq (Get-Canon $b) }
 function Test-SamePlaceless($f, $a, $b) { (Get-Placeless $f $a) -ceq (Get-Placeless $f $b) }
 
@@ -223,9 +227,10 @@ function Remove-Entry($f, $id, $made, [bool]$always) {
 }
 
 # Brings one file to what a unit wants. $mode: enable (the user asked for it), sync (an install or update), disable.
-# $was is the record of this unit and file or $null, $on whether the unit was switched on before this run, $others what the
+# $was is the record of this unit and file or $null, $on whether the unit was switched on before this run, $legacy whether it has
+# no record for any file, $others what the
 # records of the other units hold for this file, $made the list that belongs to the file. Returns the new record, $null when there is nothing to remember.
-function Merge-Unit($f, [string]$unit, $wanted, $was, [string]$mode, [bool]$on, [bool]$force, $others, $made, [string]$repoFwd) {
+function Merge-Unit($f, [string]$unit, $wanted, $was, [string]$mode, [bool]$on, [bool]$legacy, [bool]$force, $others, $made, [string]$repoFwd) {
     Set-Unit $f $unit $wanted $was $repoFwd
     $old = if ($was) { $was['entries'] } else { New-Map }
     $seen = [Collections.Generic.List[string]]::new()
@@ -234,6 +239,7 @@ function Merge-Unit($f, [string]$unit, $wanted, $was, [string]$mode, [bool]$on, 
     if ($mode -eq 'disable') {
         if (Test-Map $f.Json['hooks']) {
             foreach ($event in Get-Keys $f.Json['hooks']) {   # also those the user tuned: they run this expansion's script
+                if ($f.Json['hooks'][$event] -isnot [Collections.IList]) { continue }   # nothing of ours in there
                 if (-not @((Get-Now $f (Split-Id "hooks:$event")).Value).Where({ $_ }).Count) { continue }
                 $f.Changes.Add("remove $(Set-OurGroups $f $event @()) hook(s) from $event")
             }
@@ -255,7 +261,10 @@ function Merge-Unit($f, [string]$unit, $wanted, $was, [string]$mode, [bool]$on, 
     if (-not $f.Existed) { $old = New-Map; $seen.Clear() }
     elseif ($unit -eq 'core' -and $was) {
         $rules = @(@(Get-Keys $old) + @($seen) | Where-Object { $_ -like 'list:*' })
-        if ($rules.Count -and -not ($rules | Where-Object { (Get-Now $f (Split-Id $_)).Has } | Select-Object -First 1)) { $old = New-Map; $seen.Clear() }
+        if ($rules.Count -and -not ($rules | Where-Object { (Get-Now $f (Split-Id $_)).Has } | Select-Object -First 1)) {
+            $old = New-Map; $seen.Clear()
+            $f.Notes.Add('  None of the offered rules was left, so they are back. To live without them: scripts/expansion.ps1 disable core')
+        }
     }
     $rec = New-Map; $mine = [Collections.Generic.List[string]]::new()   # $mine: the user's, the new `seen`
 
@@ -265,9 +274,9 @@ function Merge-Unit($f, [string]$unit, $wanted, $was, [string]$mode, [bool]$on, 
             # refused outright is stricter than asked about
             if ($id.Kind -eq 'list' -and $id.A -eq 'ask' -and (Get-Rules $f 'deny') -ccontains $id.B) { continue }
             # without a record nobody knows whether the user took it out or it is new: say so, do not start it
-            if ($mode -eq 'sync' -and ($wrote -or $seen -ccontains $key -or (-not $was -and $unit -ne 'core' -and $f.Existed))) {
-                if ($wrote) { $rec[$key] = $old[$key] } elseif ($was) { $mine.Add($key) }
-                $f.Notes.Add("  left out: $($id.Name) in $($f.Label). You took it out$(if (-not $was) { ', or it is new' }); scripts/expansion.ps1 enable $unit adds it")
+            if ($mode -eq 'sync' -and ($wrote -or $seen -ccontains $key -or ($legacy -and $unit -ne 'core' -and $f.Existed))) {
+                if ($wrote) { $rec[$key] = $old[$key] } else { $mine.Add($key) }
+                $f.Notes.Add("  left out: $($id.Name) in $($f.Label). You took it out$(if (-not $wrote) { ', or it is new' }); scripts/expansion.ps1 enable $unit adds it")
                 continue
             }
             Set-Entry $f $id $want $made; $rec[$key] = $want
@@ -286,7 +295,7 @@ function Merge-Unit($f, [string]$unit, $wanted, $was, [string]$mode, [bool]$on, 
         }
         if ($wrote) { $rec[$key] = $old[$key] }
         if ($others | Where-Object { $_.Contains($key) -and (Test-Same $_[$key] $now.Value) }) { continue }   # another unit's, with the user's -Force
-        $f.Notes.Add("  stays: $($id.Name) in $($f.Label) differs from what $unit offers; scripts/expansion.ps1 enable $unit -Force replaces it")
+        $f.Notes.Add("  stays: $($id.Name) in $($f.Label) differs from what $unit offers$(if (Test-Dead $f $now.Value) { ' and runs a script that is not there any more' }); scripts/expansion.ps1 enable $unit -Force replaces it")
     }
     foreach ($key in Get-Keys $old) {
         if ($wanted.Contains($key)) { continue }

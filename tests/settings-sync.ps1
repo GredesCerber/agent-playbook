@@ -135,7 +135,30 @@ try {
     Remove-Item (Join-Path $d '.agent-playbook\settings-record.json')
     Edit $ds { param($j) $j.hooks.Remove('PreToolUse'); $j.Remove('enabledPlugins') }; $was = Text $ds
     Exp $pb $d sync
-    Check ((Text $ds) -eq $was -and $out -match 'left out: hooks\.PreToolUse .*or it is new' -and $out -match 'left out: enabledPlugins\.ecc@ecc') 'deleted under an older playbook: not started again, but named'
+    $first = $out; Exp $pb $d sync; Exp $pb $d sync
+    Check ((Text $ds) -eq $was -and $first -match 'left out: hooks\.PreToolUse .*or it is new' -and $out -match 'left out: enabledPlugins\.ecc@ecc') 'deleted under an older playbook: not started again, not by a later install either, but named'
+    Exp $pb $d enable dispatcher
+    Check ((Read-It $ds).hooks.Contains('PreToolUse')) 'enable brings it back'
+    Edit $ds { param($j) $j.hooks.Notification = 'x' }; Exp $pb $d disable dispatcher
+    Check ($code -eq 0 -and (Read-It $ds).hooks.Notification -eq 'x' -and -not (Read-It $ds).hooks.Contains('PreToolUse')) 'an event in an odd form that is not ours does not stop a disable'
+
+    # Codex comes onto the computer after the expansion was switched on, with hooks of its own
+    $c = New-Home 'later' $own $pb; Remove-Item (Join-Path $c '.codex') -Recurse
+    Exp $pb $c enable guard; Exp $pb $c enable fast-check
+    New-Item -ItemType Directory (Join-Path $c '.codex') | Out-Null; [IO.File]::WriteAllText((Join-Path $c '.codex\hooks.json'), $own)
+    Install $pb $c
+    Check ($code -eq 0 -and (Read-It (Join-Path $c '.codex\hooks.json')).hooks.Stop.Count -eq 2 -and $out -match 'type /hooks') 'an agent installed later gets the hooks with the next install'
+
+    # the pointer: a drive that is gone, a text that is not JSON, a renamed clone
+    $ptr = Join-Path $c '.agent-playbook\config.json'; $ptrWas = [IO.File]::ReadAllText($ptr)
+    [IO.File]::WriteAllText($ptr, (@{ playbookDir = 'Q:\gone\agent-playbook'; configDir = (Join-Path $c 'agent-config') } | ConvertTo-Json))
+    Install $pb $c
+    Check ($code -eq 0 -and $out -cmatch 'RESULT: complete' -and (Read-It $ptr).playbookDir -eq $pb) 'the clone came from a drive that is gone: the install works and the pointer follows'
+    $second = New-Clone 'second'; $rules = [IO.File]::ReadAllText((Join-Path $c '.claude\CLAUDE.md'))
+    Install $second $c
+    Check ($code -ne 0 -and $out -match 'STOP - this home uses the playbook in' -and [IO.File]::ReadAllText((Join-Path $c '.claude\CLAUDE.md')) -ceq $rules) 'an install from a second clone stops before it writes anything'
+    Exp $second $c sync -DryRun
+    Check ($code -eq 0 -and $out -match 'note: this home uses the playbook in') 'its preview works'
 
     # ---- core without a record: merged by hand, or a new computer ----
     $m = New-Home 'hand' ([IO.File]::ReadAllText($snippet)) $pb; $ms = Join-Path $m '.claude\settings.json'; $was = Text $ms
