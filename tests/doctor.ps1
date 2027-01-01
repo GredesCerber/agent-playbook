@@ -26,7 +26,7 @@ try {
     Check ($code -eq 0 -and $out -match 'install\.ps1 has \d+ change\(s\) to bring' -and $out -match 'RESULT: works, \d+ step\(s\) for you') 'before the install: it is left for the user'
     Run install @{ TargetHome = $h }
     $was = Snap; Doctor
-    Check ($code -eq 0 -and $out -match 'RESULT: all well' -and $out -notmatch 'BROKEN|YOU ' -and (Snap) -eq $was) 'after it: all well, and no file changed'
+    Check ($code -eq 0 -and $out -match 'RESULT: all well' -and $out -cnotmatch 'BROKEN|  YOU ' -and (Snap) -eq $was) 'after it: all well, and no file changed'
 
     # the user's own hook, and a dead one
     Put (Join-Path $root 'tools dir\mine.ps1') '1'; $t = (Join-Path $root 'tools dir').Replace('\', '/')
@@ -35,7 +35,29 @@ try {
     Check ($code -eq 0 -and $out -match 'yours\s+Claude Code: .*mine\.ps1' -and $out -match 'yours\s+Claude Code: echo hi' -and $out -match 'RESULT: all well') 'the user''s own hooks are listed and are no fault'
     Remove-Item -LiteralPath (Join-Path $root 'tools dir\mine.ps1'); Doctor
     Check ($code -eq 1 -and $out -match 'BROKEN\s+Claude Code starts a script that is not there: .*mine\.ps1') 'a hook whose script is gone is broken'
-    Edit $s { param($j) $j.Remove('hooks') }
+
+    # ways to write a command: each one healthy with the file there, broken without it
+    $d = (Join-Path $h 'x').Replace('\', '/'); $bash = '/' + $d.Substring(0, 1).ToLower() + $d.Substring(2)
+    foreach ($case in @{ c = "pwsh -File `"$d/a.ps1`" -Config $d/cfg.json"; f = 'a.ps1' }, @{ c = "bash -c `"node '$d/b.js'`""; f = 'b.js' }, @{ c = "pwsh -Command `"& '$d/two words/c.ps1' -x`""; f = 'two words/c.ps1' },
+        @{ c = 'node "$HOME/x/e.mjs"'; f = 'e.mjs' }, @{ c = '%USERPROFILE%\x\g.cmd /q'; f = 'g.cmd' }, @{ c = 'python ~/x/h.py'; f = 'h.py' }, @{ c = "bash `"$bash/i.sh`""; f = 'i.sh' }, @{ c = 'node'; a = "$d/k.js"; f = 'k.js' },
+        @{ c = "node `"$d/expansions/foo/l [1].js`""; f = 'expansions/foo/l [1].js' }) {
+        $one = @{ type = 'command'; command = $case.c }; if ($case.a) { $one.args = @($case.a, '--flag') }
+        Edit $s { param($j) $j.hooks = @{ Stop = @(@{ hooks = @($one) }) } }
+        Put "$d/$($case.f)" '1'; Put "$d/cfg.json" '{}'; Doctor; $with = $code -eq 0 -and $out -match 'RESULT: all well' -and $out -match 'yours\s+Claude Code'
+        Remove-Item -LiteralPath "$d/$($case.f)"; Doctor
+        Check ($with -and $code -eq 1 -and $out -match "not there: .*$([regex]::Escape($case.f))") "read right: $($case.c)"
+    }
+    Edit $s { param($j) $j.hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = 'cat C:/some/dir --flag x.js' }) }) } }; Doctor
+    Check ($code -eq 0) 'a path and a later word are not taken for one script'
+    Edit $s { param($j) $j.disableAllHooks = $true }; Doctor
+    Check ($code -eq 1 -and $out -match 'all hooks are switched off') 'switched-off hooks are named'
+    Edit $s { param($j) $j.Remove('hooks'); $j.Remove('disableAllHooks') }
+    $path = $env:PATH; $env:PATH = "$env:SystemRoot\System32;$(Split-Path (Get-Command pwsh).Source);$(Split-Path (Get-Command git).Source)"
+    try { Doctor } finally { $env:PATH = $path }
+    Check ($code -eq 1 -and $out -match 'needs node, which is not on this computer') 'a missing program is named'
+    $records = Get-ChildItem (Join-Path $cfg '.deployed') -Recurse -Filter installed.json; $good = [IO.File]::ReadAllText($records.FullName); Put $records.FullName '{ half'; Doctor
+    Check ($code -eq 1 -and $out -match 'install\.ps1 -DryRun fails' -and $out -match 'RESULT:') 'a broken record of the install is named'
+    Put $records.FullName $good
 
     # a hook of an add-on that is off
     Edit (Join-Path $h '.codex\hooks.json') { param($j) $j.hooks.Stop = @(@{ hooks = @(@{ type = 'command'; command = "pwsh -File `"$($repo.Replace('\', '/'))/expansions/fast-check/stop-check.ps1`"" }) }) }

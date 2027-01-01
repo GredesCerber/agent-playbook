@@ -99,7 +99,7 @@ flowchart TD
 | `expansions/` | Optional add-ons, each switched on by itself, [listed below](#expansions) |
 | `scripts/expansion.ps1` | Lists, switches on and switches off expansions and the offered settings (`core`); merges their settings with a `.bak` and `-DryRun`, and remembers what it wrote |
 | `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
-| `scripts/doctor.ps1` | Says whether everything works on this computer: what is on, what is broken, what is left for you. Changes nothing |
+| `scripts/doctor.ps1` | Looks through the setup on this computer: what is on, what is broken (a hook without its script, a failed backup), what is left for you. Changes nothing |
 | `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, brings the settings of everything that is on to this version |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/config/AGENTS.md`; refuses to overwrite hand edits |
 | `scripts/update.ps1` | Shows the incoming commits and differences; `-Apply` takes them (fast-forward only) and previews the install |
