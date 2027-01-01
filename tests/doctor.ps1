@@ -13,7 +13,8 @@ function Edit([string]$file, [scriptblock]$change) { $j = [IO.File]::ReadAllText
 function Snap { @(Get-ChildItem -LiteralPath $root -Recurse -File -Force | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join "`n" }
 
 try {
-    $h = Join-Path $root 'my home'; $cfg = Join-Path $root 'agent-config'; $s = Join-Path $h '.claude\settings.json'
+    $h = Join-Path $root 'my home'; $cfg = Join-Path $h 'agent-config';   # inside the home folder, as on a real computer
+    $s = Join-Path $h '.claude\settings.json'
     New-Item -ItemType Directory -Force (Join-Path $h '.codex') | Out-Null
     Doctor
     Check ($code -eq 1 -and $out -match 'RESULT: the playbook is not set up here') 'nothing installed: it says so'
@@ -26,7 +27,7 @@ try {
     Check ($code -eq 0 -and $out -match 'install\.ps1 has \d+ change\(s\) to bring' -and $out -match 'RESULT: works, \d+ step\(s\) for you') 'before the install: it is left for the user'
     Run install @{ TargetHome = $h }
     $was = Snap; Doctor
-    Check ($code -eq 0 -and $out -match 'RESULT: all well' -and $out -cnotmatch 'BROKEN|  YOU ' -and (Snap) -eq $was) 'after it: all well, and no file changed'
+    Check ($code -eq 0 -and $out -match 'RESULT: all well' -and $out -cnotmatch 'BROKEN|  YOU |  yours ' -and (Snap) -eq $was) 'after it: all well, and no file changed'
 
     # the user's own hook, and a dead one
     Put (Join-Path $root 'tools dir\mine.ps1') '1'; $t = (Join-Path $root 'tools dir').Replace('\', '/')
@@ -74,9 +75,9 @@ try {
 
     # an add-on of one's own with a check
     $own = Join-Path $cfg 'my\expansions\link'
-    Put "$own\README.md" '# Link'; Put "$own\check.ps1" "'copies are fine'; 'you: sign in to the drive'; exit 0"
+    Put "$own\README.md" '# Link'; Put "$own\run.ps1" '1'; Put "$own\settings.json" '{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "pwsh -File \"<EXPANSION>/run.ps1\"" } ] } ] } }'; Put "$own\check.ps1" "'copies are fine'; 'you: sign in to the drive'; exit 0"
     Run expansion @{ Action = 'enable'; Name = 'link'; TargetHome = $h }; Doctor
-    Check ($code -eq 0 -and $out -match 'ok\s+link: copies are fine' -and $out -match 'YOU\s+link: sign in to the drive' -and $out -match '1 step\(s\) for you') 'its check is asked, a step for the user is passed on'
+    Check ($code -eq 0 -and $out -cnotmatch '  yours ' -and $out -match 'ok\s+link: copies are fine' -and $out -match 'YOU\s+link: sign in to the drive' -and $out -match '1 step\(s\) for you') 'its check is asked, a step for the user is passed on'
     Put "$own\check.ps1" "'the copy is old'; exit 1"; Doctor
     Check ($code -eq 1 -and $out -match 'BROKEN\s+link: the copy is old') 'and a failure counts'
     Put "$own\check.ps1" 'throw "boom"'; Doctor
