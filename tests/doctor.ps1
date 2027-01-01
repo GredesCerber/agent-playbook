@@ -39,7 +39,7 @@ try {
     # ways to write a command: each one healthy with the file there, broken without it
     $d = (Join-Path $h 'x').Replace('\', '/'); $bash = '/' + $d.Substring(0, 1).ToLower() + $d.Substring(2)
     foreach ($case in @{ c = "pwsh -File `"$d/a.ps1`" -Config $d/cfg.json"; f = 'a.ps1' }, @{ c = "bash -c `"node '$d/b.js'`""; f = 'b.js' }, @{ c = "pwsh -Command `"& '$d/two words/c.ps1' -x`""; f = 'two words/c.ps1' },
-        @{ c = 'node "$HOME/x/e.mjs"'; f = 'e.mjs' }, @{ c = '%USERPROFILE%\x\g.cmd /q'; f = 'g.cmd' }, @{ c = 'python ~/x/h.py'; f = 'h.py' }, @{ c = "bash `"$bash/i.sh`""; f = 'i.sh' }, @{ c = 'node'; a = "$d/k.js"; f = 'k.js' },
+        @{ c = 'node "$HOME/x/e.mjs"'; f = 'e.mjs' }, @{ c = '%USERPROFILE%\x\g.cmd /q'; f = 'g.cmd' }, @{ c = 'bash "$HOME"/x/m.sh'; f = 'm.sh' }, @{ c = 'python ~/x/h.py'; f = 'h.py' }, @{ c = "bash `"$bash/i.sh`""; f = 'i.sh' }, @{ c = 'node'; a = "$d/k.js"; f = 'k.js' },
         @{ c = "node `"$d/expansions/foo/l [1].js`""; f = 'expansions/foo/l [1].js' }) {
         $one = @{ type = 'command'; command = $case.c }; if ($case.a) { $one.args = @($case.a, '--flag') }
         Edit $s { param($j) $j.hooks = @{ Stop = @(@{ hooks = @($one) }) } }
@@ -47,8 +47,14 @@ try {
         Remove-Item -LiteralPath "$d/$($case.f)"; Doctor
         Check ($with -and $code -eq 1 -and $out -match "not there: .*$([regex]::Escape($case.f))") "read right: $($case.c)"
     }
+    $p = (Join-Path $root 'plain').Replace('\', '/'); Put "$p/a.ps1" '1'; Put "$p/b.js" '1'
+    Edit $s { param($j) $j.hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = "bash -c `"$p/a.ps1 $p/b.js`"" }) }) } }; Doctor; $with = $code -eq 0
+    Remove-Item -LiteralPath "$p/b.js"; Doctor
+    Check ($with -and $code -eq 1 -and $out -match 'not there: .*/b\.js') 'two scripts in one pair of quotes are two'
     Edit $s { param($j) $j.hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = 'cat C:/some/dir --flag x.js' }) }) } }; Doctor
     Check ($code -eq 0) 'a path and a later word are not taken for one script'
+    Edit $s { param($j) $j.hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = 'test -f ~/opt.sh && bash ~/opt.sh || true' }) }) } }; Doctor
+    Check ($code -eq 0) 'a command that looks for its file first may do without it'
     Edit $s { param($j) $j.disableAllHooks = $true }; Doctor
     Check ($code -eq 1 -and $out -match 'all hooks are switched off') 'switched-off hooks are named'
     Edit $s { param($j) $j.Remove('hooks'); $j.Remove('disableAllHooks') }

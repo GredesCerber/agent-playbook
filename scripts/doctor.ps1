@@ -46,12 +46,15 @@ $ours = '(?i)(?:' + (@($repo, (Join-Path $ConfigDir 'my') | ForEach-Object { [re
 function Get-Short([string]$c) { $c.Substring(0, [Math]::Min(100, $c.Length)) }
 # One way to write paths: forward slashes, C:/ for the /c/ of Git Bash, H:/@home for the home folder (its name may have a space).
 function Get-PlainCommand([string]$c) {
-    $c.Replace('\"', '"').Replace('\', '/') -replace '(?i)\$\{?HOME\}?(?=/)|%USERPROFILE%|\$\{?env:USERPROFILE\}?|(?<![\w./~-])~(?=/)', 'H:/@home' -replace '(?<![\w./:-])/([A-Za-z])/(?=\S)', '$1:/'
+    $c = $c.Replace('\"', '"') -replace '"(\$\{?HOME\}?)"(?=[\\/])', '$1' -replace '(?i)%USERPROFILE%', '$HOME'
+    $c = [Environment]::ExpandEnvironmentVariables($c).Replace('\', '/')
+    if ($TargetHome -ieq $HOME) { $c = $c.Replace($HOME.Replace('\', '/') + '/', 'H:/@home/') }
+    $c -replace '(?i)\$\{?HOME\}?(?=/)|%USERPROFILE%|\$\{?env:USERPROFILE\}?|(?<![\w./~-])~(?=/)', 'H:/@home' -replace '(?<![\w./:-])/([A-Za-z])/(?=\S)', '$1:/'
 }
 # The full paths of scripts in a command: in quotes also with spaces, without quotes up to the next space.
 function Get-Scripts([string]$text) {
     $ext = '\.(?:ps1|mjs|cjs|js|ts|py|sh|cmd|bat|exe|rb|php)(?![\w.-])'
-    $quoted = [regex]"([`"'])([A-Za-z]:/[^`"'<>|*?]*?$ext)\1"
+    $quoted = [regex]"([`"'])([A-Za-z]:/[^`"'<>|*?:]*?$ext)\1"
     $found = @($quoted.Matches($text) | ForEach-Object { $_.Groups[2].Value })
     $found += @([regex]::Matches($quoted.Replace($text, ' '), "(?<![\w/.-])[A-Za-z]:/[^\s`"'<>|*?;&]+?$ext") | ForEach-Object { $_.Value })
     $found | ForEach-Object { $_.Replace('H:/@home', $TargetHome.Replace('\', '/')) }
@@ -70,7 +73,8 @@ foreach ($t in @{ File = '.claude\settings.json'; Label = 'Claude Code' }, @{ Fi
     if ($t.Label -eq 'Claude Code') { & $walk $json['hooks']; & $walk $json['statusLine'] } else { & $walk $json }
     foreach ($c in $commands | Select-Object -Unique) {
         $seen++; $text = Get-PlainCommand $c; $paths = @(Get-Scripts $text)
-        $gone = @($paths | Where-Object { -not (Test-Path -LiteralPath $_) })
+        # a command that looks for the file first (test -f x && ...) means to do without it
+        $gone = @(if ($text -notmatch '(^|[\s;(&|])(test|\[\[?) -[a-z] ') { $paths | Where-Object { -not (Test-Path -LiteralPath $_) } })
         if ($gone) { Bad "$($t.Label) starts a script that is not there: $($gone[0])"; continue }
         $program = if (($text -replace '^(set [^&]+&&\s*)+', '') -match '^"?([A-Za-z0-9]+)(\.exe)?"?(\s|$)') { $Matches[1] }
         if ($program -in $programs -and -not (Get-Command $program -CommandType Application -ErrorAction SilentlyContinue)) { Bad "$($t.Label) needs $program, which is not on this computer: $(Get-Short $c)"; continue }
