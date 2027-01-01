@@ -33,12 +33,20 @@ try {
 
     Exp list
     Check ($code -eq 0 -and $out -match '\[off\] drive-link\s+\(yours\) Drive link' -and $out -match 'Gives you: the map' -and $out -match '\[off\] bare' -and $out -match '\[off\] guard') 'list shows own expansions next to the playbook''s, also one without a README'
+    foreach ($bad in 'backup', 'core', 'my_link') { Put (Join-Path $cfg "my\expansions\$bad\README.md") '# x' }
+    Exp list; $named = ([regex]::Matches($out, 'this name cannot be used')).Count
+    Exp enable backup; $a = $code; Exp enable core; $b = $code; Exp enable my_link
+    Check ($named -eq 3 -and $a -and $b -and $code -and (Canon $s) -eq $before -and -not (Test-Path (Join-Path $cfg 'expansions.txt'))) 'a name that means something else is refused, and nothing else is switched on instead'
+    foreach ($bad in 'backup', 'core', 'my_link') { Remove-Item (Join-Path $cfg "my\expansions\$bad") -Recurse }
+
     Exp enable drive-link; Install
     $fwd = $mine.Replace('\', '/'); $j = Read-It $s
     Check ($code -eq 0 -and $out -cmatch 'RESULT: complete' -and $j.hooks.Stop[1].hooks[0].command -eq "pwsh -NoProfile -File `"$fwd/copy.ps1`"" -and $j.permissions.ask -contains 'Bash(rclone delete *)' -and (Txt (Join-Path $h '.codex\hooks.json')).Contains("$fwd/copy.ps1")) 'on: its hook and its rule are in the settings, in Codex too'
     $claude = Txt (Join-Path $h '.claude\CLAUDE.md'); $codex = Txt (Join-Path $h '.codex\AGENTS.md')
     Check ($claude -match 'OWN-EXPANSION-RULE' -and $claude -notmatch 'OWN-CODEX-RULE' -and $codex -match 'OWN-EXPANSION-RULE' -and $codex -match 'OWN-CODEX-RULE') 'its rules reach the agents they are for'
     Check ((Txt (Join-Path $h '.claude\skills\drive-push\SKILL.md')) -match [regex]::Escape("Run $fwd/copy.ps1") -and (Test-Path (Join-Path $h '.agents\skills\drive-push\SKILL.md'))) 'its command is installed'
+    $pre = & (Join-Path $repo 'scripts\preflight.ps1') -TargetHome $h -NoGitHub *>&1 | Out-String
+    Check ($pre -match 'STAYS\s+0 of the user') 'preflight knows its command'
     $once = Canon $s; Install
     Check ((Canon $s) -eq $once -and $out -match 'settings\.json: nothing to change') 'a second install changes nothing'
     Put "$mine\settings.json" (Txt "$mine\settings.json").Replace('20', '30'); Install

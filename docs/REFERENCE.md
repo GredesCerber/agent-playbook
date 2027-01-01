@@ -149,7 +149,7 @@ Something of your own that runs by itself, has rules or needs setting up (a copy
 | `skills/<name>/` | a command |
 | your scripts | the hooks start them from here |
 
-`pwsh -File scripts/expansion.ps1 enable <name>`, then `scripts/install.ps1`; `disable` takes everything out again. After you change the folder, run `install.ps1`. A name the playbook also has means: yours in its place. Look into `expansions/` for examples. Useful to others as well? Offer it as an issue, without anything personal.
+`pwsh -File scripts/expansion.ps1 enable <name>`, then `scripts/install.ps1`; `disable` takes everything out again. The name has small letters, digits and `-`, and should be one the playbook does not have (if a later version brings the same name, yours stays in its place). After you change the folder, run `install.ps1`. The folders in `expansions/` show the form; do not copy one with scripts, they use other files of the playbook. Useful to others as well? Offer it as an issue, without anything personal.
 
 ## Expansions
 

@@ -42,6 +42,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 $utf8 = [Text.UTF8Encoding]::new($false)
 $expRoot = Join-Path $repo 'expansions'; $ownRoot = Join-Path $ConfigDir 'my\expansions'
+# `core`, and a former name of a playbook expansion, already mean something else
+function Test-OwnName([string]$n) { $n -cmatch '^[a-z0-9][a-z0-9-]*$' -and $n -ne 'core' -and (Resolve-ExpansionName $n) -eq $n }
 function Get-Dir([string]$n) { Get-ExpansionDir $repo $ConfigDir $n }
 $listFile = Join-Path $ConfigDir 'expansions.txt'
 $coreFile = Join-Path $repo 'examples\settings.snippet.json'
@@ -57,6 +59,7 @@ if ($Action -eq 'list') {
     foreach ($d in @($theirs | Where-Object { $own.Name -notcontains $_.Name }) + $own) {
         $readme = Join-Path $d.FullName 'README.md'; $text = if (Test-Path -LiteralPath $readme) { Get-Content -LiteralPath $readme -TotalCount 10 }
         $title = "$($text | Select-Object -First 1)" -replace '^#\s*(Expansion:\s*)?', ''
+        if ($own -contains $d -and -not (Test-OwnName $d.Name)) { "[---] $($d.Name) (yours): this name cannot be used, rename the folder (small letters, digits and -)"; continue }
         if ($own -contains $d) { $title = "(yours$(if ($theirs.Name -contains $d.Name) { ', in place of the one in the playbook' })) $title" }
         '{0} {1,-22} {2}' -f $(if ($enabled -contains $d.Name) { '[on] ' } else { '[off]' }), $d.Name, $title
         # what the user gets and pays, who it is for, and which fact to check on this computer before offering it
@@ -71,9 +74,10 @@ if ($Action -eq 'sync') {
     if ($Name) { 'STOP - sync takes no name: it goes through everything that is on.'; exit 1 }
     $units = @(@($enabled | Where-Object { $_ -eq 'core' }) + @($enabled | Where-Object { $_ -ne 'core' -and (Test-Path -LiteralPath (Get-Dir $_)) }))
 } else {
-    if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an expansion (see: expansion.ps1 list)."; exit 1 }
+    if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an expansion: small letters, digits and - (see: expansion.ps1 list)."; exit 1 }
     # Renamed expansions: the old name still works, and the enabled list is moved to the new one.
     $resolved = Resolve-ExpansionName $Name
+    if ($Action -eq 'enable' -and -not (Test-OwnName $Name) -and (Test-Path -LiteralPath (Join-Path $ownRoot $Name))) { "STOP - your expansion '$Name' has a name that cannot be used. Rename its folder (small letters, digits and -)."; exit 1 }
     if ($resolved -ne $Name) { "note: '$Name' is now '$resolved'"; $Name = $resolved }
     # taken out of the playbook while the user had it on: disable still takes its entries away, and no later deploy stops on it
     if ($Name -ne 'core' -and -not (Test-Path -LiteralPath (Get-Dir $Name)) -and -not ($Action -eq 'disable' -and $enabled -contains $Name)) { "STOP - no expansion '$Name' in $expRoot or $ownRoot."; exit 1 }
