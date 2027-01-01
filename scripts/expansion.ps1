@@ -45,39 +45,45 @@ $listFile = Join-Path $ConfigDir 'expansions.txt'
 $coreFile = Join-Path $repo 'examples\settings.snippet.json'
 
 function Get-Enabled { @(Get-EnabledExpansions $ConfigDir -WithCore) }
-function Save-Enabled([string[]]$names) {
-    if ($DryRun) { return }
-    [IO.File]::WriteAllText($listFile, ("# Enabled agent-playbook expansions, one per line (managed by scripts/expansion.ps1)`n" + (($names | Sort-Object -Unique) -join "`n") + "`n"), $utf8)
-}
+function Get-ListText([string[]]$names) { "# Enabled agent-playbook expansions, one per line (managed by scripts/expansion.ps1)`n" + (($names | Sort-Object -Unique) -join "`n") + "`n" }
 
 if ($Action -eq 'list') {
     $enabled = Get-Enabled
     '{0} {1,-22} {2}' -f $(if ($enabled -contains 'core') { '[on] ' } else { '[off]' }), 'core', 'The offered settings of Claude Code (not an add-on): it asks before commands that cannot be undone and leaves .env files closed'
-    Get-ChildItem $expRoot -Directory | ForEach-Object {
-        $title = (Get-Content (Join-Path $_.FullName 'README.md') -TotalCount 1) -replace '^#\s*(Expansion:\s*)?', ''
+    Get-ChildItem -LiteralPath $expRoot -Directory | ForEach-Object {
+        $title = (Get-Content -LiteralPath (Join-Path $_.FullName 'README.md') -TotalCount 1) -replace '^#\s*(Expansion:\s*)?', ''
         '{0} {1,-22} {2}' -f $(if ($enabled -contains $_.Name) { '[on] ' } else { '[off]' }), $_.Name, $title
         # what the user gets and pays, who it is for, and which fact to check on this computer before offering it
-        Get-Content (Join-Path $_.FullName 'README.md') -TotalCount 10 | Where-Object { $_ -match '^\*\*(Gives you|Who needs this|Check first):\*\*' } | ForEach-Object { "        $($_ -replace '\*\*', '')" }
+        Get-Content -LiteralPath (Join-Path $_.FullName 'README.md') -TotalCount 10 | Where-Object { $_ -match '^\*\*(Gives you|Who needs this|Check first):\*\*' } | ForEach-Object { "        $($_ -replace '\*\*', '')" }
     }
-    foreach ($n in $enabled) { if ($n -ne 'core' -and -not (Test-Path (Join-Path $expRoot $n))) { "[on]  $n (MISSING: no such expansion in this playbook)" } }
+    foreach ($n in $enabled) { if ($n -ne 'core' -and -not (Test-Path -LiteralPath (Join-Path $expRoot $n))) { "[on]  $n (MISSING: no such expansion in this playbook)" } }
     exit 0
 }
 
 $enabled = Get-Enabled
 if ($Action -eq 'sync') {
     if ($Name) { 'STOP - sync takes no name: it goes through everything that is on.'; exit 1 }
-    $units = @(@($enabled | Where-Object { $_ -eq 'core' }) + @($enabled | Where-Object { $_ -ne 'core' -and (Test-Path (Join-Path $expRoot $_)) }))
+    $units = @(@($enabled | Where-Object { $_ -eq 'core' }) + @($enabled | Where-Object { $_ -ne 'core' -and (Test-Path -LiteralPath (Join-Path $expRoot $_)) }))
 } else {
     if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an expansion (see: expansion.ps1 list)."; exit 1 }
     # Renamed expansions: the old name still works, and the enabled list is moved to the new one.
     $resolved = Resolve-ExpansionName $Name
     if ($resolved -ne $Name) { "note: '$Name' is now '$resolved'"; $Name = $resolved }
     # taken out of the playbook while the user had it on: disable still takes its entries away, and no later deploy stops on it
-    if ($Name -ne 'core' -and -not (Test-Path (Join-Path $expRoot $Name)) -and -not ($Action -eq 'disable' -and $enabled -contains $Name)) { "STOP - no expansion '$Name' in $expRoot."; exit 1 }
+    if ($Name -ne 'core' -and -not (Test-Path -LiteralPath (Join-Path $expRoot $Name)) -and -not ($Action -eq 'disable' -and $enabled -contains $Name)) { "STOP - no expansion '$Name' in $expRoot."; exit 1 }
     $units = @($Name)
 }
 
-$stateFile = Join-Path (Get-StateDir $ConfigDir $TargetHome) 'settings.json'
+$repoFwd = (Get-FullPath $repo) -replace '\\', '/'
+# Two clones on one computer (a second one to work on the playbook): only the one in use writes into this home.
+$pointer = Get-PointerPath $TargetHome
+if ($Action -ne 'disable' -and (Test-Path -LiteralPath $pointer)) {
+    $inUse = "$((Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json).playbookDir)"
+    if ($inUse -and (Get-FullPath $inUse) -ine (Get-FullPath $repo) -and (Test-Path -LiteralPath (Join-Path $inUse 'scripts\expansion.ps1'))) {
+        "STOP - this home uses the playbook in $inUse. Run the script there, or move over to this clone first: pwsh -File scripts/init-config.ps1 -ConfigDir `"$ConfigDir`""; exit 1
+    }
+}
+$stateFile = Join-Path $TargetHome '.agent-playbook\settings-record.json'
 # The settings files, and where a unit keeps what it offers for each. An agent that is not on this computer is left out.
 $targets = @(
     @{ Id = 'claude'; Add = 'settings.json'; File = Join-Path $TargetHome '.claude\settings.json'; Label = 'settings.json' }
@@ -86,7 +92,11 @@ $targets = @(
 )
 $open = [ordered]@{}
 try {
-    $records = Read-JsonFile $stateFile
+    $records = Read-JsonFile $stateFile; $made = @{}
+    foreach ($t in $targets) {
+        $made[$t.Id] = [Collections.Generic.List[string]]::new()
+        if ($records['~made'] -and (Test-Path -LiteralPath $t.File)) { foreach ($m in @($records['~made'][$t.Id])) { if ($m) { $made[$t.Id].Add($m) } } }
+    }
     foreach ($unit in $units) {
         $dir = Join-Path $expRoot $unit
         $dirFwd = (Get-FullPath $dir) -replace '\\', '/'
@@ -96,50 +106,68 @@ try {
             $offers = $source -and (Test-Path -LiteralPath $source)
             $was = $unitRec[$t.Id]
             # an expansion that is gone: its hooks are still known by the path of its folder
-            if (-not $offers -and -not $was -and (Test-Path $dir)) { continue }
+            if (-not $offers -and -not $was -and ($unit -eq 'core' -or (Test-Path -LiteralPath $dir))) { continue }
             if ($t.Needs -and -not (Test-Path (Join-Path $TargetHome $t.Needs))) {
                 if ($Action -ne 'sync') { "$($t.Label): skipped, there is no ~/$($t.Needs) here (after installing that agent run this again)" }
                 continue
             }
             $wanted = New-Map
             if ($offers) {
-                $text = [IO.File]::ReadAllText($source, $utf8).Replace('<EXPANSION>', $dirFwd).Replace('<PLAYBOOK>', ((Get-FullPath $repo) -replace '\\', '/'))
+                $text = [IO.File]::ReadAllText($source, $utf8).Replace('<EXPANSION>', $dirFwd).Replace('<PLAYBOOK>', $repoFwd)
                 $wanted = Get-Entries ($text | ConvertFrom-Json -AsHashtable -DateKind String) $unit
             }
             if (-not $open.Contains($t.Id)) { $open[$t.Id] = New-AgentFile $t.File $t.Label }
             $f = $open[$t.Id]
-            $new = Merge-Unit $f $unit $wanted $was $Action ($enabled -contains $unit) $Force
+            $otherNames = @($records.get_Keys() | Where-Object { $_ -ne $unit -and $enabled -contains $_ -and $records[$_][$t.Id] })
+            $others = @($otherNames | ForEach-Object { , $records[$_][$t.Id]['entries'] })
+            $new = Merge-Unit $f $unit $wanted $was $Action ($enabled -contains $unit) $Force $others $made[$t.Id] $repoFwd
             if ($new) { $unitRec[$t.Id] = $new } else { $unitRec.Remove($t.Id) }
+            # -Force had put this unit's value in the place of another one's: that one is back
+            foreach ($key in @($f.Removed)) {
+                foreach ($o in $otherNames) {
+                    $theirs = $records[$o][$t.Id]; if (-not $theirs['entries'].Contains($key)) { continue }
+                    $id = Split-Id $key; Set-Entry $f $id $theirs['entries'][$key] $made[$t.Id]
+                    $f.Changes.Add("set $($id.Name) (from $o)"); break
+                }
+            }
+            $f.Removed.Clear()
         }
         if ($unitRec.Count) { $records[$unit] = $unitRec } else { $records.Remove($unit) }
     }
+    $records.Remove('~made'); $keep = New-Map
+    foreach ($t in $targets) { if ($made[$t.Id].Count) { $keep[$t.Id] = @($made[$t.Id] | Select-Object -Unique) } }
+    if ($records.get_Count() -and $keep.Count) { $records['~made'] = $keep }
 } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 
-# nothing is written before every file has passed: a stop above leaves all of them as they were
+# nothing is written before every file has passed: a stop leaves all of them as they were
 if (-not $open.Count) { 'settings.json: nothing to change' }
-foreach ($f in $open.Values) {
-    $f.Notes
-    $new = @($f.Rules | Where-Object { $_ -like '+*' }).Count; $out = $f.Rules.Count - $new
-    if ($new) { $f.Changes.Add("add $new rule(s) to permissions") }
-    if ($out) { $f.Changes.Add("remove $out rule(s) from permissions") }
-    if (-not $f.Changes.Count) { "$($f.Label): nothing to change"; continue }
-    "$($f.Label): $($f.Changes -join '; ')"
-    $f.Rules | ForEach-Object { "  $_" }
-    if ($DryRun) { continue }
-    if (Test-Path -LiteralPath $f.Path) {
-        # -Force replaced a value of the user's: keep the whole file under a name no later run reuses
-        if ($f.Replaced) { "your settings from before are kept as $(Save-OwnCopy $f.Path)" }
+$write = [ordered]@{}; $report = [Collections.Generic.List[string]]::new()
+try {
+    foreach ($f in $open.Values) {
+        $f.Notes | ForEach-Object { $report.Add($_) }
+        $new = @($f.Rules | Where-Object { $_ -like '+*' }).Count; $out = $f.Rules.Count - $new
+        if ($new) { $f.Changes.Add("add $new rule(s) to permissions") }
+        if ($out) { $f.Changes.Add("remove $out rule(s) from permissions") }
+        if (-not $f.Changes.Count) { $report.Add("$($f.Label): nothing to change"); continue }
+        $report.Add("$($f.Label): $($f.Changes -join '; ')")
+        $f.Rules | ForEach-Object { $report.Add("  $_") }
+        $write[$f.Path] = Get-JsonText $f.Json
+        if (-not $f.Plain) { $report.Add("  comments in $($f.Path) cannot be kept$(if ($DryRun) { ': a copy of the file would be' })") }
+        if ($DryRun -or -not (Test-Path -LiteralPath $f.Path)) { continue }
+        # a value of the user's is replaced, or comments are lost: keep the whole file under a name no later run reuses
+        if ($f.Replaced -or -not $f.Plain) { $report.Add("your settings from before are kept as $(Save-OwnCopy $f.Path)") }
         Copy-Item -LiteralPath $f.Path -Destination "$($f.Path).bak" -Force
     }
-    Write-JsonFile $f.Path $f.Json
-}
-if (-not $DryRun -and ($records.Count -or (Test-Path -LiteralPath $stateFile))) { Write-JsonFile $stateFile $records }
+    if ($records.get_Count() -or (Test-Path -LiteralPath $stateFile)) { $write[$stateFile] = Get-JsonText $records }
+    if ($Action -ne 'sync') { $write[$listFile] = Get-ListText $(if ($Action -eq 'enable') { @($enabled) + $Name } else { $enabled | Where-Object { $_ -ne $Name } }) }
+    if (-not $DryRun) { Save-Files $write }
+} catch { "STOP - $($_.Exception.Message)"; exit 1 }
+$report
 if ($Action -ne 'disable' -and $open.Contains('codex') -and $open['codex'].Changes.Count) {
     'Codex runs a new or changed hook only after you have trusted it once: open Codex, type /hooks and look at it. Until then it skips the hook without a word.'
 }
 if ($Action -eq 'sync') { exit 0 }
 
-if ($Action -eq 'enable') { Save-Enabled (@($enabled) + $Name) } else { Save-Enabled @($enabled | Where-Object { $_ -ne $Name }) }
 "$(if ($DryRun) { 'would be' } else { 'now' }) $(if ($Action -eq 'enable') { 'on' } else { 'off' }): $Name"
 if ($Name -eq 'core') {
     if ($Action -eq 'enable') {
@@ -149,7 +177,7 @@ if ($Name -eq 'core') {
     exit 0
 }
 $dir = Join-Path $expRoot $Name
-if (-not (Test-Path $dir)) { 'It is no longer in the playbook; docs/UNINSTALL.md says what else it may have left.'; exit 0 }
+if (-not (Test-Path -LiteralPath $dir)) { 'It is no longer in the playbook; docs/UNINSTALL.md says what else it may have left.'; exit 0 }
 if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
     # no later run would clear them, and the status line would say "backup failed" forever
     Remove-Item (Join-Path $ConfigDir '.sync-failed'), (Join-Path $TargetHome '.agent-playbook\backup-failed') -ErrorAction SilentlyContinue
@@ -157,10 +185,10 @@ if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
 if ($Action -eq 'enable' -and -not $DryRun) {
     'It works almost out of the box. Use it in real work for a while and tune what gets in the way: settings in ~/.claude/settings.json (disable leaves values you changed alone), rules in my/rules.md or my/rules.claude.md (they come after and win). Its README lists the usual knobs.'
 }
-if (Test-Path (Join-Path $dir 'skills')) {
-    $commands = (Get-ChildItem (Join-Path $dir 'skills') -Directory | ForEach-Object { "/$($_.Name)" }) -join ', '
-    "This expansion has a command ($commands): run scripts/install.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) it$(if (Test-Path (Join-Path $dir 'rules*.md')) { ' together with the rules' }). A new chat sees the change."
-} elseif (Test-Path (Join-Path $dir 'rules*.md')) {
+if (Test-Path -LiteralPath (Join-Path $dir 'skills')) {
+    $commands = (Get-ChildItem -LiteralPath (Join-Path $dir 'skills') -Directory | ForEach-Object { "/$($_.Name)" }) -join ', '
+    "This expansion has a command ($commands): run scripts/install.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) it$(if (Get-ChildItem -LiteralPath $dir -Filter 'rules*.md') { ' together with the rules' }). A new chat sees the change."
+} elseif (Get-ChildItem -LiteralPath $dir -Filter 'rules*.md') {
     "This expansion has rules: run scripts/deploy-instructions.ps1 to $(if ($Action -eq 'enable') { 'add' } else { 'remove' }) them."
 }
 exit 0

@@ -86,7 +86,7 @@ try {
     Install $pb $x
     $j = Read-It $xs; $cx = Read-It (Join-Path $x '.codex\hooks.json')
     Check ($code -eq 0 -and $j.hooks.Stop.Count -eq 2 -and $j.hooks.Stop[1].hooks[0].timeout -eq 77 -and $j.hooks.Stop[0].hooks[0].command -eq 'echo mine' -and $j.hooks.SessionStart.Count -eq 1) 'an update renews a changed hook in place and adds a new one'
-    Check ($cx.hooks.PreToolUse[0].hooks[0].timeout -eq 33 -and -not $cx.hooks.Contains('UserPromptSubmit') -and $out -match '/hooks') 'also in Codex, where a dropped hook goes and the new trust is asked for'
+    Check ($cx.hooks.PreToolUse[0].hooks[0].timeout -eq 33 -and -not $cx.hooks.Contains('UserPromptSubmit') -and $out -match 'RESULT: complete.*type /hooks') 'also in Codex, where a dropped hook goes and the new trust is asked for'
     Check ($j.env.ECC_HOOK_PROFILE -eq 'strict' -and -not $j.Contains('skillListingBudgetFraction')) 'a changed value is renewed, a dropped one removed'
     $once = Text $xs
     Install $pb $x
@@ -109,8 +109,7 @@ try {
     # ---- a setup from before there were records, and a moved clone ----
     $o = New-Home 'old' $own $pb; $os = Join-Path $o '.claude\settings.json'
     foreach ($nm in 'config-backup', 'statusline') { Exp $pb $o enable $nm }
-    $record = Get-ChildItem (Join-Path $o 'agent-config\.deployed') -Recurse -Filter settings.json
-    Check ($record.Count -eq 1) 'the record is in the config folder'
+    $record = Get-Item -LiteralPath (Join-Path $o '.agent-playbook\settings-record.json')
     Remove-Item $record.FullName; $was = Text $os
     Exp $pb $o sync
     Check ((Text $os) -eq $was -and (Test-Path $record.FullName)) 'without a record: nothing changes, what equals the offer is recorded'
@@ -121,21 +120,87 @@ try {
     foreach ($withRecord in $true, $false) {
         if (-not $withRecord) { Remove-Item $record.FullName }
         [IO.File]::WriteAllText($os, [IO.File]::ReadAllText($os).Replace('expansions/config-backup/', 'expansions/backup/'))   # its name of long ago
-        $moved = New-Clone "moved-$withRecord"
+        $moved = New-Clone "moved [$withRecord]"
         Edit (Join-Path $moved 'expansions\config-backup\settings.json') { param($j) $j.hooks.Stop[0].hooks[0].timeout = 61 }
+        $was = Text $os
+        Exp $moved $o sync
+        Check ($code -ne 0 -and $out -match 'this home uses the playbook in' -and (Text $os) -eq $was) 'a second clone does not write into the home of the first'
+        & (Join-Path $moved 'scripts\init-config.ps1') -ConfigDir (Join-Path $o 'agent-config') -TargetHome $o | Out-Null
         Exp $moved $o sync
         $j = Read-It $os; $to = $moved.Replace('\', '/')
-        Check ($code -eq 0 -and $j.hooks.Stop.Count -eq 2 -and "$($j.hooks.Stop[1].hooks[0].command)".Contains("$to/expansions/config-backup/") -and "$($j.statusLine.command)".Contains("$to/") -and (Read-It (Join-Path $o '.codex\hooks.json')).hooks.Stop.Count -eq 1 -and ([IO.File]::ReadAllText((Join-Path $o '.gemini\config\hooks.json')) -match [regex]::Escape("$to/scripts/lib/"))) "a moved clone ($(if ($withRecord) { 'with' } else { 'without' }) a record): each entry follows, none is doubled"
+        Check ($code -eq 0 -and $j.hooks.Stop.Count -eq 2 -and "$($j.hooks.Stop[1].hooks[0].command)".Contains("$to/expansions/config-backup/") -and "$($j.statusLine.command)".Contains("$to/") -and (Read-It (Join-Path $o '.codex\hooks.json')).hooks.Stop.Count -eq 1 -and ([IO.File]::ReadAllText((Join-Path $o '.gemini\config\hooks.json')) -match [regex]::Escape("$to/scripts/lib/"))) "a moved clone ($(if ($withRecord) { 'with' } else { 'without' }) a record, [ ] in its name): each entry follows, none is doubled"
     }
+    $d = New-Home 'deleted' $own $pb; $ds = Join-Path $d '.claude\settings.json'
+    foreach ($nm in 'dispatcher', 'ecc') { Exp $pb $d enable $nm }
+    Remove-Item (Join-Path $d '.agent-playbook\settings-record.json')
+    Edit $ds { param($j) $j.hooks.Remove('PreToolUse'); $j.Remove('enabledPlugins') }; $was = Text $ds
+    Exp $pb $d sync
+    Check ((Text $ds) -eq $was -and $out -match 'left out: hooks\.PreToolUse .*or it is new' -and $out -match 'left out: enabledPlugins\.ecc@ecc') 'deleted under an older playbook: not started again, but named'
+
+    # ---- core without a record: merged by hand, or a new computer ----
+    $m = New-Home 'hand' ([IO.File]::ReadAllText($snippet)) $pb; $ms = Join-Path $m '.claude\settings.json'; $was = Text $ms
+    Exp $pb $m disable core; $first = $out; Exp $pb $m enable core; Exp $pb $m disable core; Exp $pb $m disable core
+    Check ((Text $ms) -eq $was -and $first -match 'count as yours and stay') 'rules merged by hand are the user''s: disable core takes none, also after an enable'
+    Exp $pb $m enable core
+    Remove-Item $ms; Exp $pb $m sync
+    Check ((Read-It $ms).permissions.ask.Count -ge 50 -and $out -notmatch 'left out') 'settings.json is gone: the next sync puts the rules back'
+    [IO.File]::WriteAllText($ms, '{"theme":"dark"}'); Exp $pb $m sync
+    Check ((Read-It $ms).permissions.ask.Count -ge 50 -and (Read-It $ms).theme -eq 'dark') 'it was reset: the same'
+    Exp $pb $m enable lean -Force
+    Check ((Read-It $ms).env.CLAUDE_CODE_SUBAGENT_MODEL -eq 'haiku') 'lean takes the place of an offered value'
+    Exp $pb $m sync; $quiet = $out -match 'nothing to change' -and $out -notmatch 'stays:'
+    Exp $pb $m disable lean
+    Check ($quiet -and (Read-It $ms).env.CLAUDE_CODE_SUBAGENT_MODEL -eq 'sonnet') 'and gives it back'
+
+    # ---- the user's own scripts in folders with our names ----
+    $tools = Join-Path $root 'tools\expansions'; $fork = Join-Path $root 'fork'
+    foreach ($file in "$tools\fast-check\mine.cmd", "$tools\statusline\statusline.js", "$fork\scripts\expansion.ps1", "$fork\expansions\fast-check\stop-check.ps1") { New-Item -ItemType File -Force $file | Out-Null }
+    $t2 = $tools.Replace('\', '/')
+    $w = New-Home 'names' ('{ "statusLine": { "type": "command", "command": "node T/statusline/statusline.js" }, "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "\"T/fast-check/mine.cmd\"" } ] } ], "PreToolUse": [], "Notification": [ null ] } }'.Replace('T/', "$t2/")) $pb
+    $ws = Join-Path $w '.claude\settings.json'; $was = Text $ws
+    Exp $pb $w enable statusline
+    Check ($code -ne 0 -and (Text $ws) -eq $was) 'an own status line in a folder of the same name is not taken over'
+    Exp $pb $w enable fast-check; $on = (Read-It $ws).hooks.Stop.Count; Exp $pb $w disable fast-check
+    Check ($on -eq 2 -and (Text $ws) -eq $was) 'an own hook there stays, and so do empty events that are not ours'
+    Exp $pb $w enable fast-check
+    Edit $ws { param($j) $h2 = $j.hooks.Stop[1].hooks[0]; $h2.command = $h2.command.Replace($pb.Replace('\', '/'), $fork.Replace('\', '/')) }; $was = Text $ws
+    Exp $pb $w sync
+    Check ((Text $ws) -eq $was -and $out -match 'left out: hooks\.Stop') 'a hook the user pointed at their own copy stays there'
 
     # ---- what must not happen ----
+    # a file that cannot be written: all or nothing
+    $l = New-Home 'locked' $own $pb; $ls = Join-Path $l '.claude\settings.json'; $lx = Join-Path $l '.codex\hooks.json'
+    Exp $pb $l enable statusline; [IO.File]::WriteAllText($lx, '{}')
+    $list = Join-Path $l 'agent-config\expansions.txt'; $rf = Join-Path $l '.agent-playbook\settings-record.json'
+    $was = @($ls, $lx, $list, $rf | ForEach-Object { [IO.File]::ReadAllText($_) }) -join '|'
+    foreach ($busy in $lx, $rf, $ls) {
+        $lock = [IO.File]::Open($busy, 'Open', 'Read', 'Read')
+        try { Exp $pb $l enable fast-check } finally { $lock.Dispose() }
+        $now = @($ls, $lx, $list, $rf | ForEach-Object { [IO.File]::ReadAllText($_) }) -join '|'
+        Check ($code -ne 0 -and $out -match 'STOP - ' -and $now -eq $was -and -not (Get-ChildItem $l -Recurse -Force -Filter *.tmp)) "$(Split-Path -Leaf $busy) is busy: a stop, and no file changed"
+    }
+
+    $z = New-Home 'forms' '' $pb; $zs = Join-Path $z '.claude\settings.json'
+    foreach ($bad in '{"permissions":{"ask":"Bash(x)"}}', '{"permissions":{"deny":{"a":1}}}', '[{"a":1}]', '{"env":"x"}') {
+        [IO.File]::WriteAllText($zs, $bad); Exp $pb $z enable core
+        Check ($code -ne 0 -and [IO.File]::ReadAllText($zs) -eq $bad) "a form nobody can merge into is left: $bad"
+    }
+    [IO.File]::WriteAllText($zs, '{"permissions":{"ask":null},"env":{"Count":"","Keys":"k"}}')
+    Exp $pb $z enable core; $j = Read-It $zs
+    Check ($code -eq 0 -and $null -ne $j['permissions']['ask'][0] -and $j['env']['CLAUDE_CODE_SUBAGENT_MODEL'] -eq 'sonnet') 'null instead of a list is an empty list'
+    Exp $pb $z disable core; $j = Read-It $zs
+    Check ($code -eq 0 -and $j['env']['Keys'] -eq 'k' -and $j['env'].Contains('Count') -and -not $j['env'].Contains('CLAUDE_CODE_SUBAGENT_MODEL')) 'an env entry called Count does not lose the others'
+    [IO.File]::WriteAllText($zs, "{ // mine`n `"theme`": `"dark`" }")
+    Exp $pb $z enable core
+    Check ($code -eq 0 -and $out -match 'comments in' -and @(Get-ChildItem (Split-Path $zs) -Filter '*.before-playbook-*' | Where-Object { [IO.File]::ReadAllText($_.FullName) -match '// mine' }).Count -eq 1) 'comments cannot be kept: a copy of the file is'
+
     Edit (Join-Path $pb 'expansions\lean\settings.json') { param($j) $j.permissions = @{ allow = @('Bash(*)') } }
-    $was = Text $os
-    Exp $pb $o enable lean
-    Check ($code -ne 0 -and $out -match 'permissions\.allow' -and (Text $os) -eq $was) 'an expansion that offers an allow rule is refused'
-    [IO.File]::WriteAllText($os, '{ broken')
-    Install $pb $o
-    Check ([IO.File]::ReadAllText($os) -eq '{ broken' -and $out -cmatch 'RESULT: NOT complete' -and $out -match 'settings are not up to date') 'a broken settings.json is left as it is, and the install says so'
+    $was = Text $zs
+    Exp $pb $z enable lean
+    Check ($code -ne 0 -and $out -match 'permissions\.allow' -and (Text $zs) -eq $was) 'an expansion that offers an allow rule is refused'
+    [IO.File]::WriteAllText($zs, '{ broken')
+    Install $pb $z
+    Check ([IO.File]::ReadAllText($zs) -eq '{ broken' -and $code -ne 0 -and $out -cmatch 'RESULT: NOT complete' -and $out -match 'settings are not up to date') 'a broken settings.json is left as it is, and the install says so'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 if ($failures.Count) { "`n$($failures.Count) FAILED"; exit 1 }
 "`nall ok"

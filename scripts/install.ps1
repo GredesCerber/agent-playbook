@@ -137,15 +137,17 @@ $deployOut = @(& (Join-Path $PSScriptRoot 'deploy-instructions.ps1') @deployArgs
 $deployStatus = $LASTEXITCODE
 $deployOut
 
-$settingsStatus = 0
+$settingsStatus = 0; $trust = $null
 if (-not $NoSettings) {
     ""
     "Settings:"
     $on = @(Get-EnabledExpansions $ConfigDir -WithCore)
     if ($on.Count) {
         $syncArgs = @{ Action = 'sync'; TargetHome = $TargetHome; ConfigDir = $ConfigDir; DryRun = $DryRun }
-        & (Join-Path $PSScriptRoot 'expansion.ps1') @syncArgs
+        $syncOut = @(& (Join-Path $PSScriptRoot 'expansion.ps1') @syncArgs)
         $settingsStatus = $LASTEXITCODE
+        $syncOut
+        $trust = $syncOut -match '^Codex runs a new or changed hook only after'
     }
     if ($on -notcontains 'core') {
         "The offered settings of Claude Code are off: it asks before commands that cannot be undone and leaves .env files closed."
@@ -162,5 +164,6 @@ if ($deployOut -cmatch '^starter: SKIPPED') { $left.Add('the starter folder is n
 $next = "Next: do what the STOP and SKIPPED lines above say, then rerun. Use -Force only after the user's own text is in $my (docs/SETUP-FOR-AGENTS.md, step 5)."
 if ($left.Count) { "RESULT: NOT complete - $($left -join '; '). $next" }
 elseif ($DryRun) { 'RESULT: preview only, nothing is installed yet. Rerun without -DryRun.' }
-else { 'RESULT: complete. Open a new chat to use it.' }
+else { "RESULT: complete. Open a new chat to use it.$(if ($trust) { ' One step only the user can do: in Codex type /hooks and trust the changed hook. Until then Codex skips it.' })" }
 if ($deployStatus -ne 0) { exit $deployStatus }
+if ($settingsStatus -ne 0) { exit $settingsStatus }
