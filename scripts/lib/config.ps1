@@ -185,6 +185,12 @@ $renamed = @{ 'backup' = 'config-backup' }
 function Resolve-ExpansionName([string]$Name) {
     if ($renamed.ContainsKey($Name)) { $renamed[$Name] } else { $Name }
 }
+# The folder of an expansion: the user's own in <config>\my\expansions\<name>, else the playbook's. An own one under the name of
+# a playbook one takes its place as a whole, like files in my\agents and my\skills.
+function Get-ExpansionDir([string]$repo, [string]$ConfigDir, [string]$Name) {
+    $own = Join-Path $ConfigDir "my\expansions\$Name"
+    if (Test-Path -LiteralPath $own -PathType Container) { $own } else { Join-Path $repo "expansions\$Name" }
+}
 # The name of an expansion with its earlier ones.
 function Get-ExpansionNames([string]$Name) { $Name; $renamed.Keys | Where-Object { $renamed[$_] -eq $Name } }
 

@@ -8,7 +8,7 @@
 #   skills/<name>/      (a same-named folder in <config>/my/skills/ wins; extra skills there are added)
 #                       -> ~/.claude/skills/<name>/ and ~/.agents/skills/<name>/ (Codex), and
 #                          ~/.gemini/config/skills/<name>/ (Antigravity, only when ~/.gemini exists)
-#   expansions/<switched on>/skills/<name>/ the same way: the command of an expansion comes and goes with it
+#   expansions/<switched on>/skills/<name>/ (also of your own expansions in <config>/my/expansions) the same way: the command of an expansion comes and goes with it
 #   then runs deploy-instructions.ps1 (global CLAUDE.md / AGENTS.md, and the starter folder from my/setup.md or -StarterDir)
 #   and runs expansion.ps1 sync: the settings of everything that is on (the offered settings `core` and the expansions)
 #   are brought to this version; a value the user changed stays. While `core` is off it says how to look at it and take it.
@@ -91,13 +91,13 @@ $skills = [ordered]@{}
 $staged = Join-Path ([IO.Path]::GetTempPath()) "playbook-skills-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 try {
     $ofExpansions = foreach ($exp in Get-EnabledExpansions $ConfigDir) {
-        $from = Join-Path $repo "expansions\$exp\skills"
-        if (-not (Test-Path $from)) { continue }
+        $expDir = Get-ExpansionDir $repo $ConfigDir $exp; $from = Join-Path $expDir 'skills'
+        if (-not (Test-Path -LiteralPath $from)) { continue }
         $to = Join-Path $staged $exp
         New-Item -ItemType Directory -Force $to | Out-Null
-        Copy-Item (Join-Path $from '*') $to -Recurse
+        Get-ChildItem -LiteralPath $from | Copy-Item -Destination $to -Recurse
         foreach ($f in Get-ChildItem $to -Recurse -File -Filter *.md) {
-            [IO.File]::WriteAllText($f.FullName, [IO.File]::ReadAllText($f.FullName).Replace('<EXPANSION>', "$repo/expansions/$exp".Replace('\', '/')), [Text.UTF8Encoding]::new($false))
+            [IO.File]::WriteAllText($f.FullName, [IO.File]::ReadAllText($f.FullName).Replace('<EXPANSION>', $expDir.Replace('\', '/')), [Text.UTF8Encoding]::new($false))
         }
         $to
     }

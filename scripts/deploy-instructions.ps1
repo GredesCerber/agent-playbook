@@ -72,8 +72,8 @@ $expansionText = @{}
 $agents | Where-Object { -not $_.Short } | ForEach-Object { $expansionText[$_.Name] = '' }
 $listFile = Join-Path $ConfigDir 'expansions.txt'
 foreach ($exp in Get-EnabledExpansions $ConfigDir) {
-    $expDir = Join-Path $repo "expansions\$exp"
-    if (-not (Test-Path $expDir)) { "STOP - expansion '$exp' is enabled in $listFile but missing from the playbook. Run scripts/expansion.ps1 disable $exp."; exit 1 }
+    $expDir = Get-ExpansionDir $repo $ConfigDir $exp
+    if (-not (Test-Path -LiteralPath $expDir)) { "STOP - expansion '$exp' is enabled in $listFile but missing from the playbook and from my\expansions. Run scripts/expansion.ps1 disable $exp."; exit 1 }
     foreach ($agent in @($expansionText.Keys)) {
         $parts = @('rules.md', "rules.$agent.md" | ForEach-Object { Get-RulesText (Join-Path $expDir $_) } | Where-Object { $_ })
         if ($parts) { $expansionText[$agent] += "`n`n" + ($parts -join "`n`n") }

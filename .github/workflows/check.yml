@@ -32,6 +32,8 @@ jobs:
         run: ./tests/expansions.ps1
       - name: Updates of the settings leave the user's own alone
         run: ./tests/settings-sync.ps1
+      - name: The user's own expansions
+        run: ./tests/own-expansions.ps1
       - name: All expansions together
         run: ./tests/all-on.ps1
       - name: Update reminder

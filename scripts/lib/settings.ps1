@@ -101,18 +101,19 @@ function New-AgentFile([string]$Path, [string]$Label) {
 }
 
 # ---- whose is a path: the unit at work, in this clone or where the clone was before ----
-# $f.Unit is set for each unit: Names (with earlier names), Files (the scripts it offers), Commands (hooks of the record), HasRecord, Repo.
-function Set-Unit($f, [string]$unit, $wanted, $was, [string]$repoFwd) {
+# $f.Unit is set for each unit: Files (the scripts it offers), Commands (hooks of the record), HasRecord, Places (this clone, and the
+# folder that holds expansions/: the clone or the user's my/).
+function Set-Unit($f, [string]$unit, $wanted, $was, [string[]]$places) {
     $names = @(Get-ExpansionNames $unit | ForEach-Object { [regex]::Escape($_) }) -join '|'
     $texts = @(Get-Canon $wanted) + $(if ($was) { Get-Canon $was['entries'] })
     $commands = @(if ($was) { foreach ($k in Get-Keys $was['entries']) { if ($k -like 'hooks:*') { foreach ($g in @($was['entries'][$k])) { foreach ($h in @($g['hooks'])) { "$($h['command'])" } } } } })
-    $f.Unit = @{ Name = $unit; Repo = $repoFwd; HasRecord = [bool]$was; Commands = $commands
+    $f.Unit = @{ Name = $unit; Places = $places; HasRecord = [bool]$was; Commands = $commands
         Pattern = [regex]"(?i)((?:[A-Z]:|/)/[^`":]*)/(expansions/(?:$names)|scripts/lib)/([^`"/\s\\]+)"
         Files = @($texts | ForEach-Object { [regex]::Matches($_, "/(?:expansions/(?:$names)|scripts/lib)/([^`"/\s\\]+)") } | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique) }
 }
 function Test-OurPlace($u, $m) {
     $place = $m.Groups[1].Value; $file = $m.Groups[3].Value
-    if ($place -ieq $u.Repo) { return $true }
+    if ($u.Places -contains $place) { return $true }
     if ($u.Files -notcontains $file) { return $false }
     if (-not (Test-Path -LiteralPath "$place/$($m.Groups[2].Value)/$file")) { return $true }   # the clone was moved, or the expansion renamed
     # another clone that is still there: without a record it is the one that switched the unit on; with one, the user chose it
@@ -230,8 +231,8 @@ function Remove-Entry($f, $id, $made, [bool]$always) {
 # $was is the record of this unit and file or $null, $on whether the unit was switched on before this run, $legacy whether it has
 # no record for any file, $others what the
 # records of the other units hold for this file, $made the list that belongs to the file. Returns the new record, $null when there is nothing to remember.
-function Merge-Unit($f, [string]$unit, $wanted, $was, [string]$mode, [bool]$on, [bool]$legacy, [bool]$force, $others, $made, [string]$repoFwd) {
-    Set-Unit $f $unit $wanted $was $repoFwd
+function Merge-Unit($f, [string]$unit, $wanted, $was, [string]$mode, [bool]$on, [bool]$legacy, [bool]$force, $others, $made, [string[]]$places) {
+    Set-Unit $f $unit $wanted $was $places
     $old = if ($was) { $was['entries'] } else { New-Map }
     $seen = [Collections.Generic.List[string]]::new()
     if ($was) { foreach ($x in @($was['seen'])) { if ($x) { $seen.Add($x) } } }
