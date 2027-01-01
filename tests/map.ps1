@@ -16,7 +16,7 @@ try {
 
     Run install
     $t = Get-Picture
-    Check ($code -eq 0 -and $t -ccontains 'Antigravity' -and $t -ccontains 'Claude Code' -and $t -ccontains 'Codex' -and $t -cnotcontains 'Pi') 'an install draws the agents that are here'
+    Check ($code -eq 0 -and $t -ccontains 'Antigravity' -and $t -ccontains 'Claude Code' -and $t -ccontains 'Codex' -and $t -cnotcontains 'Pi') 'an install draws the agents that get rules here'
     Check ([IO.File]::ReadAllText($readme) -match 'private' -and [IO.File]::ReadAllText($readme) -match '!\[[^\]]+\]\(setup-map\.svg\)') 'and makes a README with the picture'
     Check ($t -ccontains 'danger: only the rules' -and $t -ccontains 'rules of my own: 2') 'nothing is on: no agent is said to stop; the own rules are counted'
     $was = [IO.File]::ReadAllText($svg); $text = [IO.File]::ReadAllText($readme)
@@ -28,15 +28,25 @@ try {
     Put (Join-Path $cfg 'my\expansions\link\settings.json') '{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "echo 1" } ] } ] } }'
     Put (Join-Path $root '.claude\skills\my-skill\SKILL.md') 'x'; Put (Join-Path $root '.claude\skills\no-skill\notes.md') 'x'
     Put (Join-Path $root '.claude\settings.json') '{ "enabledPlugins": { "tool@shop": true, "gone@shop": false }, "env": { "TOKEN": "SECRET-MARK" } }'
-    Put (Join-Path $cfg 'my\agents\claude\advisor.md') "---`nname: advisor`nmodel: best-one`n---"
+    Put (Join-Path $cfg 'my\agents\claude\advisor.md') "---`nname: advisor`nmodel: shop/best-one`n---`nmodel: not-this"
+    Put (Join-Path $root '.claude\skills\a [x](y)\SKILL.md') 'x'
     foreach ($n in 'guard', 'weekly-report', 'link') { Run expansion @{ Action = 'enable'; Name = $n } }
     Run install @{ Force = $true }
     $t = Get-Picture; $text = [IO.File]::ReadAllText($readme)
-    Check (-not ('guard', 'weekly-report', 'link', 'my-skill', 'tool', 'advisor (claude)', 'best-one' | Where-Object { $t -cnotcontains $_ })) 'add-ons, own add-on, own skill, plugin, own role and its model are in the picture'
+    $lost = @('guard', 'weekly-report', 'link', 'my-skill', 'tool', 'advisor (claude)', 'shop/best-one' | Where-Object { $t -cnotcontains $_ })
+    Check (-not $lost) "add-ons, own add-on, own skill, plugin, own role and its model are in the picture $lost"
     Check ($t -cnotcontains 'gone' -and $t -cnotcontains 'no-skill' -and $t -cnotcontains 'project-handoff') 'not a plugin that is off, a folder that is no skill, or a skill of the playbook'
+    Check (@($t | Where-Object { $_ -ceq 'guard has not run yet' }).Count -eq 2 -and $t -cnotcontains 'stops before danger') 'a guard that never ran (Codex has not been told to trust it) is not said to stop'
+    $gd = Join-Path $root '.agent-playbook\guard'; Put (Join-Path $gd 'last-codex') 'x'; Put (Join-Path $gd 'last-antigravity') 'x'
+    Run map; $t = Get-Picture; $text = [IO.File]::ReadAllText($readme)
     Check (@($t | Where-Object { $_ -ceq 'stops before danger' }).Count -eq 2 -and @($t | Where-Object { $_ -ceq 'danger: only the rules' }).Count -eq 1) 'with guard Antigravity and Codex stop; Claude Code without core does not'
     Check (@($t | Where-Object { $_ -ceq 'weekly-report' }).Count -eq 2 -and @($t | Where-Object { $_ -ceq 'link' }).Count -eq 2) 'what runs by itself is named there as well'
-    Check ($text -match '\| guard \| stops dangerous commands' -and $text.Contains('| **link** | A link \| <b>& more</b> |')) 'the list says what each one does'
+    Check ($text -match '\| guard \| stops dangerous commands' -and $text.Contains('| **link** | A link \| &lt;b>& more&lt;/b> |') -and $text.Contains('a \[x\](y)')) 'the list says what each one does, a name is no Markdown'
+    Put (Join-Path $gd 'off') ''; Run map
+    Check ((Get-Picture) -cnotcontains 'stops before danger') 'guard switched off for a moment: nobody is said to stop'
+    Remove-Item (Join-Path $gd 'off'); Put (Join-Path $root '.codex\config.toml') ''; Run map
+    Check ((Get-Picture) -ccontains 'Codex' -and (Get-Picture) -cnotcontains 'Claude Code') 'an agent that was never started here is not drawn'
+    Remove-Item (Join-Path $root '.codex\config.toml')
     Check (($text + [IO.File]::ReadAllText($svg)) -cnotmatch 'SECRET-MARK|TOKEN' -and ($text + [IO.File]::ReadAllText($svg)) -notmatch [regex]::Escape($root)) 'no settings values and no paths'
     $inside = @(([xml][IO.File]::ReadAllText($svg)).GetElementsByTagName('text') | Where-Object { [double]$_.x + $_.InnerText.Length * [double]$_.'font-size' * 0.6 -gt 950 })
     Check (-not $inside.Count) "no text runs out of the picture $($inside.InnerText)"
@@ -45,6 +55,18 @@ try {
     Put $readme "# Mine`r`n`r`nmy words`r`n"
     Run map
     Check ([IO.File]::ReadAllText($readme) -ceq "# Mine`r`n`r`nmy words`r`n" -and $out -match '<!-- setup-map -->') 'a README without the marks is left alone, and it says how to show the map'
+    $tricky = "# Mine`n`nThe map goes to <!-- setup-map -->.`n`nIMPORTANT`n`n<!-- setup-map -->`nold`n<!-- /setup-map -->`nend`n"
+    Put $readme $tricky; Run map
+    Check ([IO.File]::ReadAllText($readme) -match '(?s)goes to <!-- setup-map -->\..*IMPORTANT.*setup-map\.svg.*end' -and [IO.File]::ReadAllText($readme) -notmatch "`nold`n") 'a mark mentioned in a sentence is no mark: the text after it stays'
+    $twice = "<!-- setup-map -->`nA`n<!-- /setup-map -->`nB`n<!-- setup-map -->`nC`n<!-- /setup-map -->`n"; Put $readme $twice; Run map
+    Check ([IO.File]::ReadAllText($readme) -ceq $twice) 'two pairs: the file is left alone'
+    Put $readme "a`r`n<!-- setup-map -->`r`n<!-- /setup-map -->`r`nb`r`n"; Run map
+    Check ([IO.File]::ReadAllText($readme) -match 'setup-map\.svg' -and [IO.File]::ReadAllText($readme) -notmatch "[^`r]`n") 'the line ends of the file stay'
+    $bytes = [byte[]](0xCF, 0xF0, 0xE8, 10) + [Text.Encoding]::ASCII.GetBytes("<!-- setup-map -->`n<!-- /setup-map -->`n"); [IO.File]::WriteAllBytes($readme, $bytes); Run map
+    Check (($bytes -join ',') -eq ([IO.File]::ReadAllBytes($readme) -join ',') -and $out -match 'UTF-8') 'a README in another encoding is left alone'
+    $before = [IO.File]::ReadAllText($svg); $trial = Join-Path $root 'trial home'; New-Item -ItemType Directory -Force $trial | Out-Null
+    $null = & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $trial -ConfigDir $cfg *>&1
+    Check ([IO.File]::ReadAllText($svg) -ceq $before) 'a trial in another home does not redraw it'
     Put $readme "# Mine`n`nbefore`n`n<!-- setup-map -->`n<!-- /setup-map -->`n`nafter $1 `$1`n"
     Run map @{ DryRun = $true }
     Check ($out -match 'would renew README\.md' -and [IO.File]::ReadAllText($readme) -notmatch 'setup-map\.svg') '-DryRun writes nothing'

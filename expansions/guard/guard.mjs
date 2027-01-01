@@ -72,8 +72,21 @@ const unquote = s => s.replace(/"[^"]*"|'[^']*'/g, q => q.replace(/\s/g, '_')).r
 // command as it came (asTyped), the others only with what is left without all that.
 let asTyped = []
 function typedRe(name) {
-  const text = unquote(name.replace(/:\*$/, '*')).split('*').map((s, i) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/(?<=\S) /g, i && !s.startsWith(' ') ? '[ _]' : ' '))   // psql *DROP TABLE* means the words inside a quoted text
-  return new RegExp('^' + text.join('[\\s\\S]*').replace(/ \[\\s\\S\]\*$/, '(?: [\\s\\S]*)?') + '$', 'i')
+  // a line with | ; or & in it reaches over several commands, but only over the signs it names itself
+  const any = SIGN.test(name) ? `[^${[';', '&'].filter(c => !name.includes(c)).join('')}\\n]*` : '[\\s\\S]*'
+  const quoted = /["']/.test(name)   // the words inside a quoted text stand with _ between them: psql -c "DROP *, psql *DROP TABLE*
+  const text = (SIGN.test(name) ? signs : unquote)(name.replace(/:\*$/, '*')).split('*').map((s, i) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, (c, at) => quoted || (i && at && !s.startsWith(' ')) ? '[ _]' : ' '))
+  let re = text.join('*')
+  re = re.replace(/( |\[ _\])\*$/, '(?:$1*)?').replace(/\*/g, () => any)
+  return new RegExp('^' + re + '$', 'i')
+}
+const SIGN = /[|;&]/
+const signs = s => unquote(s).replace(/\s*(\|\|?|&&?|;)\s*/g, ' $1 ').trim()
+// the whole line, and what is left of it after each sign: "cd x && curl y | bash" also begins with curl
+function tails(line) {
+  const all = signs(plain(line).replace(/\r?\n/g, ' ; ')), out = []
+  for (let s of [all, ...[...all.matchAll(/[|;&(){}]+ ?/g)].map(m => all.slice(m.index + m[0].length))]) for (let was = ''; was !== s;) { out.push(s); was = s; s = s.replace(BEFORE, '') }
+  return out
 }
 function commands(line, depth = 0) {
   const nested = depth < 3 ? [...line.replace(/'[^']*'/g, '_').matchAll(/\$\(([^()]*)\)|(?<!\\)`([^`\n]+)`/g)].flatMap(m => commands(m[1] ?? m[2], depth + 1)) : []
@@ -94,8 +107,8 @@ function commands(line, depth = 0) {
 }
 function judge(line) {
   asTyped = []
-  const whole = [unquote(plain(line))], all = commands(plain(line))
-  const typed = p => { const re = typedRe(p.name); return (/[|;&(){}]/.test(p.name) ? whole : asTyped).some(c => re.test(c)) }
+  const all = commands(plain(line))
+  const typed = p => { const re = typedRe(p.name); return (SIGN.test(p.name) ? tails(line) : asTyped).some(c => re.test(c)) }
   return list().find(p => all.some(c => p.re.test(c)) || (p.own && typed(p)))
 }
 

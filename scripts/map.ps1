@@ -14,6 +14,10 @@ $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\agents.ps1')
 . (Join-Path $PSScriptRoot 'lib\settings.ps1')
 try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
+# a trial in another home draws nothing into the config folder that is in use
+$pointer = Get-PointerPath $TargetHome
+$isIts = if (Test-Path -LiteralPath $pointer) { try { (Get-FullPath (Resolve-ConfigDir '' $TargetHome)) -ieq (Get-FullPath $ConfigDir) } catch { $false } } else { Test-Inside $ConfigDir $TargetHome }
+if (-not $isIts) { "setup map: left alone ($ConfigDir is not the config folder of $TargetHome)"; exit 0 }
 $my = Join-Path $ConfigDir 'my'
 function Read-Text([string]$file) { if (Test-Path -LiteralPath $file -PathType Leaf) { [IO.File]::ReadAllText($file) } else { '' } }
 function Get-Names([string]$dir) { if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Directory | Where-Object { (Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md')) -and "$($_.LinkTarget)" -notmatch '[\\/]plugins[\\/]' } | ForEach-Object Name } }   # a link into a plugin is the plugin's
@@ -22,12 +26,12 @@ function Get-Names([string]$dir) { if (Test-Path -LiteralPath $dir) { Get-ChildI
 $setup = Read-Text (Join-Path $my 'setup.md')
 $ru = $setup -match '(?im)^.*\bLanguage\b.*(Russian|русск)'
 $w = if ($ru) { @{
-    Head = 'МОЯ СБОРКА'; Title = 'Из чего собраны мои агенты'; Role = @{ advisor = 'советник'; reader = 'читатель'; scout = 'разведчик' }; Same = 'как в чате'; Stop = 'спросит перед опасным'; NoRoles = 'без помощников'; NoStop = 'опасное: только правила'; LocalStop = 'спрашивает каждый раз'
+    Head = 'МОЯ СБОРКА'; Title = 'Из чего собраны мои агенты'; Role = @{ advisor = 'советник'; reader = 'читатель'; scout = 'разведчик' }; Same = 'как в чате'; Stop = 'спросит перед опасным'; NotSeen = 'guard ещё не запускался'; NoRoles = 'без помощников'; NoStop = 'опасное: только правила'; LocalStop = 'спрашивает каждый раз'
     Core = 'ОСНОВА'; CoreText = 'playbook: правила для всех, помощники, заметки проектов'; Add = 'ДОПОЛНЕНИЯ'; Off = 'выключены'; Own = 'МОЁ'; OwnRules = 'своих правил'; Plugins = 'плагины'; Skills = 'навыки'; AddOns = 'дополнения'; Instead = 'свои роли'; Kinds = @('защита', 'качество', 'чаты', 'модели', 'порядок', 'другое')
     Auto = 'РАБОТАЕТ САМО'; Start = 'чат открылся'; Before = 'перед командой'; After = 'после ответа'; Week = 'раз в неделю'; Nothing = 'ничего'; Settings = 'настройки основы'; None = 'пока ничего своего'
     What = 'Что делают включённые дополнения'; Mine = 'Моё подробно'; Made = 'Рисунок и списки обновляет playbook (`scripts/map.ps1`), править их руками не нужно.'; Name = 'Дополнение'; Does = 'Что делает'; Private = 'Моя личная настройка агентов поверх [agent-playbook](https://github.com/GredesCerber/agent-playbook). Папка закрытая: в ней правила, проекты и заметки.'; Readme = 'README.ru.md'
 } } else { @{
-    Head = 'MY SETUP'; Title = 'What my agents are made of'; Role = @{ advisor = 'adviser'; reader = 'reader'; scout = 'scout' }; Same = 'as in the chat'; Stop = 'stops before danger'; NoRoles = 'no helpers'; NoStop = 'danger: only the rules'; LocalStop = 'asks every time'
+    Head = 'MY SETUP'; Title = 'What my agents are made of'; Role = @{ advisor = 'adviser'; reader = 'reader'; scout = 'scout' }; Same = 'as in the chat'; Stop = 'stops before danger'; NotSeen = 'guard has not run yet'; NoRoles = 'no helpers'; NoStop = 'danger: only the rules'; LocalStop = 'asks every time'
     Core = 'CORE'; CoreText = 'playbook: rules for all, helpers, project notes'; Add = 'ADD-ONS'; Off = 'off'; Own = 'MINE'; OwnRules = 'rules of my own'; Plugins = 'plugins'; Skills = 'skills'; AddOns = 'add-ons'; Instead = 'own roles'; Kinds = @('safety', 'quality', 'chats', 'models', 'order', 'other')
     Auto = 'RUNS BY ITSELF'; Start = 'a chat opens'; Before = 'before a command'; After = 'after an answer'; Week = 'once a week'; Nothing = 'nothing'; Settings = 'core settings'; None = 'nothing of my own yet'
     What = 'What the add-ons that are on do'; Mine = 'Mine in detail'; Made = 'The playbook keeps the picture and the lists up to date (`scripts/map.ps1`); do not edit them by hand.'; Name = 'Add-on'; Does = 'What it does'; Private = 'My private setup for coding agents on top of [agent-playbook](https://github.com/GredesCerber/agent-playbook). Keep this folder private: it holds rules, projects and notes.'; Readme = 'README.md'
@@ -45,19 +49,25 @@ $on = @($enabled | Where-Object { $_ -ne 'core' -and $theirs -contains $_ -and $
 $off = @($theirs | Where-Object { $enabled -notcontains $_ } | Sort-Object)
 $ownOn = @($ownAll | Where-Object { $enabled -contains $_ } | Sort-Object)
 
-$agents = foreach ($a in @(Get-PlaybookAgents) + @(Get-OtherAgents $setup $TargetHome | Where-Object { -not $_.Problem })) {
+# the rules of these two are always written; an agent that was never started here is left out, unless that leaves none
+$used = @{ claude = '.claude.json', '.claude\projects'; codex = '.codex\config.toml', '.codex\auth.json' }
+$seen = @($used.Keys | Where-Object { $used[$_] | Where-Object { Test-Path -LiteralPath (Join-Path $TargetHome $_) } })
+$guardDir = Join-Path $TargetHome '.agent-playbook\guard'
+function Get-AgentName([string]$path) { $parts = $path -split '[\\/]'; $dot = $parts | Where-Object { $_ -match '^\.\w' } | Select-Object -First 1; if ($dot) { $dot.TrimStart('.') } else { [IO.Path]::GetFileNameWithoutExtension($path) } }
+$agents = foreach ($a in @(Get-PlaybookAgents | Where-Object { -not $seen.Count -or -not $used[$_.Name] -or $seen -contains $_.Name }) + @(Get-OtherAgents $setup $TargetHome | Where-Object { -not $_.Problem })) {
     $text = Read-Text ([IO.Path]::Combine($TargetHome, $a.Rules))
     if (-not $text.StartsWith('<!-- GENERATED by agent-playbook')) { continue }
     $roleDir = @{ claude = '.claude\agents'; codex = '.codex\agents'; antigravity = '.gemini\config\agents' }[$a.Name]
     $roles = @(foreach ($n in 'advisor', 'reader', 'scout') {
         $file = if ($roleDir) { Get-ChildItem -Path (Join-Path $TargetHome $roleDir) -Filter "$n.*" -ErrorAction SilentlyContinue | Where-Object Extension -in '.md', '.toml' | Select-Object -First 1 }
-        if ($file) { [pscustomobject]@{ Name = $w.Role[$n]; Model = if ((Read-Text $file.FullName) -match '(?m)^model\s*[:=]\s*"?([\w.:\[\]-]+)' -and $Matches[1] -ne 'inherit') { $Matches[1] } else { $w.Same } } }
+        if ($file) { [pscustomobject]@{ Name = $w.Role[$n]; Model = if (((Read-Text $file.FullName) -split '(?m)^---\s*$|"""' | Where-Object { $_.Trim() } | Select-Object -First 1) -match '(?m)^model\s*[:=]\s*["'']?([^\s"''#]+)' -and $Matches[1] -ne 'inherit') { $Matches[1] } else { $w.Same } } }
     })
-    $stop = switch ($a.Name) { 'claude' { $enabled -contains 'core' } 'local' { $null } 'other' { $false } default { $enabled -contains 'guard' } }
+    $stop = switch ($a.Name) { 'claude' { $enabled -contains 'core' } 'local' { $null } 'other' { $false } default { $enabled -contains 'guard' -and -not (Test-Path -LiteralPath (Join-Path $guardDir 'off')) } }
+    $waits = $stop -and $a.Name -in 'codex', 'antigravity' -and -not (Test-Path -LiteralPath (Join-Path $guardDir "last-$($a.Name)"))   # Codex: until the user has trusted the hook
     [pscustomobject]@{
-        Name = switch ($a.Name) { 'local' { 'Pi' } 'other' { (Split-Path -Leaf (Split-Path -Parent $a.Rules)).TrimStart('.') } default { $a.Title } }
+        Name = switch ($a.Name) { 'local' { 'Pi' } 'other' { Get-AgentName $a.Rules.Replace($TargetHome, '') } default { $a.Title } }
         Roles = $roles
-        Stop = if ($null -eq $stop) { $w.LocalStop } elseif ($stop) { $w.Stop } else { $w.NoStop }; Stops = $stop -ne $false
+        Stop = if ($null -eq $stop) { $w.LocalStop } elseif ($waits) { $w.NotSeen } elseif ($stop) { $w.Stop } else { $w.NoStop }; Stops = $stop -ne $false -and -not $waits
     }
 }
 $agents = @($agents | Sort-Object { $_.Name })
@@ -90,7 +100,8 @@ function Esc([string]$t) { [Security.SecurityElement]::Escape($t) }
 function Out([string]$t) { $null = $svg.Append($t) }
 function Text($x, $yy, [string]$t, $size = 18, $fill = '#b4b4b4', $more = '') { Out "<text x=`"$x`" y=`"$yy`" font-size=`"$size`" fill=`"$fill`"$more>$(Esc $t)</text>" }
 function Box($x, $yy, $bw, $bh, $stroke = '#3a3a3a', $more = '') { Out "<rect x=`"$x`" y=`"$yy`" width=`"$bw`" height=`"$bh`" rx=`"6`" fill=`"#0a0a0a`" stroke=`"$stroke`" stroke-width=`"2`"$more/>" }
-function Cut([string]$t, [int]$max) { if ($t.Length -le $max) { $t } else { $t.Substring(0, $max - 1) + '…' } }
+function Cut([string]$t, [int]$max) { if ($t.Length -le $max) { return $t }; $n = $max - 1; if ([char]::IsHighSurrogate($t[$n - 1])) { $n-- }; $t.Substring(0, $n) + '…' }
+function Format-Name([string]$t) { $t -replace '([\[\]|*`])', '\$1' -replace '<', '&lt;' }
 # names in frames, as many lines as they need; returns the next free line
 function Chips([string[]]$names, $x, $yy, $right, [string]$kind) {
     $cx = $x
@@ -159,23 +170,32 @@ $picture = "<svg xmlns=`"http://www.w3.org/2000/svg`" viewBox=`"0 0 960 $y`" rol
 # ---- the same as text, for a screen reader, a search and an agent ----
 $about = @{}
 foreach ($m in [regex]::Matches((Read-Text (Join-Path $repo $w.Readme)), '(?m)^\| \[([a-z0-9-]+)\]\(expansions/[^)]*\) \| (.+?) \|\r?$')) { $about[$m.Groups[1].Value] = $m.Groups[2].Value }
-function Get-Title([string]$n) { ("$(Get-Content -LiteralPath (Join-Path $ownRoot "$n\README.md") -TotalCount 1 -ErrorAction SilentlyContinue)" -replace '^#\s*', '').Replace('|', '\|') }
+function Get-Title([string]$n) { ("$(Get-Content -LiteralPath (Join-Path $ownRoot "$n\README.md") -TotalCount 1 -ErrorAction SilentlyContinue)" -replace '^#\s*', '') }
 $lines = @('<!-- setup-map -->', "![$($alt.Replace('[', '(').Replace(']', ')'))](setup-map.svg)", '', '<details>', "<summary><b>$($w.What)</b></summary>", '', "| $($w.Name) | $($w.Does) |", '|---|---|') +
-    @($on | ForEach-Object { "| $_ | $($about[$_]) |" }) + @($ownOn | ForEach-Object { "| **$_** | $(Get-Title $_) |" }) + @('', '</details>', '')
-$mine = @(if ($ownOn) { "- **$($w.AddOns):** $($ownOn -join ', ')" }; if ($instead) { "- **$($w.Instead):** $($instead -join ', ')" }; if ($skills) { "- **$($w.Skills):** $($skills -join ', ')" }; if ($plugins) { "- **$($w.Plugins):** $($plugins -join ', ')" }; if ($rules) { "- **$($w.OwnRules):** $rules" })
+    @($on | ForEach-Object { "| $_ | $($about[$_]) |" }) + @($ownOn | ForEach-Object { "| **$_** | $(Format-Name (Get-Title $_)) |" }) + @('', '</details>', '')
+$mine = @(if ($ownOn) { "- **$($w.AddOns):** $($ownOn -join ', ')" }; if ($instead) { "- **$($w.Instead):** $($instead -join ', ')" }; if ($skills) { "- **$($w.Skills):** $(($skills | ForEach-Object { Format-Name $_ }) -join ', ')" }; if ($plugins) { "- **$($w.Plugins):** $(($plugins | ForEach-Object { Format-Name $_ }) -join ', ')" }; if ($rules) { "- **$($w.OwnRules):** $rules" })
 if ($mine) { $lines += @('<details>', "<summary><b>$($w.Mine)</b></summary>", '') + $mine + @('', '</details>', '') }
 $block = ($lines + @("<sub>$($w.Made)</sub>", '<!-- /setup-map -->')) -join "`n"
 
 # ---- write what changed ----
-$readme = Join-Path $ConfigDir 'README.md'; $old = Read-Text $readme
-$marks = [regex]'(?s)<!-- setup-map -->.*?<!-- /setup-map -->'
-$new = if (-not $old.Trim()) { "# agent-config`n`n$($w.Private)`n`n$block`n" } elseif ($marks.IsMatch($old)) { $marks.Replace($old.Replace("`r`n", "`n"), { param($m) $block }, 1) } else { $old }
+# Only a pair of marks that stands once, each alone on its line, is ours to fill; anything else is the user's text. A file that is
+# not UTF-8 is left alone, its letters would be lost.
+$readme = Join-Path $ConfigDir 'README.md'; $old = ''; $unread = $false
+if (Test-Path -LiteralPath $readme) { try { $old = [Text.UTF8Encoding]::new($false, $true).GetString([IO.File]::ReadAllBytes($readme)) } catch { $unread = $true } }
+$from = [regex]::Matches($old, '(?m)^<!-- setup-map -->[ \t]*\r?$'); $to = [regex]::Matches($old, '(?m)^<!-- /setup-map -->[ \t]*\r?$')
+$ours = $from.Count -eq 1 -and $to.Count -eq 1 -and $from[0].Index -lt $to[0].Index
+$new = if ($unread) { $null } elseif (-not $old.Trim()) { "# agent-config`n`n$($w.Private)`n`n$block`n" } elseif ($ours) {
+    $end = $to[0].Index + $to[0].Value.TrimEnd("`r").Length
+    $old.Substring(0, $from[0].Index) + $(if ($old.Contains("`r`n")) { $block.Replace("`n", "`r`n") } else { $block }) + $old.Substring($end)
+} else { $old }
 $changed = @()
 foreach ($f in @{ Path = (Join-Path $ConfigDir 'setup-map.svg'); Text = $picture }, @{ Path = $readme; Text = $new }) {
+    if ($null -eq $f.Text) { continue }
     if ((Read-Text $f.Path).Replace("`r`n", "`n") -ceq $f.Text.Replace("`r`n", "`n")) { continue }
     $changed += Split-Path -Leaf $f.Path
     if (-not $DryRun) { [IO.File]::WriteAllText($f.Path, $f.Text, [Text.UTF8Encoding]::new($false)) }
 }
 "setup map: $(if (-not $changed) { 'up to date' } elseif ($DryRun) { "would renew $($changed -join ', ')" } else { "renewed $($changed -join ', ')" }) ($ConfigDir)"
-if ($old.Trim() -and -not $marks.IsMatch($old)) { '  to show it in your README.md, put these two lines where it should stand: <!-- setup-map --> and <!-- /setup-map -->' }
+if ($unread) { '  README.md is not saved as UTF-8, so it is left alone' }
+elseif ($old.Trim() -and -not $ours) { '  to show it in your README.md, put these two lines in it, once, each alone on its line: <!-- setup-map --> and <!-- /setup-map -->' }
 exit 0
