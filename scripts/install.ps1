@@ -29,7 +29,8 @@ $my = Join-Path $ConfigDir 'my'
 
 # nothing is written for a home that uses another clone (restore.ps1 has moved it over by now)
 $inUse = Get-OtherClone $repo $TargetHome
-if ($inUse -and -not $DryRun) { "STOP - this home uses the playbook in $inUse. Run the install there, or move over to this clone first: pwsh -File scripts/init-config.ps1 -ConfigDir `"$ConfigDir`""; exit 1 }
+if ($inUse -and $DryRun) { "note: this home uses the playbook in $inUse. The install itself would stop here." }
+elseif ($inUse) { "STOP - this home uses the playbook in $inUse. Run the install there, or move over to this clone first: pwsh -File scripts/init-config.ps1 -ConfigDir `"$ConfigDir`""; exit 1 }
 
 # Records of what this script installed (target path -> hash), in the config folder. A target that
 # still matches its record is ours and is updated freely: a changed playbook file, an edited or
@@ -147,7 +148,8 @@ if (-not $DryRun -and (Test-Path -LiteralPath $pointer)) {
     try { $ptr = Get-Content -LiteralPath $pointer -Raw | ConvertFrom-Json -AsHashtable } catch { $ptr = $null }
     if ($ptr -is [Collections.IDictionary] -and $ptr['playbookDir'] -ine (Get-FullPath $repo)) {
         $ptr['playbookDir'] = Get-FullPath $repo
-        [IO.File]::WriteAllText($pointer, ($ptr | ConvertTo-Json), [Text.UTF8Encoding]::new($false)); "pointer: $pointer now names this clone"
+        try { [IO.File]::WriteAllText($pointer, ($ptr | ConvertTo-Json), [Text.UTF8Encoding]::new($false)); "pointer: $pointer now names this clone" }
+        catch { "note: $pointer still names the old place of the clone: $($_.Exception.Message)" }
     }
 }
 $settingsStatus = 0; $trust = $null

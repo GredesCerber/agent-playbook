@@ -128,7 +128,8 @@ try {
             }
             $f.Removed.Clear()
         }
-        if ($unitRec.Count) { $records[$unit] = $unitRec } else { $records.Remove($unit) }
+        # also an empty one: an agent that comes to this computer later is then new, not one the user cleared
+        if ($unitRec.Count -or $Action -eq 'enable' -or (-not $legacy -and $Action -eq 'sync')) { $records[$unit] = $unitRec } else { $records.Remove($unit) }
     }
     $records.Remove('~made'); $keep = New-Map
     foreach ($t in $targets) { if ($made[$t.Id].Count) { $keep[$t.Id] = @($made[$t.Id] | Select-Object -Unique) } }

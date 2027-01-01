@@ -149,11 +149,23 @@ try {
     Install $pb $c
     Check ($code -eq 0 -and (Read-It (Join-Path $c '.codex\hooks.json')).hooks.Stop.Count -eq 2 -and $out -match 'type /hooks') 'an agent installed later gets the hooks with the next install'
 
+    $g = New-Home 'later2' $own $pb; Remove-Item (Join-Path $g '.codex'), (Join-Path $g '.gemini') -Recurse
+    Exp $pb $g enable guard
+    New-Item -ItemType Directory (Join-Path $g '.codex') | Out-Null; [IO.File]::WriteAllText((Join-Path $g '.codex\hooks.json'), $own)
+    Exp $pb $g sync
+    Check ((Read-It (Join-Path $g '.codex\hooks.json')).hooks.Contains('PreToolUse')) 'also when no agent it works for was there at first'
+    Exp $pb $g disable guard
+    Check ((Text (Join-Path $g '.codex\hooks.json')) -eq (ConvertTo-Json -InputObject ($own | ConvertFrom-Json -AsHashtable) -Depth 50 -Compress)) 'and off again'
+
     # the pointer: a drive that is gone, a text that is not JSON, a renamed clone
     $ptr = Join-Path $c '.agent-playbook\config.json'; $ptrWas = [IO.File]::ReadAllText($ptr)
     [IO.File]::WriteAllText($ptr, (@{ playbookDir = 'Q:\gone\agent-playbook'; configDir = (Join-Path $c 'agent-config') } | ConvertTo-Json))
     Install $pb $c
     Check ($code -eq 0 -and $out -cmatch 'RESULT: complete' -and (Read-It $ptr).playbookDir -eq $pb) 'the clone came from a drive that is gone: the install works and the pointer follows'
+    [IO.File]::WriteAllText($ptr, [IO.File]::ReadAllText($ptr).Replace('playbook"', 'gone"')); (Get-Item $ptr).IsReadOnly = $true
+    Install $pb $c; (Get-Item $ptr).IsReadOnly = $false
+    Check ($code -eq 0 -and $out -match 'still names the old place' -and $out -cmatch 'RESULT: complete') 'a pointer that cannot be written is a note'
+    Install $pb $c
     $second = New-Clone 'second'; $rules = [IO.File]::ReadAllText((Join-Path $c '.claude\CLAUDE.md'))
     Install $second $c
     Check ($code -ne 0 -and $out -match 'STOP - this home uses the playbook in' -and [IO.File]::ReadAllText((Join-Path $c '.claude\CLAUDE.md')) -ceq $rules) 'an install from a second clone stops before it writes anything'
