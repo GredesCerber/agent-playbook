@@ -6,6 +6,7 @@
 #                                                       of the playbook; install.ps1 runs it
 # <name> is an expansion, or `core`: the settings every user is offered (examples/settings.snippet.json: questions
 # before commands that cannot be undone, .env files closed, the model of subagents).
+# Your own expansions live in <config>/my/expansions/<name>/, in the same form; docs/REFERENCE.md, "Your own add-on".
 # An expansion folder may hold:
 #   settings.json - what goes into ~/.claude/settings.json; "<EXPANSION>" is replaced with the folder's full path
 #                   (forward slashes). Hooks go next to the user's own; env, enabledPlugins and extraKnownMarketplaces are
@@ -40,7 +41,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\settings.ps1')
 try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 $utf8 = [Text.UTF8Encoding]::new($false)
-$expRoot = Join-Path $repo 'expansions'
+$expRoot = Join-Path $repo 'expansions'; $ownRoot = Join-Path $ConfigDir 'my\expansions'
+function Get-Dir([string]$n) { Get-ExpansionDir $repo $ConfigDir $n }
 $listFile = Join-Path $ConfigDir 'expansions.txt'
 $coreFile = Join-Path $repo 'examples\settings.snippet.json'
 
@@ -50,27 +52,31 @@ function Get-ListText([string[]]$names) { "# Enabled agent-playbook expansions, 
 if ($Action -eq 'list') {
     $enabled = Get-Enabled
     '{0} {1,-22} {2}' -f $(if ($enabled -contains 'core') { '[on] ' } else { '[off]' }), 'core', 'The offered settings of Claude Code (not an add-on): it asks before commands that cannot be undone and leaves .env files closed'
-    Get-ChildItem -LiteralPath $expRoot -Directory | ForEach-Object {
-        $title = (Get-Content -LiteralPath (Join-Path $_.FullName 'README.md') -TotalCount 1) -replace '^#\s*(Expansion:\s*)?', ''
-        '{0} {1,-22} {2}' -f $(if ($enabled -contains $_.Name) { '[on] ' } else { '[off]' }), $_.Name, $title
+    $theirs = @(Get-ChildItem -LiteralPath $expRoot -Directory)
+    $own = @(if (Test-Path -LiteralPath $ownRoot) { Get-ChildItem -LiteralPath $ownRoot -Directory })
+    foreach ($d in @($theirs | Where-Object { $own.Name -notcontains $_.Name }) + $own) {
+        $readme = Join-Path $d.FullName 'README.md'; $text = if (Test-Path -LiteralPath $readme) { Get-Content -LiteralPath $readme -TotalCount 10 }
+        $title = "$($text | Select-Object -First 1)" -replace '^#\s*(Expansion:\s*)?', ''
+        if ($own -contains $d) { $title = "(yours$(if ($theirs.Name -contains $d.Name) { ', in place of the one in the playbook' })) $title" }
+        '{0} {1,-22} {2}' -f $(if ($enabled -contains $d.Name) { '[on] ' } else { '[off]' }), $d.Name, $title
         # what the user gets and pays, who it is for, and which fact to check on this computer before offering it
-        Get-Content -LiteralPath (Join-Path $_.FullName 'README.md') -TotalCount 10 | Where-Object { $_ -match '^\*\*(Gives you|Who needs this|Check first):\*\*' } | ForEach-Object { "        $($_ -replace '\*\*', '')" }
+        $text | Where-Object { $_ -match '^\*\*(Gives you|Who needs this|Check first):\*\*' } | ForEach-Object { "        $($_ -replace '\*\*', '')" }
     }
-    foreach ($n in $enabled) { if ($n -ne 'core' -and -not (Test-Path -LiteralPath (Join-Path $expRoot $n))) { "[on]  $n (MISSING: no such expansion in this playbook)" } }
+    foreach ($n in $enabled) { if ($n -ne 'core' -and -not (Test-Path -LiteralPath (Get-Dir $n))) { "[on]  $n (MISSING: no such expansion in this playbook or in my/expansions)" } }
     exit 0
 }
 
 $enabled = Get-Enabled
 if ($Action -eq 'sync') {
     if ($Name) { 'STOP - sync takes no name: it goes through everything that is on.'; exit 1 }
-    $units = @(@($enabled | Where-Object { $_ -eq 'core' }) + @($enabled | Where-Object { $_ -ne 'core' -and (Test-Path -LiteralPath (Join-Path $expRoot $_)) }))
+    $units = @(@($enabled | Where-Object { $_ -eq 'core' }) + @($enabled | Where-Object { $_ -ne 'core' -and (Test-Path -LiteralPath (Get-Dir $_)) }))
 } else {
     if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9-]*$') { "STOP - name an expansion (see: expansion.ps1 list)."; exit 1 }
     # Renamed expansions: the old name still works, and the enabled list is moved to the new one.
     $resolved = Resolve-ExpansionName $Name
     if ($resolved -ne $Name) { "note: '$Name' is now '$resolved'"; $Name = $resolved }
     # taken out of the playbook while the user had it on: disable still takes its entries away, and no later deploy stops on it
-    if ($Name -ne 'core' -and -not (Test-Path -LiteralPath (Join-Path $expRoot $Name)) -and -not ($Action -eq 'disable' -and $enabled -contains $Name)) { "STOP - no expansion '$Name' in $expRoot."; exit 1 }
+    if ($Name -ne 'core' -and -not (Test-Path -LiteralPath (Get-Dir $Name)) -and -not ($Action -eq 'disable' -and $enabled -contains $Name)) { "STOP - no expansion '$Name' in $expRoot or $ownRoot."; exit 1 }
     $units = @($Name)
 }
 
@@ -93,8 +99,9 @@ try {
         if ($records['~made'] -and (Test-Path -LiteralPath $t.File)) { foreach ($m in @($records['~made'][$t.Id])) { if ($m) { $made[$t.Id].Add($m) } } }
     }
     foreach ($unit in $units) {
-        $dir = Join-Path $expRoot $unit
+        $dir = Get-Dir $unit
         $dirFwd = (Get-FullPath $dir) -replace '\\', '/'
+        $places = @($repoFwd, ($dirFwd -replace '/expansions/[^/]+$', ''))
         $legacy = -not $records.Contains($unit)   # switched on by a playbook that kept no record
         $unitRec = if ($records.Contains($unit)) { $records[$unit] } else { New-Map }
         foreach ($t in $targets) {
@@ -116,7 +123,7 @@ try {
             $f = $open[$t.Id]
             $otherNames = @($records.get_Keys() | Where-Object { $_ -ne $unit -and $enabled -contains $_ -and $records[$_][$t.Id] })
             $others = @($otherNames | ForEach-Object { , $records[$_][$t.Id]['entries'] })
-            $new = Merge-Unit $f $unit $wanted $was $Action ($enabled -contains $unit) $legacy $Force $others $made[$t.Id] $repoFwd
+            $new = Merge-Unit $f $unit $wanted $was $Action ($enabled -contains $unit) $legacy $Force $others $made[$t.Id] $places
             if ($new) { $unitRec[$t.Id] = $new } else { $unitRec.Remove($t.Id) }
             # -Force had put this unit's value in the place of another one's: that one is back
             foreach ($key in @($f.Removed)) {
@@ -173,8 +180,8 @@ if ($Name -eq 'core') {
     }
     exit 0
 }
-$dir = Join-Path $expRoot $Name
-if (-not (Test-Path -LiteralPath $dir)) { 'It is no longer in the playbook; docs/UNINSTALL.md says what else it may have left.'; exit 0 }
+$dir = Get-Dir $Name
+if (-not (Test-Path -LiteralPath $dir)) { 'Its folder is gone; for one of the playbook docs/UNINSTALL.md says what else it may have left.'; exit 0 }
 if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
     # no later run would clear them, and the status line would say "backup failed" forever
     Remove-Item (Join-Path $ConfigDir '.sync-failed'), (Join-Path $TargetHome '.agent-playbook\backup-failed') -ErrorAction SilentlyContinue

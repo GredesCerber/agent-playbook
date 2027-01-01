@@ -36,7 +36,7 @@ flowchart LR
 
 - Everything personal lives in `my/` in your config folder, next to the clone. The clone is never edited, so `update.ps1` can show the incoming commits and differences first and take them with a plain fast-forward.
 - `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/config/AGENTS.md` are generated from the playbook rules plus your `my/setup.md` and `my/rules*.md`. You edit the sources, never the generated files.
-- `my/agents/`, `my/skills/` and `my/starter/` replace a same-named playbook file as a whole, or add a new one.
+- `my/agents/`, `my/skills/` and `my/starter/` replace a same-named playbook file as a whole, or add a new one. `my/expansions/` does the same for add-ons, see [Your own add-on](#your-own-add-on).
 
 ## Who does what
 
@@ -135,6 +135,21 @@ The agent does this for you with the sentence in the README. By hand you also ne
 - **Playbook update** (the update-reminder expansion tells you when there is one): `pwsh -File scripts/update.ps1` shows what would change and changes nothing; run the `-Apply` command it prints (hooks run from the clone, so their new code is active right then), then `install.ps1`. It also renews the playbook's own entries in your settings. What you changed or deleted there stays, and it names it; rules that ask or refuse are only ever added.
 - **New machine:** clone the playbook, then run one command: `pwsh -File scripts/restore.ps1 -From <your private config repo URL>` (add `-DryRun` first to see what it would do). It clones your private config repo, restores your settings, agents, own skills and commands, memory, expansions and the push lock with machine paths rewritten, runs the installer, and ends with a list of what differs, what the backup did not hold and what is left to do; for a private repo it needs `git` (and `gh`) signed in. What stays manual: sign-ins, `.env` files, Remote Control, connectors. Details in [expansions/config-backup/README.md](../expansions/config-backup/README.md).
   Not sure where your config is? `pwsh -File scripts/find-config.ps1` looks on this machine and in your private GitHub repositories. Anything personal the playbook cannot know (your tools, plugins, MCP servers, skill repos) goes into `my/restore.extra.ps1` in your config: the restore runs it last, so nothing personal has to be remembered.
+
+## Your own add-on
+
+Something of your own that runs by itself, has rules or needs setting up (a copy to your cloud folder, a button, a link to another service) is easiest to keep as one folder: `my/expansions/<name>/` in your config folder. It works like the add-ons of the playbook, is saved with your config and comes back with a restore.
+
+| File (all optional) | What it does |
+|---|---|
+| `README.md` | the first line is the title in `list`; say here what it is and what has to be connected by hand |
+| `settings.json` | hooks, values and `ask` / `deny` rules for Claude Code; `<EXPANSION>` in it becomes the path of the folder |
+| `codex-hooks.json`, `antigravity-hooks.json` | the same for the other two |
+| `rules.md`, `rules.claude.md`, `rules.codex.md`, `rules.antigravity.md` | rules for every agent, or for one |
+| `skills/<name>/` | a command |
+| your scripts | the hooks start them from here |
+
+`pwsh -File scripts/expansion.ps1 enable <name>`, then `scripts/install.ps1`; `disable` takes everything out again. After you change the folder, run `install.ps1`. A name the playbook also has means: yours in its place. Look into `expansions/` for examples. Useful to others as well? Offer it as an issue, without anything personal.
 
 ## Expansions
 

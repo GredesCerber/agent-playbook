@@ -15,7 +15,7 @@ A public, generic setup for Claude Code, Codex, Antigravity and a local model: s
 ## Which layer a rule goes to
 - **Core** (`instructions/`, `agents/`, `skills/`, `starter/`): right for everyone, on the cheapest plan and any supported computer. `instructions/` is loaded in every chat, so keep it short.
 - **Expansion** (`expansions/<name>/`): useful to some people, or a stricter variant, or needs a tool or a certain computer. Off until switched on.
-- **Homebrew** (`my/` in the user's private config folder, never here): one person's paths, projects, words, numbers and tastes.
+- **Homebrew** (`my/` in the user's private config folder, never here; an add-on of one's own in `my/expansions/`): one person's paths, projects, words, numbers and tastes.
 
 When unsure, start lower: homebrew first, an expansion once others need it, core only when leaving it out would hurt everyone.
 
