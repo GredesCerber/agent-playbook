@@ -18,7 +18,7 @@ function Get-PlaybookAgents {
 # files in backticks. Each gets the shared rules, those of the add-ons and the user's own, with instructions/other. No roles, no
 # hooks. An entry that cannot be used comes back with a Problem, so that nobody believes that agent has the rules.
 function Get-OtherAgents([string]$setupText, [string]$TargetHome = $HOME) {
-    $line = $setupText -split '\r\n|\r|\n' | Where-Object { $_ -match '^\s*[-*]\s*\*\*Other agents\b' } | Select-Object -First 1
+    $line = $setupText -split '\r\n|\r|\n' | Where-Object { $_ -match '^\s*[-*]\s*(\*\*)?Other agents\b' } | Select-Object -First 1
     if (-not $line) { return }
     $entries = @([regex]::Matches($line, '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value.Trim() })
     if (-not $entries.Count -and $line -notmatch '(?i)\bnone\b') { @{ Name = 'other'; Title = 'Other agents'; Problem = 'the line in my/setup.md has no full path in backticks and no `none`' } }

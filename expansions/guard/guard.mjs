@@ -66,15 +66,20 @@ function split(line) {
 }
 // what may stand before the command itself: X=1, $r =, sudo, timeout 60, then, ...
 const BEFORE = /^(?:\$[\w:.]+\s*\+?=\s*(?=\S)|\w+=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+|(?:sudo|time|command|exec|nohup|rtk|env|then|do|else|if|elif|while|until|try|return|!)\s+|timeout\s+(?:-\S+\s+)*\S+\s+|xargs\s+(?:-\S+\s+(?:\d+\s+)?)*|wsl(?:\.exe)?\s+(?:(?:-d|-u|--cd)\s+\S+\s+|-e\s+|--\s+|--exec\s+)*(?!-))/i
-// The user writes a line as they type the command: with a folder, .exe, sudo or quotes. So their lines are also compared with
-// the text as it came (asTyped), the others only with the command that is left without all that.
+// a quoted text is one argument: a commit message about a push is not a push
+const unquote = s => s.replace(/"[^"]*"|'[^']*'/g, q => q.replace(/\s/g, '_')).replace(/["']/g, '').replace(/\s+/g, ' ').trim()
+// The user writes a line as they type the command: with a folder, .exe or sudo. So their lines are also compared with each
+// command as it came (asTyped), the others only with what is left without all that.
 let asTyped = []
+function typedRe(name) {
+  const text = unquote(name.replace(/:\*$/, '*')).split('*').map((s, i) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/(?<=\S) /g, i && !s.startsWith(' ') ? '[ _]' : ' '))   // psql *DROP TABLE* means the words inside a quoted text
+  return new RegExp('^' + text.join('[\\s\\S]*').replace(/ \[\\s\\S\]\*$/, '(?: [\\s\\S]*)?') + '$', 'i')
+}
 function commands(line, depth = 0) {
   const nested = depth < 3 ? [...line.replace(/'[^']*'/g, '_').matchAll(/\$\(([^()]*)\)|(?<!\\)`([^`\n]+)`/g)].flatMap(m => commands(m[1] ?? m[2], depth + 1)) : []
   return nested.concat(split(line).flatMap(part => {
     let s = part.trim()
-    asTyped.push(s)
-    for (let was = ''; was !== s;) { was = s; s = s.replace(BEFORE, '') }
+    for (let was = ''; was !== s;) { asTyped.push(unquote(s)); was = s; s = s.replace(BEFORE, '') }
     const first = /^(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(s)
     if (!first) return []
     const name = (first[1] ?? first[2] ?? first[3]).replace(/^.*[\\/]/, '').replace(/\.(?:exe|cmd)$/i, '')
@@ -83,15 +88,15 @@ function commands(line, depth = 0) {
     if (/^git$/i.test(name)) rest = rest.replace(/^(?:\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)(?:"[^"]*"|'[^']*'|\S+)|--no-pager|-P))+/, '')
     if (/^gh$/i.test(name)) rest = rest.replace(/^(?:\s+(?:-R|--repo)(?:\s+|=)\S+)+/, '')
     const inner = depth < 3 && (SHELL.test(name) ? /\s(?:-[a-z]*c|-co\w*|\/c|\/k)\s+([\s\S]+)$/i : /^(?:iex|invoke-expression|eval)$/i.test(name) ? /\s+([\s\S]+)$/ : /(?!)/).exec(rest)
-    // a quoted text is one argument: a commit message about a push is not a push
-    const own = (name + rest.replace(/"[^"]*"|'[^']*'/g, q => q.replace(/\s/g, '_'))).replace(/["']/g, '').replace(/\s+/g, ' ').trim()
+    const own = unquote(name + rest)
     return inner ? [own, ...commands(inner[1].trim().replace(/^(["'])([\s\S]*)\1$/, '$2').replace(/\\"/g, '"'), depth + 1)] : [own]
   }))
 }
 function judge(line) {
-  asTyped = [line.trim()]
-  const all = commands(plain(line)), typed = asTyped.map(s => s.replace(/\s+/g, ' '))
-  return list().find(p => all.some(c => p.re.test(c)) || (p.own && typed.some(c => p.re.test(c))))
+  asTyped = []
+  const whole = [unquote(plain(line))], all = commands(plain(line))
+  const typed = p => { const re = typedRe(p.name); return (/[|;&(){}]/.test(p.name) ? whole : asTyped).some(c => re.test(c)) }
+  return list().find(p => all.some(c => p.re.test(c)) || (p.own && typed(p)))
 }
 
 const mark = (session, ...what) => path.join(dir, [session, what.join('\0')].map(x => createHash('sha256').update(String(x)).digest('hex').slice(0, 16)).join('-'))
