@@ -188,6 +188,9 @@ if ($targets | Where-Object { $_.Name -eq 'antigravity' }) {
     }
 }
 
+# the picture of the setup in the config folder follows; it never stops a deploy
+if ($Target -eq 'all') { try { & (Join-Path $PSScriptRoot 'map.ps1') -TargetHome $TargetHome -ConfigDir $ConfigDir -DryRun:$DryRun } catch { "setup map: not renewed ($($_.Exception.Message))" } }
+
 # Starter folder: plain copies (no generated header, nothing to merge).
 # Line endings aside: git may give the same text with CRLF on one computer and LF on another.
 function Get-LfText([string]$text) { $text -replace "`r`n", "`n" }

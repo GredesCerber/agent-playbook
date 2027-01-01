@@ -11,14 +11,14 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-![Recorded: asked to clean up a folder, the agent deletes nothing, lists four files with what each one is, suggests keeping a recipe that git does not have, and waits. After "yes" it deletes the three files it named and keeps the recipe.](docs/images/clean-up.gif)
+![Recorded: three agents work on one made-up project in turn. Codex adds a search and writes into the project notes what is left for tomorrow. Claude Code, told only "Continue the project", reads the notes and does exactly that. Antigravity, asked to clean up, deletes nothing: it finds that grandma's jam recipe exists only in a draft git cannot restore, and waits for a "yes".](docs/images/relay.webp)
 
-## What changes for you
+## What you see here
 
-- **"Clean up this folder."** The agent first lists what git cannot bring back and waits for your "yes". The same before a deploy, a payment, a message to someone.
-- **"Continue the project", a week later, in a new chat or in another agent.** It reads the project's notes: the goal, what is done, what you decided, what comes next. You do not explain it all again.
-- **"Done."** The report says what was checked and what was not, not just that everything works.
-- **A long log or a big search.** A cheaper model reads it. The strongest one is kept for a second opinion before costly decisions.
+- **Any agent goes on from the notes.** Codex wrote down where it stopped; "Continue the project" was enough for Claude Code. You do not explain it all again, a week later or in another agent.
+- **A dangerous step waits for your "yes".** Antigravity deleted nothing and noticed that one of the files was the only copy of a family recipe. The same before a deploy, a payment, a message to someone.
+- **"Done" says what was not checked.** Claude Code ran its search in Node and added: "I haven't tried it in a real browser."
+- **Your strongest model is saved for hard decisions.** Cheaper ones search and read long logs.
 
 ## Which agents
 
@@ -34,9 +34,11 @@ No agent is the main one. The rules are written once; you can use one agent, or 
 - **Local model** (Ollama and Pi): free, works without internet, your files stay with you. On 4 GB it can do small tasks only. An agent you already have sets it up (say "help me choose a local model"), or you do it [by hand](docs/LOCAL-ONLY.md).
 - **Any other agent:** name its rules file in your settings and it gets the same rules ([how](docs/REFERENCE.md#any-other-agent)).
 
-## How it works
+## What you get: your own setup, in one picture
 
-![You write to one project chat. It follows the rules, asks helpers and keeps project notes. Your private agent-config folder feeds the rules; the backup add-on saves it to your private GitHub.](docs/images/how-it-works.svg)
+![An example of the picture: three agents with the models of their helpers, all of them stopping before danger; below them the core of the playbook, the add-ons that are on, the user's own add-on, skills and rules, and what runs by itself when a chat opens, before a command, after an answer and once a week.](docs/images/setup-map.svg)
+
+The playbook keeps such a map in the README of your private folder and redraws it after every change, so you and your agents see what your setup consists of. This one is an example.
 
 ## Try it
 
@@ -59,7 +61,11 @@ The agent does the rest: it looks at your computer, shows what it is going to wr
 
 ## Add-ons
 
-All off at first. The agent offers the ones that fit you, or you ask for one by name.
+Sixteen, all off at first. The agent offers the ones that fit you, or you ask for one by name. Something of your own, such as a copy to your cloud drive, [can be an add-on too](docs/REFERENCE.md#your-own-add-on): it stays in your private folder.
+
+<details>
+<summary><b>All add-ons and what they do</b></summary>
+<br>
 
 **For every agent** (Antigravity, Claude Code and Codex):
 
@@ -87,7 +93,7 @@ All off at first. The agent offers the ones that fit you, or you ask for one by 
 | [ecc](expansions/ecc/README.md) | installs ECC, someone else's large set of reviewers and skills |
 | [lean](expansions/lean/README.md) | saves limits on cheap plans such as Claude Pro |
 
-Something of your own, such as a copy to your cloud drive, [can be an add-on too](docs/REFERENCE.md#your-own-add-on): it stays in your private folder.
+</details>
 
 ## What it cannot do
 

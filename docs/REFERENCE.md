@@ -16,6 +16,8 @@ The agent asks a few questions, offers to install what is missing and shows what
 
 ## From playbook to your machine
 
+![You write to one project chat. It follows the rules, asks helpers and keeps project notes. Your private agent-config folder feeds the rules; the backup add-on saves it to your private GitHub.](images/how-it-works.svg)
+
 You keep two sibling folders. The **playbook clone** (this repository) stays untouched and updates with one command. Your **private config folder** holds everything that is yours: your folders and language, your projects map, your own rules, a log of changes. The scripts read the playbook, add your files on top, and install the result into `~/.claude`, `~/.codex` and `~/.gemini/config`.
 
 For Google Antigravity, where it is installed, the rules go to `~/.gemini/config/AGENTS.md` (Antigravity's own file; `~/.gemini/GEMINI.md` stays for Gemini CLI), the roles (advisor, reader, scout) to `~/.gemini/config/agents/`, and your Antigravity-only rules come from `my/rules.antigravity.md`. The deploy stops if that file exceeds 24,000 bytes (Antigravity's per-file cap), so your rules at the end are not cut off.
@@ -102,6 +104,7 @@ flowchart TD
 | `scripts/expansion.ps1` | Lists, switches on and switches off expansions and the offered settings (`core`); merges their settings with a `.bak` and `-DryRun`, and remembers what it wrote |
 | `scripts/init-config.ps1` | Creates your private config folder with `my/` next to the clone and writes the pointer `~/.agent-playbook/config.json` |
 | `scripts/doctor.ps1` | Looks through the setup on this computer: what is on, what is broken (a hook without its script, a failed backup), what is left for you. Changes nothing |
+| `scripts/map.ps1` | Draws your setup: agents and the models of their helpers, add-ons, what is your own, what runs by itself. The picture and the lists stand in the `README.md` of your config folder and are renewed by every install and every `enable` / `disable`. In a README of your own put the two lines `<!-- setup-map -->` and `<!-- /setup-map -->` where the map should be |
 | `scripts/install.ps1` | Copies agents and skills (with your `my/` overrides) into place, deploys the instructions, brings the settings of everything that is on to this version |
 | `scripts/deploy-instructions.ps1` | Builds `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/config/AGENTS.md`; refuses to overwrite hand edits |
 | `scripts/update.ps1` | Shows the incoming commits and differences; `-Apply` takes them (fast-forward only) and previews the install |

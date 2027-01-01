@@ -190,6 +190,7 @@ if ($Action -ne 'disable' -and $open.Contains('codex') -and $open['codex'].Chang
     'Codex runs a new or changed hook only after you have trusted it once: open Codex, type /hooks and look at it. Until then it skips the hook without a word.'
 }
 if ($Action -eq 'sync') { exit 0 }
+if (-not $DryRun) { try { & (Join-Path $PSScriptRoot 'map.ps1') -TargetHome $TargetHome -ConfigDir $ConfigDir } catch { "setup map: not renewed ($($_.Exception.Message))" } }
 
 "$(if ($DryRun) { 'would be' } else { 'now' }) $(if ($Action -eq 'enable') { 'on' } else { 'off' }): $Name"
 if ($Name -eq 'core') {

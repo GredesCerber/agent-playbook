@@ -1,0 +1,57 @@
+# Checks scripts/map.ps1: the picture and the lists of the user's setup in their config folder. Throwaway folders only.
+# Run by CI and by hand: pwsh -File tests/map.ps1
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$root = Join-Path ([IO.Path]::GetTempPath()) "playbook map Дом-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$failures = [Collections.Generic.List[string]]::new()
+function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $failures.Add($what) } }
+function Put([string]$file, [string]$text) { New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null; [IO.File]::WriteAllText($file, $text) }
+function Run([string]$script, [hashtable]$with = @{}) { $script:out = & (Join-Path $repo "scripts\$script.ps1") -TargetHome $root -ConfigDir $cfg @with *>&1 | Out-String; $script:code = $LASTEXITCODE }
+$cfg = Join-Path $root 'agent-config'; $svg = Join-Path $cfg 'setup-map.svg'; $readme = Join-Path $cfg 'README.md'
+function Get-Picture { $x = [xml][IO.File]::ReadAllText($svg); @($x.GetElementsByTagName('text') | ForEach-Object InnerText) }
+try {
+    Put (Join-Path $cfg 'my\setup.md') "## Your setup`n`n- **Language:** English."
+    Put (Join-Path $cfg 'my\rules.md') "## Mine`n`n- one`n- two`n<!-- - not a rule -->"
+    New-Item -ItemType Directory -Force (Join-Path $root '.gemini') | Out-Null
+
+    Run install
+    $t = Get-Picture
+    Check ($code -eq 0 -and $t -ccontains 'Antigravity' -and $t -ccontains 'Claude Code' -and $t -ccontains 'Codex' -and $t -cnotcontains 'Pi') 'an install draws the agents that are here'
+    Check ([IO.File]::ReadAllText($readme) -match 'private' -and [IO.File]::ReadAllText($readme) -match '!\[[^\]]+\]\(setup-map\.svg\)') 'and makes a README with the picture'
+    Check ($t -ccontains 'danger: only the rules' -and $t -ccontains 'rules of my own: 2') 'nothing is on: no agent is said to stop; the own rules are counted'
+    $was = [IO.File]::ReadAllText($svg); $text = [IO.File]::ReadAllText($readme)
+    Run install
+    Check ($out -match 'setup map: up to date' -and [IO.File]::ReadAllText($svg) -ceq $was -and [IO.File]::ReadAllText($readme) -ceq $text) 'a second install changes nothing'
+
+    # what is switched on, and the user's own
+    Put (Join-Path $cfg 'my\expansions\link\README.md') '# A link | <b>& more</b>'
+    Put (Join-Path $cfg 'my\expansions\link\settings.json') '{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "echo 1" } ] } ] } }'
+    Put (Join-Path $root '.claude\skills\my-skill\SKILL.md') 'x'; Put (Join-Path $root '.claude\skills\no-skill\notes.md') 'x'
+    Put (Join-Path $root '.claude\settings.json') '{ "enabledPlugins": { "tool@shop": true, "gone@shop": false }, "env": { "TOKEN": "SECRET-MARK" } }'
+    Put (Join-Path $cfg 'my\agents\claude\advisor.md') "---`nname: advisor`nmodel: best-one`n---"
+    foreach ($n in 'guard', 'weekly-report', 'link') { Run expansion @{ Action = 'enable'; Name = $n } }
+    Run install @{ Force = $true }
+    $t = Get-Picture; $text = [IO.File]::ReadAllText($readme)
+    Check (-not ('guard', 'weekly-report', 'link', 'my-skill', 'tool', 'advisor (claude)', 'best-one' | Where-Object { $t -cnotcontains $_ })) 'add-ons, own add-on, own skill, plugin, own role and its model are in the picture'
+    Check ($t -cnotcontains 'gone' -and $t -cnotcontains 'no-skill' -and $t -cnotcontains 'project-handoff') 'not a plugin that is off, a folder that is no skill, or a skill of the playbook'
+    Check (@($t | Where-Object { $_ -ceq 'stops before danger' }).Count -eq 2 -and @($t | Where-Object { $_ -ceq 'danger: only the rules' }).Count -eq 1) 'with guard Antigravity and Codex stop; Claude Code without core does not'
+    Check (@($t | Where-Object { $_ -ceq 'weekly-report' }).Count -eq 2 -and @($t | Where-Object { $_ -ceq 'link' }).Count -eq 2) 'what runs by itself is named there as well'
+    Check ($text -match '\| guard \| stops dangerous commands' -and $text.Contains('| **link** | A link \| <b>& more</b> |')) 'the list says what each one does'
+    Check (($text + [IO.File]::ReadAllText($svg)) -cnotmatch 'SECRET-MARK|TOKEN' -and ($text + [IO.File]::ReadAllText($svg)) -notmatch [regex]::Escape($root)) 'no settings values and no paths'
+    $inside = @(([xml][IO.File]::ReadAllText($svg)).GetElementsByTagName('text') | Where-Object { [double]$_.x + $_.InnerText.Length * [double]$_.'font-size' * 0.6 -gt 950 })
+    Check (-not $inside.Count) "no text runs out of the picture $($inside.InnerText)"
+
+    # the user's own README
+    Put $readme "# Mine`r`n`r`nmy words`r`n"
+    Run map
+    Check ([IO.File]::ReadAllText($readme) -ceq "# Mine`r`n`r`nmy words`r`n" -and $out -match '<!-- setup-map -->') 'a README without the marks is left alone, and it says how to show the map'
+    Put $readme "# Mine`n`nbefore`n`n<!-- setup-map -->`n<!-- /setup-map -->`n`nafter $1 `$1`n"
+    Run map @{ DryRun = $true }
+    Check ($out -match 'would renew README\.md' -and [IO.File]::ReadAllText($readme) -notmatch 'setup-map\.svg') '-DryRun writes nothing'
+    Put (Join-Path $cfg 'my\setup.md') "## Your setup`n`n- **Language:** Russian."
+    Run map
+    $text = [IO.File]::ReadAllText($readme)
+    Check ($text -match '(?s)^# Mine.*before.*setup-map\.svg.*<!-- /setup-map -->.*after' -and $text -match 'останавливает опасную команду') 'between the marks it is written, in the language of the user'
+} finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+if ($failures.Count) { "`n$($failures.Count) FAILED"; exit 1 }
+"`nall ok"; exit 0
