@@ -6,7 +6,8 @@
 # deploy-instructions.ps1 (so also install.ps1) and expansion.ps1 run it, so the picture follows the setup by itself.
 # A skill is the user's own, or connected: copied from somebody's repository (my/skill-sources.json), or a link into a repository of
 # another owner than the config folder's. Services and programs cannot be seen from here; the user may name them in my/map.md, one
-# row a line: "- services: Supabase, Google Drive".
+# row a line: "- services: Supabase, Google Drive" (a name may be a link: [Supabase](https://...)),
+# and describe a skill or a service in their own words: "- my-skill: makes invoices".
 # It names add-ons, skills, plugins and agents; no paths, no settings values, nothing out of the rules. The config folder is
 # private all the same. The words are in Russian when the "Language" line of my/setup.md says so, otherwise in English.
 param([string]$TargetHome = $HOME, [string]$ConfigDir, [switch]$DryRun)
@@ -23,7 +24,7 @@ $isIts = if (Test-Path -LiteralPath $pointer) { try { (Get-FullPath (Resolve-Con
 if (-not $isIts) { "setup map: left alone ($ConfigDir is not the config folder of $TargetHome)"; exit 0 }
 $my = Join-Path $ConfigDir 'my'
 function Read-Text([string]$file) { if (Test-Path -LiteralPath $file -PathType Leaf) { [IO.File]::ReadAllText($file) } else { '' } }
-function Get-Names([string]$dir) { if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Directory | Where-Object { (Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md')) -and "$($_.LinkTarget)" -notmatch '[\\/]plugins[\\/]' } | ForEach-Object Name } }   # a link into a plugin is the plugin's
+function Get-Names([string]$dir) { if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Directory | Where-Object { (Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md')) -and -not ($_.LinkTarget -and (Test-Inside "$($_.LinkTarget)" (Join-Path $TargetHome '.claude\plugins'))) } | ForEach-Object Name } }   # a link into a plugin is the plugin's
 
 # ---- what is set up ----
 $setup = Read-Text (Join-Path $my 'setup.md')
@@ -32,12 +33,22 @@ $w = if ($ru) { @{
     Head = 'МОЯ СБОРКА'; Title = 'Из чего собраны мои агенты'; Role = @{ advisor = 'советник'; reader = 'читатель'; scout = 'разведчик' }; Same = 'как в чате'; Size = 'размер'; Context = 'контекст'; Tokens = 'токенов'; RunsIn = 'через'; Stop = 'спросит перед опасным'; NotSeen = 'guard ещё не запускался'; NoRoles = 'без помощников'; NoStop = 'опасное: только правила'; LocalStop = 'спрашивает каждый раз'
     Core = 'ОСНОВА'; CoreText = 'playbook: правила для всех, помощники, заметки проектов'; Add = 'ДОПОЛНЕНИЯ'; Off = 'выключены'; Own = 'МОЁ'; OwnRules = 'своих правил'; Plugins = 'плагины'; Skills = 'навыки'; AddOns = 'дополнения'; Instead = 'свои роли'; Kinds = @('защита', 'качество', 'чаты', 'модели', 'порядок', 'другое')
     Auto = 'РАБОТАЕТ САМО'; Start = 'чат открылся'; Before = 'перед командой'; After = 'после ответа'; Week = 'раз в неделю'; Nothing = 'ничего'; Settings = 'настройки основы'; None = 'пока ничего своего'; Linked = 'ПОДКЛЮЧЕНО'
-    What = 'Что делают включённые дополнения'; Mine = 'Моё подробно'; Made = 'Рисунок и списки обновляет playbook (`scripts/map.ps1`), править их руками не нужно.'; Name = 'Дополнение'; Does = 'Что делает'; Private = 'Моя личная настройка агентов поверх [agent-playbook](https://github.com/GredesCerber/agent-playbook). Папка закрытая: в ней правила, проекты и заметки.'; Readme = 'README.ru.md'
+    Hint = 'Забыли, что здесь настроено? Откройте нужный вопрос, названия в нём нажимаются.'; Made = 'Рисунок и ответы обновляет playbook (`scripts/map.ps1`), править их руками не нужно. Своё описание навыка или сервиса впишите в `my/map.md`.'
+    QAuto = 'Что работает само, без моей просьбы?'; When = 'Когда'; What = 'Что'; Does = 'Что делает'; CoreDoes = 'Claude Code спрашивает перед опасной командой и не открывает файлы с паролями'
+    QAsk = 'Что я могу попросить?'; AskHint = 'Просто опишите задачу: агент сам возьмёт подходящий навык. Можно и назвать его.'; Skill = 'Навык'; For = 'Для чего'; Whose = 'Чей'; Mine = 'мой'
+    Name = 'Дополнение'; QDo = 'Что делают мои дополнения?'; QMore = 'Что можно включить ещё?'; MoreHint = 'Скажите агенту, например: «включи {0} из playbook».'; QLinked = 'Что подключено?'; QMine = 'Что здесь моё и где это лежит?'; Rules = 'правила'
+    QChange = 'Как что-то поменять?'; Change = @('«Выключи guard» или «включи sandbox»: дополнения', '«Запомни для всех агентов: отвечай коротко»: своё правило', '«Проверь, всё ли в порядке с playbook»: что работает, а что сломалось', '«Есть ли новая версия playbook? Покажи, что изменится»: обновление, только после вашего «да»', '«Убери playbook и верни как было»: удаление по шагам'); ChangeHint = 'Скажите это любому своему агенту обычными словами:'
+    Private = 'Моя личная настройка агентов поверх [agent-playbook](https://github.com/GredesCerber/agent-playbook). Папка закрытая: в ней правила, проекты и заметки.'; Readme = 'README.ru.md'
 } } else { @{
     Head = 'MY SETUP'; Title = 'What my agents are made of'; Role = @{ advisor = 'adviser'; reader = 'reader'; scout = 'scout' }; Same = 'as in the chat'; Size = 'size'; Context = 'context'; Tokens = 'tokens'; RunsIn = 'runs in'; Stop = 'stops before danger'; NotSeen = 'guard has not run yet'; NoRoles = 'no helpers'; NoStop = 'danger: only the rules'; LocalStop = 'asks every time'
     Core = 'CORE'; CoreText = 'playbook: rules for all, helpers, project notes'; Add = 'ADD-ONS'; Off = 'off'; Own = 'MINE'; OwnRules = 'rules of my own'; Plugins = 'plugins'; Skills = 'skills'; AddOns = 'add-ons'; Instead = 'own roles'; Kinds = @('safety', 'quality', 'chats', 'models', 'order', 'other')
     Auto = 'RUNS BY ITSELF'; Start = 'a chat opens'; Before = 'before a command'; After = 'after an answer'; Week = 'once a week'; Nothing = 'nothing'; Settings = 'core settings'; None = 'nothing of my own yet'; Linked = 'CONNECTED'
-    What = 'What the add-ons that are on do'; Mine = 'Mine in detail'; Made = 'The playbook keeps the picture and the lists up to date (`scripts/map.ps1`); do not edit them by hand.'; Name = 'Add-on'; Does = 'What it does'; Private = 'My private setup for coding agents on top of [agent-playbook](https://github.com/GredesCerber/agent-playbook). Keep this folder private: it holds rules, projects and notes.'; Readme = 'README.md'
+    Hint = 'Forgot what is set up here? Open a question; the names in it are links.'; Made = 'The playbook keeps the picture and the answers up to date (`scripts/map.ps1`); do not edit them by hand. A description of your own for a skill or a service goes into `my/map.md`.'
+    QAuto = 'What runs by itself, without my asking?'; When = 'When'; What = 'What'; Does = 'What it does'; CoreDoes = 'Claude Code asks before a dangerous command and leaves files with passwords closed'
+    QAsk = 'What can I ask for?'; AskHint = 'Just describe the task: the agent takes the skill that fits. You can also name it.'; Skill = 'Skill'; For = 'What for'; Whose = 'Whose'; Mine = 'mine'
+    Name = 'Add-on'; QDo = 'What do my add-ons do?'; QMore = 'What else can I switch on?'; MoreHint = 'Tell your agent, for example: "switch on {0} from the playbook".'; QLinked = 'What is connected?'; QMine = 'What here is my own, and where is it?'; Rules = 'rules'
+    QChange = 'How do I change something?'; Change = @('"Switch guard off" or "switch sandbox on": add-ons', '"Remember for all agents: keep answers short": a rule of your own', '"Check that everything is fine with the playbook": what works and what is broken', '"Is there a new version of the playbook? Show me what would change": an update, only after your "yes"', '"Remove the playbook and put everything back": step by step'); ChangeHint = 'Say it to any of your agents in plain words:'
+    Private = 'My private setup for coding agents on top of [agent-playbook](https://github.com/GredesCerber/agent-playbook). Keep this folder private: it holds rules, projects and notes.'; Readme = 'README.md'
 } }
 
 # what an add-on is for, in the order of Kinds; one that is not here stands under the last
@@ -109,20 +120,46 @@ $ship = @(Get-Names (Join-Path $repo 'skills')) + @($theirs | ForEach-Object { G
 $skills = @('.claude\skills', '.agents\skills', '.gemini\config\skills' | ForEach-Object { Get-Names (Join-Path $TargetHome $_) } | Where-Object { $ship -notcontains $_ } | Sort-Object -Unique)
 # whose they are: name -> owner of the repository, for the skills that are not the user's own
 $from = @{}
-function Get-Owner([string]$url) { if ($url -match '[:/]([^/:]+)/([^/]+?)(\.git)?/?\s*$') { $Matches[1] } }
-try { foreach ($e in @((Read-Text (Join-Path $my 'skill-sources.json')) | ConvertFrom-Json)) { if ($e.name) { $from["$($e.name)"] = "$(Get-Owner $e.repo)" } } } catch { }
-$me = try { Get-Owner "$(git -C $ConfigDir remote get-url origin 2>$null)" } catch { }
-foreach ($n in $skills | Where-Object { -not $from.ContainsKey($_) }) {
-    $link = '.claude\skills', '.agents\skills', '.gemini\config\skills' | ForEach-Object { Get-Item -LiteralPath (Join-Path $TargetHome "$_\$n") -ErrorAction SilentlyContinue } | Where-Object LinkTarget | Select-Object -First 1
-    if (-not $link) { continue }
-    $owner = try { $dir = $link.ResolveLinkTarget($true).FullName; if (-not (Test-Inside $dir $ConfigDir) -or (git -C $dir rev-parse --show-superproject-working-tree 2>$null)) { Get-Owner "$(git -C $dir remote get-url origin 2>$null)" } } catch { }
-    if ($owner -and $owner -ine $me) { $from[$n] = $owner }
+# The parts of a repository's address; nothing else of it is ever shown, it may hold a password.
+function Get-Repo([string]$url) {
+    if ($url -match '^(?:https?|ssh|git)://(?:[^@/\s]*@)?([\w-]+(?:\.[\w-]+)+)(?::\d+)?/([\w.-]+(?:/[\w.-]+)+?)(?:\.git)?/?\s*$' -or $url -match '^(?:[\w.-]+@)?([\w-]+(?:\.[\w-]+)+):([\w.-]+(?:/[\w.-]+)+?)(?:\.git)?/?\s*$') {
+        $site = $Matches[1]; $path = $Matches[2] -replace '\.git\z', ''
+        @{ Host = $site; Owner = ($path -split '/')[0]; Url = "https://$site/$path" }
+    }
+}
+function Get-Link($r, [string]$at, [string]$path) { if ($r.Host -ne 'github.com' -or -not $path) { $r.Url } else { "$($r.Url)/$at/$((($path -replace '\\', '/').Trim('/') -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/')" } }
+$url = @{}; $where = @{}; $say = @{}   # name -> where a click leads, its folder, the user's own words about it
+try {
+    foreach ($e in @((Read-Text (Join-Path $my 'skill-sources.json')) | ConvertFrom-Json)) {
+        $r = Get-Repo $e.repo; $folder = "$($e.copy)" -replace '[\\/]SKILL\.md\z', '' -replace '^.*[\\/]', ''
+        foreach ($n in $e.name, $folder | Where-Object { $_ } | Select-Object -Unique) { $from[$n] = "$($r.Owner)"; if ($r) { $url[$n] = if ($e.commit -match '^[0-9a-f]{40}$') { Get-Link $r "blob/$($e.commit)" $e.path } else { $r.Url } } }
+    }
+} catch { }
+$me = try { (Get-Repo "$(git -C $ConfigDir remote get-url origin 2>$null)").Owner } catch { }
+foreach ($n in $skills) {
+    $at = '.claude\skills', '.agents\skills', '.gemini\config\skills' | ForEach-Object { Get-Item -LiteralPath (Join-Path $TargetHome "$_\$n") -ErrorAction SilentlyContinue } | Sort-Object { -not $_.LinkTarget } | Select-Object -First 1
+    $dir = try { ($at.ResolveLinkTarget($true) ?? $at).FullName } catch { continue }
+    $mineAt = "my\skills\$n"; if (-not $at.LinkTarget -and (Test-Path -LiteralPath (Join-Path $ConfigDir "$mineAt\SKILL.md"))) { $dir = Join-Path $ConfigDir $mineAt }
+    $where[$n] = $dir
+    $top = $dir; while ($top -and -not (Test-Path -LiteralPath (Join-Path $top '.git'))) { $top = Split-Path $top }
+    if ($from.ContainsKey($n)) { continue }
+    if ($top -ieq (Get-FullPath $ConfigDir) -or (-not $top -and (Test-Inside $dir $ConfigDir))) { $url[$n] = ((($dir.Substring((Get-FullPath $ConfigDir).Length + 1)) -split '[\\/]' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'); continue }
+    if (-not $top -or (Get-FullPath $top) -ieq (Get-FullPath $TargetHome)) { continue }   # no repository, or the whole home folder is one: nothing is known
+    $r = try { Get-Repo "$(git -C $top remote get-url origin 2>$null)" } catch { }
+    if (-not $r) { continue }
+    $url[$n] = Get-Link $r 'tree/HEAD' $dir.Substring($top.Length)
+    if ($r.Owner -ine $me) { $from[$n] = $r.Owner }
 }
 $linked = @($skills | Where-Object { $from.ContainsKey($_) } | ForEach-Object { if ($from[$_]) { "$_ · $($from[$_])" } else { $_ } })
 $skills = @($skills | Where-Object { -not $from.ContainsKey($_) })
-$named = @((Read-Text (Join-Path $my 'map.md')) -split '\r?\n' | ForEach-Object { if ($_ -match '^\s*[-*]\s+([^:]{1,40}):\s*(.+?)\s*$') { , @($Matches[1].Trim(), @($Matches[2] -split '\s*,\s*' | Where-Object { $_ })) } })
+$named = @((Read-Text (Join-Path $my 'map.md')) -replace '(?s)<!--.*?(-->|\z)', '' -replace '[^\P{C}\r\n]', '' -split '\r?\n' | ForEach-Object { if ($_ -match '^\s*[-*]\s+([^:]{1,40}):\s*(.+?)\s*$') { , @($Matches[1].Trim(), @($Matches[2] -split '\s*,\s*' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^\[([^\]]+)\]\((https?://[^\s()<>]+)\)$') { $url[$Matches[1]] = $Matches[2]; $Matches[1] } else { $_ } })) } })
+# a line of my/map.md whose label is a thing that is here anyway describes it, it is no row: "- my-skill: makes invoices"
+$known = @($skills) + @($ownOn) + @($plugins) + @($linked | ForEach-Object { ($_ -split ' · ')[0] }) + @($named | ForEach-Object { $_[1] })
+foreach ($row in $named) { if ($known -ccontains $row[0]) { $say[$row[0]] = $row[1] -join ', ' } }
+$named = @($named | Where-Object { -not $say.ContainsKey($_[0]) } | ForEach-Object { , $_ })
 $instead = @(foreach ($d in 'claude', 'codex', 'antigravity') { Get-ChildItem -Path (Join-Path $my "agents\$d") -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.BaseName) ($d)" } })
-$plugins = @(try { $s = Read-JsonFile (Join-Path $TargetHome '.claude\settings.json'); if (Test-Map $s['enabledPlugins']) { Get-Keys $s['enabledPlugins'] | Where-Object { $s['enabledPlugins'][$_] } | ForEach-Object { ($_ -split '@')[0] } } } catch { }) | Where-Object { $on -notcontains $_ } | Sort-Object   # ecc is an add-on already
+$shopUrl = @{}
+$plugins = @(try { $s = Read-JsonFile (Join-Path $TargetHome '.claude\settings.json'); if (Test-Map $s['enabledPlugins']) { Get-Keys $s['enabledPlugins'] | Where-Object { $s['enabledPlugins'][$_] } | ForEach-Object { $n, $shop = $_ -split '@', 2; $m = $s['extraKnownMarketplaces']; $r = if ($m -and $m[$shop] -and $m[$shop]['source']) { "$($m[$shop]['source']['repo'])" }; if ($r -match '^[\w.-]+/[\w.-]+$') { $shopUrl[$n] = "https://github.com/$r" }; $n } } } catch { }) | Where-Object { $on -notcontains $_ } | Sort-Object   # ecc is an add-on already
 
 # ---- the picture ----
 $svg = [Text.StringBuilder]::new(); $y = 0
@@ -210,13 +247,32 @@ $picture = "<svg xmlns=`"http://www.w3.org/2000/svg`" viewBox=`"0 0 960 $y`" rol
 # ---- the same as text, for a screen reader, a search and an agent ----
 $about = @{}
 foreach ($m in [regex]::Matches((Read-Text (Join-Path $repo $w.Readme)), '(?m)^\| \[([a-z0-9-]+)\]\(expansions/[^)]*\) \| (.+?) \|\r?$')) { $about[$m.Groups[1].Value] = $m.Groups[2].Value }
-function Get-Title([string]$n) { ("$(Get-Content -LiteralPath (Join-Path $ownRoot "$n\README.md") -TotalCount 1 -ErrorAction SilentlyContinue)" -replace '^#\s*', '') }
-$lines = @('<!-- setup-map -->', "![$($alt.Replace('[', '(').Replace(']', ')'))](setup-map.svg)", '', '<details>', "<summary><b>$($w.What)</b></summary>", '', "| $($w.Name) | $($w.Does) |", '|---|---|') +
-    @($on | ForEach-Object { "| $_ | $($about[$_]) |" }) + @($ownOn | ForEach-Object { "| **$_** | $(Format-Name (Get-Title $_)) |" }) + @('', '</details>', '')
-$mine = @(if ($ownOn) { "- **$($w.AddOns):** $($ownOn -join ', ')" }; if ($instead) { "- **$($w.Instead):** $($instead -join ', ')" }; if ($skills) { "- **$($w.Skills):** $(($skills | ForEach-Object { Format-Name $_ }) -join ', ')" }; if ($rules) { "- **$($w.OwnRules):** $rules" })
-$rows = @(foreach ($group in $groups) { if (@($group[1] | Where-Object { $_ }).Count) { "- **$(Format-Name $group[0]):** $(($group[1] | ForEach-Object { Format-Name $_ }) -join ', ')" } })
-if ($rows) { $mine += @('', "**$($w.Linked)**", '') + $rows }
-if ($mine) { $lines += @('<details>', "<summary><b>$($w.Mine)</b></summary>", '') + $mine + @('', '</details>', '') }
+$home0 = try { Get-Repo "$(git -C $repo remote get-url origin 2>$null)" } catch { }
+foreach ($n in $shopUrl.Keys) { $url[$n] = $shopUrl[$n] }
+foreach ($n in $ownOn) { $url[$n] = "my/expansions/$n/"; $about[$n] = Format-Name ($say[$n] ?? "$(Get-Content -LiteralPath (Join-Path $ownRoot "$n\README.md") -TotalCount 1 -ErrorAction SilentlyContinue)" -replace '^#\s*', '') }
+if ($home0) { foreach ($n in @($on) + @($off)) { $url[$n] = Get-Link $home0 'blob/HEAD' "expansions/$n/README.md" } }
+function Format-Link([string]$n) { if ($url[$n]) { "[$(Format-Name $n)]($($url[$n]))" } else { Format-Name $n } }
+# what a skill is for: the user's words from my/map.md, or the first sentence its author wrote
+function Get-Purpose([string]$n) {
+    if ($say[$n]) { return Format-Name $say[$n] }
+    if (-not $where[$n] -or (Read-Text (Join-Path $where[$n] 'SKILL.md')).Replace("`r", '') -notmatch '(?ms)\A---\n.*?^description:[ \t]*(?:[>|][+-]?[ \t]*\n)?(.+?)(?=^\S|\z)') { return '' }
+    $t = ($Matches[1] -replace '\s+', ' ').Trim(' ', '"', "'"); $t = ($t -split '(?<=[.!?]) ', 2)[0]
+    Format-Name (Cut $t 160)
+}
+function Get-Fold([string]$title, [string[]]$body, [switch]$Open) { @("<details$(if ($Open) { ' open' })>", "<summary><b>$title</b></summary>", '') + $body + @('', '</details>', '') }
+function Get-Table([string[]]$heads, [string[]]$rows) { @("| $($heads -join ' | ') |", "|$('---|' * $heads.Count)") + $rows }
+$lines = @('<!-- setup-map -->', "![$($alt.Replace('[', '(').Replace(']', ')'))](setup-map.svg)", '', $w.Hint, '')
+$rows = @(foreach ($k in $auto.Keys) { $head = $w[$k]; foreach ($n in $auto[$k]) { "| $head | $(Format-Link $n) | $(if ($n -ceq $w.Settings) { $w.CoreDoes } else { $about[$n] }) |"; $head = '' } })
+if ($rows) { $lines += Get-Fold $w.QAuto (Get-Table @($w.When, $w.What, $w.Does) $rows) -Open }
+$rows = @(foreach ($n in $skills) { "| $(Format-Link $n) | $(Get-Purpose $n) | $($w.Mine) |" }) + @(foreach ($t in $linked) { $n, $by = $t -split ' · ', 2; "| $(Format-Link $n) | $(Get-Purpose $n) | $(Format-Name $by) |" })
+if ($rows) { $lines += Get-Fold $w.QAsk (@($w.AskHint, '') + (Get-Table @($w.Skill, $w.For, $w.Whose) $rows)) -Open }
+$rows = @(foreach ($n in @($on) + @($ownOn)) { "| $(Format-Link $n) | $($about[$n]) |" }); if ($rows) { $lines += Get-Fold $w.QDo (Get-Table @($w.Name, $w.Does) $rows) }
+if ($off) { $lines += Get-Fold $w.QMore (@(($w.MoreHint -f $off[0]), '') + (Get-Table @($w.Name, $w.Does) @($off | ForEach-Object { "| $(Format-Link $_) | $($about[$_]) |" }))) }
+$rows = @(foreach ($group in $groups | Select-Object -Skip 1) { if (@($group[1] | Where-Object { $_ }).Count) { "- **$(Format-Name $group[0]):** $(($group[1] | ForEach-Object { "$(Format-Link $_)$(if ($say[$_]) { " ($(Format-Name $say[$_]))" })" }) -join ', ')" } })
+if ($rows) { $lines += Get-Fold $w.QLinked $rows }
+$rows = @(if ($rules) { "- **$($w.Rules):** $rules, [my/rules.md](my/rules.md)" }; if ($instead) { "- **$($w.Instead):** $($instead -join ', '), [my/agents](my/agents)" }; if ($ownOn) { "- **$($w.AddOns):** $(($ownOn | ForEach-Object { Format-Link $_ }) -join ', ')" }; if ($skills) { "- **$($w.Skills):** $(($skills | ForEach-Object { Format-Link $_ }) -join ', ')" })
+if ($rows) { $lines += Get-Fold $w.QMine $rows }
+$lines += Get-Fold $w.QChange (@($w.ChangeHint, '') + @($w.Change | ForEach-Object { "- $_" }))
 $block = ($lines + @("<sub>$($w.Made)</sub>", '<!-- /setup-map -->')) -join "`n"
 
 # ---- write what changed ----
