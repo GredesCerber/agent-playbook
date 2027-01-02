@@ -83,9 +83,10 @@ try {
     Check ($text -match 'What can I ask for\?' -and $text -match 'What else can I switch on\?' -and $text -match '\| \[?sandbox\]?.*\| starts a project' -and $text -match 'How do I change something\?') 'the questions of somebody who forgot what is here'
     Check ($text -match '\| Add-on \| What it does \|' -and @([regex]::Matches($text, '(?m)^\| after an answer \|')).Count -eq 1) 'the tables have their heads, a time is named once'
     # an address may hold a password, and not every address is host/owner/name
-    foreach ($bad in 'https://u:SECRET-9@git.example.com/s.git', 'https://SECRET-9@gist.github.com/abc.git', 'https://SECRET-9@github.com/friend/engine.git', 'C:/dev/SECRET-9/s', 'file:///C:/SECRET-9/s', 'ssh://git@host.example:2222/s.git') {
-        git -C (Join-Path $root 'friend') remote set-url origin $bad; Run map
-        Check (([IO.File]::ReadAllText($readme) + [IO.File]::ReadAllText($svg)) -notmatch 'SECRET-9|2222' -and $code -eq 0) "nothing but the owner is taken from the address ($($bad -replace 'SECRET-9', '...'))"
+    $word = 'SECRET-9'   # put in later: the search for secrets of config-backup would take the whole address for one
+    foreach ($bad in 'https://u:{0}@git.example.com/s.git', 'https://{0}@gist.github.com/abc.git', 'https://{0}@github.com/friend/engine.git', 'C:/dev/{0}/s', 'file:///C:/{0}/s', 'ssh://git@host.example:2222/s.git') {
+        git -C (Join-Path $root 'friend') remote set-url origin ($bad -f $word); Run map
+        Check (([IO.File]::ReadAllText($readme) + [IO.File]::ReadAllText($svg)) -notmatch 'SECRET-9|2222' -and $code -eq 0) "nothing but the owner is taken from the address ($bad)"
     }
     git -C (Join-Path $root 'friend') remote set-url origin 'https://gitlab.com/group/sub/s.git'
     Repo (Join-Path $root '.claude\skills\cloned') 'https://github.com/else/cloned'; Put (Join-Path $root '.claude\skills\cloned\SKILL.md') 'x'
