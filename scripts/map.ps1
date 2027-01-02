@@ -4,6 +4,9 @@
 # Writes <config>\setup-map.svg and, in <config>\README.md, the part between <!-- setup-map --> and <!-- /setup-map -->: the
 # picture and the same as lists. A README that is not there is made; one without the two marks is the user's and stays.
 # deploy-instructions.ps1 (so also install.ps1) and expansion.ps1 run it, so the picture follows the setup by itself.
+# A skill is the user's own, or connected: copied from somebody's repository (my/skill-sources.json), or a link into a repository of
+# another owner than the config folder's. Services and programs cannot be seen from here; the user may name them in my/map.md, one
+# row a line: "- services: Supabase, Google Drive".
 # It names add-ons, skills, plugins and agents; no paths, no settings values, nothing out of the rules. The config folder is
 # private all the same. The words are in Russian when the "Language" line of my/setup.md says so, otherwise in English.
 param([string]$TargetHome = $HOME, [string]$ConfigDir, [switch]$DryRun)
@@ -28,12 +31,12 @@ $ru = $setup -match '(?im)^.*\bLanguage\b.*(Russian|русск)'
 $w = if ($ru) { @{
     Head = 'МОЯ СБОРКА'; Title = 'Из чего собраны мои агенты'; Role = @{ advisor = 'советник'; reader = 'читатель'; scout = 'разведчик' }; Same = 'как в чате'; Stop = 'спросит перед опасным'; NotSeen = 'guard ещё не запускался'; NoRoles = 'без помощников'; NoStop = 'опасное: только правила'; LocalStop = 'спрашивает каждый раз'
     Core = 'ОСНОВА'; CoreText = 'playbook: правила для всех, помощники, заметки проектов'; Add = 'ДОПОЛНЕНИЯ'; Off = 'выключены'; Own = 'МОЁ'; OwnRules = 'своих правил'; Plugins = 'плагины'; Skills = 'навыки'; AddOns = 'дополнения'; Instead = 'свои роли'; Kinds = @('защита', 'качество', 'чаты', 'модели', 'порядок', 'другое')
-    Auto = 'РАБОТАЕТ САМО'; Start = 'чат открылся'; Before = 'перед командой'; After = 'после ответа'; Week = 'раз в неделю'; Nothing = 'ничего'; Settings = 'настройки основы'; None = 'пока ничего своего'
+    Auto = 'РАБОТАЕТ САМО'; Start = 'чат открылся'; Before = 'перед командой'; After = 'после ответа'; Week = 'раз в неделю'; Nothing = 'ничего'; Settings = 'настройки основы'; None = 'пока ничего своего'; Linked = 'ПОДКЛЮЧЕНО'
     What = 'Что делают включённые дополнения'; Mine = 'Моё подробно'; Made = 'Рисунок и списки обновляет playbook (`scripts/map.ps1`), править их руками не нужно.'; Name = 'Дополнение'; Does = 'Что делает'; Private = 'Моя личная настройка агентов поверх [agent-playbook](https://github.com/GredesCerber/agent-playbook). Папка закрытая: в ней правила, проекты и заметки.'; Readme = 'README.ru.md'
 } } else { @{
     Head = 'MY SETUP'; Title = 'What my agents are made of'; Role = @{ advisor = 'adviser'; reader = 'reader'; scout = 'scout' }; Same = 'as in the chat'; Stop = 'stops before danger'; NotSeen = 'guard has not run yet'; NoRoles = 'no helpers'; NoStop = 'danger: only the rules'; LocalStop = 'asks every time'
     Core = 'CORE'; CoreText = 'playbook: rules for all, helpers, project notes'; Add = 'ADD-ONS'; Off = 'off'; Own = 'MINE'; OwnRules = 'rules of my own'; Plugins = 'plugins'; Skills = 'skills'; AddOns = 'add-ons'; Instead = 'own roles'; Kinds = @('safety', 'quality', 'chats', 'models', 'order', 'other')
-    Auto = 'RUNS BY ITSELF'; Start = 'a chat opens'; Before = 'before a command'; After = 'after an answer'; Week = 'once a week'; Nothing = 'nothing'; Settings = 'core settings'; None = 'nothing of my own yet'
+    Auto = 'RUNS BY ITSELF'; Start = 'a chat opens'; Before = 'before a command'; After = 'after an answer'; Week = 'once a week'; Nothing = 'nothing'; Settings = 'core settings'; None = 'nothing of my own yet'; Linked = 'CONNECTED'
     What = 'What the add-ons that are on do'; Mine = 'Mine in detail'; Made = 'The playbook keeps the picture and the lists up to date (`scripts/map.ps1`); do not edit them by hand.'; Name = 'Add-on'; Does = 'What it does'; Private = 'My private setup for coding agents on top of [agent-playbook](https://github.com/GredesCerber/agent-playbook). Keep this folder private: it holds rules, projects and notes.'; Readme = 'README.md'
 } }
 
@@ -91,6 +94,20 @@ foreach ($n in @($on) + @($ownOn)) {
 $rules = @(Get-ChildItem -Path $my -Filter 'rules*.md' -File -ErrorAction SilentlyContinue | ForEach-Object { ((Read-Text $_.FullName) -replace '(?s)<!--.*?-->', '') -split "`n" | Where-Object { $_ -match '^- ' } }).Count
 $ship = @(Get-Names (Join-Path $repo 'skills')) + @($theirs | ForEach-Object { Get-Names (Join-Path $repo "expansions\$_\skills") })
 $skills = @('.claude\skills', '.agents\skills', '.gemini\config\skills' | ForEach-Object { Get-Names (Join-Path $TargetHome $_) } | Where-Object { $ship -notcontains $_ } | Sort-Object -Unique)
+# whose they are: name -> owner of the repository, for the skills that are not the user's own
+$from = @{}
+function Get-Owner([string]$url) { if ($url -match '[:/]([^/:]+)/([^/]+?)(\.git)?/?\s*$') { $Matches[1] } }
+try { foreach ($e in @((Read-Text (Join-Path $my 'skill-sources.json')) | ConvertFrom-Json)) { if ($e.name) { $from["$($e.name)"] = "$(Get-Owner $e.repo)" } } } catch { }
+$me = try { Get-Owner "$(git -C $ConfigDir remote get-url origin 2>$null)" } catch { }
+foreach ($n in $skills | Where-Object { -not $from.ContainsKey($_) }) {
+    $link = '.claude\skills', '.agents\skills', '.gemini\config\skills' | ForEach-Object { Get-Item -LiteralPath (Join-Path $TargetHome "$_\$n") -ErrorAction SilentlyContinue } | Where-Object LinkTarget | Select-Object -First 1
+    if (-not $link) { continue }
+    $owner = try { $dir = $link.ResolveLinkTarget($true).FullName; if (-not (Test-Inside $dir $ConfigDir) -or (git -C $dir rev-parse --show-superproject-working-tree 2>$null)) { Get-Owner "$(git -C $dir remote get-url origin 2>$null)" } } catch { }
+    if ($owner -and $owner -ine $me) { $from[$n] = $owner }
+}
+$linked = @($skills | Where-Object { $from.ContainsKey($_) } | ForEach-Object { if ($from[$_]) { "$_ · $($from[$_])" } else { $_ } })
+$skills = @($skills | Where-Object { -not $from.ContainsKey($_) })
+$named = @((Read-Text (Join-Path $my 'map.md')) -split '\r?\n' | ForEach-Object { if ($_ -match '^\s*[-*]\s+([^:]{1,40}):\s*(.+?)\s*$') { , @($Matches[1].Trim(), @($Matches[2] -split '\s*,\s*' | Where-Object { $_ })) } })
 $instead = @(foreach ($d in 'claude', 'codex', 'antigravity') { Get-ChildItem -Path (Join-Path $my "agents\$d") -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.BaseName) ($d)" } })
 $plugins = @(try { $s = Read-JsonFile (Join-Path $TargetHome '.claude\settings.json'); if (Test-Map $s['enabledPlugins']) { Get-Keys $s['enabledPlugins'] | Where-Object { $s['enabledPlugins'][$_] } | ForEach-Object { ($_ -split '@')[0] } } } catch { }) | Where-Object { $on -notcontains $_ } | Sort-Object   # ecc is an add-on already
 
@@ -142,13 +159,23 @@ for ($k = 0; $k -lt $w.Kinds.Count; $k++) {
 if ($off) { Text 56 ($n + 22) $w.Off 17 '#6e6e6e'; $n = Chips $off 180 $n 904 'off' }
 $svg = $keep; Box 36 $start 888 ($n - $start + 10); Label 56 ($start + 30) $w.Add '#d0d0d0'; Out $inner.ToString(); $y = $n + 26
 $start = $y; $inner = [Text.StringBuilder]::new(); $svg = $inner; $n = $y + 46
-foreach ($group in @($w.AddOns, $ownOn), @($w.Instead, $instead), @($w.Skills, $skills), @($w.Plugins, $plugins)) {
+foreach ($group in @($w.AddOns, $ownOn), @($w.Instead, $instead), @($w.Skills, $skills)) {
     $names = @($group[1] | Where-Object { $_ }); if (-not $names.Count) { continue }
     Text 56 ($n + 22) $group[0] 17 '#8a8a8a'; $n = Chips $names 180 $n 904 'mine'
 }
 if ($rules) { Text 180 ($n + 22) "$($w.OwnRules): $rules" 17 '#ece67a'; $n += 36 }
 if ($n -eq $y + 46) { Text 56 ($n + 16) $w.None 17 '#6e6e6e'; $n += 32 }
-$svg = $keep; Box 36 $start 888 ($n - $start + 10) '#ece67a'; Label 56 ($start + 30) $w.Own; Out $inner.ToString(); $y = $n + 40
+$svg = $keep; Box 36 $start 888 ($n - $start + 10) '#ece67a'; Label 56 ($start + 30) $w.Own; Out $inner.ToString(); $y = $n + 26
+$groups = @(, @($w.Skills, $linked)) + @(, @($w.Plugins, $plugins)) + @($named)
+if ($linked -or $plugins -or $named) {
+    $start = $y; $inner = [Text.StringBuilder]::new(); $svg = $inner; $n = $y + 46
+    foreach ($group in $groups) {
+        $names = @($group[1] | Where-Object { $_ }); if (-not $names.Count) { continue }
+        Text 56 ($n + 22) (Cut $group[0] 12) 17 '#8a8a8a'; $n = Chips $names 180 $n 904 'on'
+    }
+    $svg = $keep; Box 36 $start 888 ($n - $start + 10); Label 56 ($start + 30) $w.Linked '#d0d0d0'; Out $inner.ToString(); $y = $n + 26
+}
+$y += 14
 # when it happens
 Label 36 ($y + 12) $w.Auto; $y += 30; $max = 0
 $keys = @($auto.Keys); for ($i = 0; $i -lt 4; $i++) { $max = [Math]::Max($max, $auto[$keys[$i]].Count) }
@@ -161,7 +188,7 @@ for ($i = 0; $i -lt 4; $i++) {
     for ($k = 0; $k -lt $list.Count; $k++) { Text ($x + 16) ($y + 62 + 26 * $k) (Cut $list[$k] 18) 16 }
 }
 $y += $h + 36
-$alt = "$($w.Title): $($agents.Name -join ', '). $($w.Add): $($on -join ', '). $($w.Own): $((@($ownOn) + @($skills) + @($plugins)) -join ', ')."
+$alt = "$($w.Title): $($agents.Name -join ', '). $($w.Add): $($on -join ', '). $($w.Own): $((@($ownOn) + @($skills)) -join ', ' -replace '^$', $w.None). $($w.Linked): $((@($linked) + @($plugins) + @($named | ForEach-Object { $_[1] })) -join ', ' -replace '^$', $w.Nothing)."
 $picture = "<svg xmlns=`"http://www.w3.org/2000/svg`" viewBox=`"0 0 960 $y`" role=`"img`" font-family=`"'Cascadia Mono','Cascadia Code',Consolas,Menlo,'DejaVu Sans Mono',monospace`">`n<title>$(Esc $alt)</title>`n" +
     "<defs><pattern id=`"scan`" width=`"4`" height=`"4`" patternUnits=`"userSpaceOnUse`"><path d=`"M0 .5H4`" stroke=`"#000`" stroke-width=`"1`" opacity=`".45`"/></pattern></defs>`n" +
     "<style>.cur{animation:b 2.4s steps(1) infinite}@keyframes b{70%{opacity:.25}}.up{animation:u 2.4s linear infinite}@keyframes u{0%{opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(-34px);opacity:0}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}</style>`n" +
@@ -173,7 +200,9 @@ foreach ($m in [regex]::Matches((Read-Text (Join-Path $repo $w.Readme)), '(?m)^\
 function Get-Title([string]$n) { ("$(Get-Content -LiteralPath (Join-Path $ownRoot "$n\README.md") -TotalCount 1 -ErrorAction SilentlyContinue)" -replace '^#\s*', '') }
 $lines = @('<!-- setup-map -->', "![$($alt.Replace('[', '(').Replace(']', ')'))](setup-map.svg)", '', '<details>', "<summary><b>$($w.What)</b></summary>", '', "| $($w.Name) | $($w.Does) |", '|---|---|') +
     @($on | ForEach-Object { "| $_ | $($about[$_]) |" }) + @($ownOn | ForEach-Object { "| **$_** | $(Format-Name (Get-Title $_)) |" }) + @('', '</details>', '')
-$mine = @(if ($ownOn) { "- **$($w.AddOns):** $($ownOn -join ', ')" }; if ($instead) { "- **$($w.Instead):** $($instead -join ', ')" }; if ($skills) { "- **$($w.Skills):** $(($skills | ForEach-Object { Format-Name $_ }) -join ', ')" }; if ($plugins) { "- **$($w.Plugins):** $(($plugins | ForEach-Object { Format-Name $_ }) -join ', ')" }; if ($rules) { "- **$($w.OwnRules):** $rules" })
+$mine = @(if ($ownOn) { "- **$($w.AddOns):** $($ownOn -join ', ')" }; if ($instead) { "- **$($w.Instead):** $($instead -join ', ')" }; if ($skills) { "- **$($w.Skills):** $(($skills | ForEach-Object { Format-Name $_ }) -join ', ')" }; if ($rules) { "- **$($w.OwnRules):** $rules" })
+$rows = @(foreach ($group in $groups) { if (@($group[1] | Where-Object { $_ }).Count) { "- **$(Format-Name $group[0]):** $(($group[1] | ForEach-Object { Format-Name $_ }) -join ', ')" } })
+if ($rows) { $mine += @('', "**$($w.Linked)**", '') + $rows }
 if ($mine) { $lines += @('<details>', "<summary><b>$($w.Mine)</b></summary>", '') + $mine + @('', '</details>', '') }
 $block = ($lines + @("<sub>$($w.Made)</sub>", '<!-- /setup-map -->')) -join "`n"
 

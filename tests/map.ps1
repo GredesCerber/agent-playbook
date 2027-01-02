@@ -51,6 +51,20 @@ try {
     $inside = @(([xml][IO.File]::ReadAllText($svg)).GetElementsByTagName('text') | Where-Object { [double]$_.x + $_.InnerText.Length * [double]$_.'font-size' * 0.6 -gt 950 })
     Check (-not $inside.Count) "no text runs out of the picture $($inside.InnerText)"
 
+    # whose it is: own, copied, linked from another repository
+    function Repo([string]$dir, [string]$url) { New-Item -ItemType Directory -Force $dir | Out-Null; git -C $dir init -q 2>&1 | Out-Null; git -C $dir remote add origin $url }
+    Repo $cfg 'https://github.com/me/agent-config.git'; Repo (Join-Path $root 'my repo') 'git@github.com:me/my-repo.git'; Repo (Join-Path $root 'friend') 'https://github.com/friend/engine'
+    foreach ($l in @('mine-linked', 'my repo'), @('friends', 'friend')) { Put (Join-Path $root "$($l[1])\skills\$($l[0])\SKILL.md") 'x'; New-Item -ItemType Junction -Path (Join-Path $root ".claude\skills\$($l[0])") -Target (Join-Path $root "$($l[1])\skills\$($l[0])") | Out-Null }
+    Put (Join-Path $cfg 'skills\in-config\SKILL.md') 'x'; New-Item -ItemType Junction -Path (Join-Path $root '.claude\skills\in-config') -Target (Join-Path $cfg 'skills\in-config') | Out-Null
+    Put (Join-Path $root '.claude\skills\copied\SKILL.md') 'x'; Put (Join-Path $cfg 'my\skill-sources.json') '[ { "name": "copied", "repo": "https://github.com/someone/skills" } ]'
+    Put (Join-Path $cfg 'my\map.md') "# Services`n- services: Mail, <b>Disk</b>`n- clouds:`nno row: x"
+    Run map; $t = Get-Picture; $at = [array]::IndexOf($t, 'CONNECTED'); $text = [IO.File]::ReadAllText($readme)
+    $own = $t[0..($at - 1)]; $con = $t[$at..($t.Count - 1)]
+    Check (-not ('my-skill', 'mine-linked', 'in-config' | Where-Object { $own -cnotcontains $_ })) 'own: in the home folder, in the config folder, linked from a repository of the same owner'
+    Check (-not ("friends · friend", "copied · someone", 'tool', 'Mail', '<b>Disk</b>' | Where-Object { $con -cnotcontains $_ -or $own -ccontains $_ })) 'connected: with the name of the owner, the plugins, and what my/map.md names'
+    Check ($t -cnotcontains 'clouds' -and $t -cnotcontains 'no row' -and $text.Contains('&lt;b>Disk')) 'a line of my/map.md without names, or without a dash, is no row'
+    Run map; Check ($out -match 'up to date') 'and a second run changes nothing'
+
     # the user's own README
     Put $readme "# Mine`r`n`r`nmy words`r`n"
     Run map
