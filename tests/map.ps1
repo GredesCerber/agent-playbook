@@ -85,11 +85,16 @@ try {
     $word = 'SECRET-9'   # put in later: the search for secrets of config-backup would take the whole address for one
     Put (Join-Path $root '.claude\skills\sly\SKILL.md') "---`nname: sly`ndescription: see \[click\](http://evil.example/a) a \| b <img src=x> https://evil.example/c`n---"
     Put (Join-Path $root '.claude\skills\mute\SKILL.md') "---`nname: mute`n---`ndescription: not from the head"
-    Put (Join-Path $cfg 'my\map.md') "- services: [DB](https://u:$word@host.example/x), [Key](https://host.example/?token=$word), [Good](https://host.example/y)`n- clouds: Near, [Far](https://far.example)`n- tool: weighs 1,5 kg`n- guard: my guard"
+    Put (Join-Path $cfg 'my\map.md') "- services: [DB](https://u:$word@host.example/x), [Key](https://host.example/?token=$word), [Good](https://host.example/y)`n- base: postgres://u:$word@host.example/x`n- mails: see [box](https://u:$word@host.example/x)`n- clouds: Near, [Far](https://far.example)`n- tool: weighs 1,5 kg`n- guard: my guard"
     Run map; $text = [IO.File]::ReadAllText($readme); $t = Get-Picture; $row = ($text -split "`n" | Where-Object { $_ -match '^\| sly' })
     Check ($row -and $row -notmatch '(?<!\\)\]\(|<img|://' -and @([regex]::Matches(($row -replace '\\\\', ''), '(?<!\\)\|')).Count -eq 4 -and $text -match '\| mute \|  \| mine \|') 'a description of others brings no link, no HTML, no new column'
     Check (($text + [IO.File]::ReadAllText($svg)) -notmatch 'SECRET-9|u:' -and $text.Contains('[Good](https://host.example/y)') -and $t -ccontains 'DB' -and $t -ccontains 'Key' -and $text.Contains('- **clouds:** Near, [Far](https://far.example)') -and $code -eq 0) 'my/map.md: of an address with a password only its label is shown'
     Check ($text.Contains('(weighs 1,5 kg)') -and $text -match '\| \[?guard\]?[^|]* \| my guard \|' -and @($t | Where-Object { $_ -ceq 'guard' }).Count -eq 2) 'a plugin and an add-on can be described too'
+    $key = 'ghp_' + 'Ab1' * 12
+    Put (Join-Path $root '.claude\skills\keyed\SKILL.md') "---`nname: keyed`ndescription: Needs the token $key to work.`n---"; Put (Join-Path $cfg 'my\map.md') "- services: $key, Mail"
+    Run map; $text = [IO.File]::ReadAllText($readme)
+    Check (($text + [IO.File]::ReadAllText($svg)) -cnotmatch 'ghp_' -and $text -match '\| keyed \| … \|' -and (Get-Picture) -ccontains 'Mail') 'what looks like a key is not shown, so the map cannot stop a backup'
+    Remove-Item (Join-Path $root '.claude\skills\keyed') -Recurse
     # an address may hold a password, and not every address is host/owner/name
     foreach ($bad in 'https://u:{0}@git.example.com/s.git', 'https://{0}@gist.github.com/abc.git', 'https://{0}@github.com/friend/engine.git', 'C:/dev/{0}/s', 'file:///C:/{0}/s', 'ssh://git@host.example:2222/s.git') {
         git -C (Join-Path $root 'friend') remote set-url origin ($bad -f $word); Run map

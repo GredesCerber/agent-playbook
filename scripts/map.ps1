@@ -18,6 +18,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\config.ps1')
 . (Join-Path $PSScriptRoot 'lib\agents.ps1')
 . (Join-Path $PSScriptRoot 'lib\settings.ps1')
+. (Join-Path $repo 'expansions\config-backup\secrets.ps1')   # Test-SecretLine: what looks like a key is not shown, and so cannot stop a backup
 try { $ConfigDir = Resolve-ConfigDir $ConfigDir $TargetHome } catch { "STOP - $($_.Exception.Message)"; exit 1 }
 # a trial in another home draws nothing into the config folder that is in use
 $pointer = Get-PointerPath $TargetHome
@@ -153,7 +154,7 @@ foreach ($n in $skills) {
 }
 $linked = @($skills | Where-Object { $from.ContainsKey($_) } | ForEach-Object { if ($from[$_]) { "$_ · $($from[$_])" } else { $_ } })
 $skills = @($skills | Where-Object { -not $from.ContainsKey($_) })
-$named = @((Read-Text (Join-Path $my 'map.md')) -replace '(?s)<!--.*?(-->|\z)', '' -replace '[^\P{C}\r\n]', '' -split '\r?\n' | ForEach-Object { if ($_ -match '^\s*[-*]\s+([^:]{1,40}):\s*(.+?)\s*$') { $label = $Matches[1].Trim(); $words = $Matches[2].Trim(); , @($label, @($words -split ',\s+' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^\[([^\]]+)\]\(([^)]*)\)?') { $n = $Matches[1]; if ($Matches[2] -match '^https?://[\w.-]+(:\d+)?(/[^\s()<>?#@]*)?$') { $url[$n] = $Matches[0] }; $n } else { $_ } }), $words) } })   # of an address with a name, a password or a key in it only the label is shown
+$named = @((Read-Text (Join-Path $my 'map.md')) -replace '(?s)<!--.*?(-->|\z)', '' -replace '[^\P{C}\r\n]', '' -replace '(?i)([a-z][a-z0-9+.-]*://)[^/\s@]*@', '$1' -replace '(://[^\s?)]*)\?[^\s)]*', '$1' -split '\r?\n' | ForEach-Object { if ($_ -match '^\s*[-*]\s+([^:]{1,40}):\s*(.+?)\s*$') { $label = $Matches[1].Trim(); $words = $Matches[2].Trim(); , @($label, @($words -split ',\s+' | Where-Object { $_ } | ForEach-Object { if (Test-SecretLine $_) { '…' } else { $_ } } | ForEach-Object { if ($_ -match '^\[([^\]]+)\]\(([^)]*)\)?') { $n = $Matches[1]; if ($Matches[2] -match '^https?://[\w.-]+(:\d+)?(/[^\s()<>?#@]*)?$') { $url[$n] = $Matches[0] }; $n } else { $_ } }), $words) } })   # of an address with a name, a password or a key in it only the label is shown
 $instead = @(foreach ($d in 'claude', 'codex', 'antigravity') { Get-ChildItem -Path (Join-Path $my "agents\$d") -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.BaseName) ($d)" } })
 $shopUrl = @{}
 $plugins = @(try { $s = Read-JsonFile (Join-Path $TargetHome '.claude\settings.json'); if (Test-Map $s['enabledPlugins']) { Get-Keys $s['enabledPlugins'] | Where-Object { $s['enabledPlugins'][$_] } | ForEach-Object { $n, $shop = $_ -split '@', 2; $m = $s['extraKnownMarketplaces']; $r = if ($m -and $m[$shop] -and $m[$shop]['source']) { "$($m[$shop]['source']['repo'])" }; if ($r -match '^[\w.-]+/[\w.-]+$') { $shopUrl[$n] = "https://github.com/$r" }; $n } } } catch { }) | Where-Object { $on -notcontains $_ } | Sort-Object   # ecc is an add-on already
@@ -167,11 +168,11 @@ $named = @($named | Where-Object { -not $say.ContainsKey($_[0]) } | ForEach-Obje
 $svg = [Text.StringBuilder]::new(); $y = 0
 function Esc([string]$t) { [Security.SecurityElement]::Escape($t) }
 function Out([string]$t) { $null = $svg.Append($t) }
-function Text($x, $yy, [string]$t, $size = 18, $fill = '#b4b4b4', $more = '') { Out "<text x=`"$x`" y=`"$yy`" font-size=`"$size`" fill=`"$fill`"$more>$(Esc $t)</text>" }
+function Text($x, $yy, [string]$t, $size = 18, $fill = '#b4b4b4', $more = '') { if (Test-SecretLine $t) { $t = '…' }; Out "<text x=`"$x`" y=`"$yy`" font-size=`"$size`" fill=`"$fill`"$more>$(Esc $t)</text>" }
 function Box($x, $yy, $bw, $bh, $stroke = '#3a3a3a', $more = '') { Out "<rect x=`"$x`" y=`"$yy`" width=`"$bw`" height=`"$bh`" rx=`"6`" fill=`"#0a0a0a`" stroke=`"$stroke`" stroke-width=`"2`"$more/>" }
 function Cut([string]$t, [int]$max) { if ($t.Length -le $max) { return $t }; $n = $max - 1; if ([char]::IsHighSurrogate($t[$n - 1])) { $n-- }; $t.Substring(0, $n) + '…' }
 # text of others in Markdown: no link, no table sign, no HTML comes out of it
-function Format-Name([string]$t) { $t -replace '([\\\[\]|*`])', '\$1' -replace '<', '&lt;' -replace '://', ':&#47;/' -replace '(?i)\bwww\.', 'www&#46;' }
+function Format-Name([string]$t) { if (Test-SecretLine $t) { return '…' }; $t -replace '([\\\[\]|*`])', '\$1' -replace '<', '&lt;' -replace '://', ':&#47;/' -replace '(?i)\bwww\.', 'www&#46;' }
 # names in frames, as many lines as they need; returns the next free line
 function Chips([string[]]$names, $x, $yy, $right, [string]$kind) {
     $cx = $x
