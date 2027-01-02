@@ -12,7 +12,7 @@ For a plan where usage limits run out fast (Claude Pro, no Fable). The main chat
 
 **Adds** to `~/.claude/settings.json`: `env.CLAUDE_CODE_SUBAGENT_MODEL = "haiku"`. Subagents with no model of their own (`general-purpose` and plugin agents that do not name one) then run on Haiku. Agents that name a model in their definition keep it: the advisor (Opus), `reader` (Sonnet), `scout` (Haiku), and ECC agents that pin one. Claude Code's built-in Explore and Plan agents ignore this variable.
 
-**Adds** to the instructions (`rules.md`): implement in the main chat, send searches to `scout` and only hard reading to `reader`, call the advisor at most once per task. These rules win over the `advisor-checkpoints` and `ecc` rules where they differ, so switching both on is allowed, but `advisor-checkpoints` then has little effect.
+**Adds** to the instructions of Claude Code (`rules.claude.md`): implement in the main chat, send searches to `scout` and only hard reading to `reader`, call the advisor at most once per task. These rules win over the `advisor-checkpoints` and `ecc` rules where they differ, so switching both on is allowed, but `advisor-checkpoints` then has little effect.
 
 **With the ECC expansion:** set `ECC_HOOK_PROFILE` to `minimal` in `~/.claude/settings.json` so fewer ECC hooks run. ECC's skill list still takes context in every session.
 

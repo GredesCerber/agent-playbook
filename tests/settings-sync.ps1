@@ -67,6 +67,21 @@ try {
     Exp $pb $h sync
     Check ((Text $s) -eq $before) 'and a later sync does not bring it back'
 
+    # the user's list for all agents
+    $c = New-Home 'commands' '{}' $pb; $cs = Join-Path $c '.claude\settings.json'; $list = Join-Path $c 'agent-config\my\commands.txt'
+    Exp $pb $c enable core; $plain = Text $cs
+    Set-Content $list "# mine`nterraform apply*`ndeny format *`noff npm publish*"
+    Install $pb $c
+    $p = (Read-It $cs).permissions
+    Check ($p.ask -ccontains 'Bash(terraform apply*)' -and $p.ask -ccontains 'PowerShell(terraform apply*)' -and $p.deny -ccontains 'PowerShell(format *)' -and $p.ask.Count -eq (Read-It $snippet).permissions.ask.Count + 2) 'my/commands.txt reaches Claude Code with the next install'
+    Check ($p.ask -ccontains 'Bash(npm publish*)') 'an "off" line there takes no question away from a file that has it'
+    $once = Text $cs; Install $pb $c
+    Check ((Text $cs) -eq $once -and $out -match 'settings\.json: nothing to change') 'and a second install changes nothing'
+    Exp $pb $c disable core; Exp $pb $c enable core
+    Check ((Read-It $cs).permissions.ask -cnotcontains 'Bash(npm publish*)' -and (Read-It $cs).permissions.ask -ccontains 'Bash(terraform apply*)') 'core off and on again: the question that is "off" is gone'
+    Exp $pb $c disable core; Remove-Item $list
+    Check (-not ((Read-It $cs).permissions)) 'disable core takes the own list out too'
+
     # a file without permissions is without them again
     $e = New-Home 'empty' '{"theme":"dark","permissions":{"deny":[]}}' $pb; $es = Join-Path $e '.claude\settings.json'; $was = Text $es
     Exp $pb $e enable core; Exp $pb $e disable core

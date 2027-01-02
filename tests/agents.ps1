@@ -42,6 +42,48 @@ try {
     $flight = & (Join-Path $repo 'scripts\preflight.ps1') -TargetHome $root -NoGitHub *>&1 | Out-String
     Check ($flight -match 'playbook\s+~\\\.pi\\local-llm\\AGENTS\.md') 'preflight shows them'
 
+    # any other agent that reads a rules file
+    Add-Content (Join-Path $my 'setup.md') "`n- **Other agents** (more): ``~\.any agent\AGENTS.md``, ``~/.two/rules.md``, ``C:\elsewhere-$PID\X.md``, ``~\[work] x\RULES.MD``."
+    Set-Content (Join-Path $my 'rules.other.md') "## Mine`n`n- OTHER-MARK"
+    $codex = [IO.File]::ReadAllText((Join-Path $root '.codex\AGENTS.md'))
+    Deploy
+    $any = Join-Path $root '.any agent\AGENTS.md'; $two = Join-Path $root '.two\rules.md'
+    $brackets = Join-Path $root '[work] x\RULES.MD'
+    Check ((Test-Path -LiteralPath $brackets) -and -not (Test-Path -LiteralPath "$brackets.tmp")) 'also in a folder with square brackets'
+    $text = if (Test-Path $any) { [IO.File]::ReadAllText($any) } else { '' }
+    Check ($code -eq 0 -and $text -match 'SHARED-MARK' -and $text -match 'OTHER-MARK' -and $text -match '## Approval' -and $text -match '# Expansions' -and $text -match 'no roles, no hooks' -and (Test-Path $two)) 'another agent named in my/setup.md gets the shared rules, two of them too'
+    Check ($text -notmatch '<playbook>|invoke_subagent|# Claude Code only' -and -not (Test-Path "C:\elsewhere-$PID")) 'nothing of a certain agent in them; a file outside this home is not written'
+    Check ([IO.File]::ReadAllText((Join-Path $root '.codex\AGENTS.md')) -match '# Codex only' -and $codex -match '# Codex only') 'the file of an agent of the table keeps its own text'
+    Deploy
+    Check ($out -match "other: up to date \($([regex]::Escape($any))\)" -and $out -match "other: up to date \($([regex]::Escape($two))\)") 'a second deploy changes nothing'
+    Set-Content $two 'my own rules'
+    Deploy
+    Check ($code -ne 0 -and $out -match 'other: STOP' -and [IO.File]::ReadAllText($two) -match 'my own rules') "a file edited by hand is not overwritten"
+    New-Item -ItemType Directory -Force (Join-Path $root '.agent-playbook') | Out-Null
+    @{ playbookDir = $repo; configDir = (Join-Path $root 'agent-config') } | ConvertTo-Json | Set-Content (Join-Path $root '.agent-playbook\config.json')
+    $flight = & (Join-Path $repo 'scripts\preflight.ps1') -TargetHome $root -NoGitHub *>&1 | Out-String
+    Check ($flight -match "playbook\s+$([regex]::Escape($any))" -and $flight -match "REPLACED\s+$([regex]::Escape($two))") 'preflight shows them'
+    Deploy; $null = & (Join-Path $repo 'scripts\deploy-instructions.ps1') -TargetHome $root -ConfigDir (Join-Path $root 'agent-config') -DryRun -Force *>&1 | Out-String -OutVariable dry
+    Check ("$dry" -match "$([regex]::Escape($two)) in place of a file of the user's own" -and [IO.File]::ReadAllText($two) -match 'my own rules') 'a preview with -Force says whose file it would replace'
+    Remove-Item $two
+
+    # entries that cannot be used are said, one by one, and the others still get their rules
+    $good = [IO.File]::ReadAllText((Join-Path $my 'setup.md'))
+    $free = [char[]](90..68) | Where-Object { -not (Test-Path "$($_):\") } | Select-Object -First 1
+    New-Item -ItemType Directory -Force (Join-Path $root 'folder.md') | Out-Null
+    Set-Content (Join-Path $my 'setup.md') "## Your setup`n`n- **Projects map** (read by other agents too): ``~\map.md``.`n- **Other agents:** ``~\.codex\AGENTS.md``, ``%USERPROFILE%\x.md``, ``~\.rules``, ``${free}:\x\A.md``, ``~\folder.md``, ``~\last.md``."
+    Set-Content (Join-Path $root 'map.md') 'my map'
+    Deploy
+    $named = @('~\.codex\AGENTS.md', '%USERPROFILE%\x.md', '~\.rules', "${free}:\x\A.md", '~\folder.md' | Where-Object { $out -notmatch "other: STOP - ``$([regex]::Escape($_))``" })
+    Check ($code -eq 2 -and -not $named -and (Test-Path (Join-Path $root 'last.md'))) "five entries that cannot be used are named $named"
+    Check ([IO.File]::ReadAllText((Join-Path $root 'map.md')) -match 'my map' -and $out -notmatch 'map\.md') 'another line that mentions other agents is not the list'
+    Check ($out -match "other: note - $([regex]::Escape($any)) is no longer on") 'a file whose agent was taken off the line is named'
+    Remove-Item $any; Set-Content (Join-Path $my 'setup.md') "## Your setup`n`n- **Other agents** (...): ``none``."
+    Remove-Item (Join-Path $root 'last.md'), $two, $brackets -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $brackets -Force -ErrorAction SilentlyContinue
+    Deploy; Deploy
+    Check ($code -eq 0 -and $out -notmatch 'other:') '`none`, and the files are gone: nothing more is said'
+    [IO.File]::WriteAllText((Join-Path $my 'setup.md'), $good)
+
     Set-Content (Join-Path $my 'rules.local.md') "## Mine`n`n- $('длинно ' * 700)"
     Deploy
     Check ($code -ne 0 -and $out -match 'local: STOP.*rules\.local\.md' -and [IO.File]::ReadAllText($local) -match 'LOCAL-NEW') 'rules too long for it stop the deploy and leave the old ones'

@@ -1,6 +1,7 @@
-// Stops dangerous commands in Codex and Antigravity by the list Claude Code already has: the Bash(...) and
-// PowerShell(...) entries under permissions.ask and permissions.deny of ~/.claude/settings.json, or of
-// examples/settings.snippet.json here when there are none.
+// Stops dangerous commands before they run, in Codex and Antigravity (Claude Code has rules of its own for that).
+// One list for all agents: instructions/shared/commands.txt here, the user's my/commands.txt in their config folder
+// (a line is a command to ask about; "deny <command>" is never run; "off <command>" is not asked about), and the
+// Bash(...) and PowerShell(...) rules of ~/.claude/settings.json for those who have them.
 //   node guard.mjs codex | antigravity     a hook: the agent sends JSON on stdin
 //   node guard.mjs test "<command>"        what it would say about a command
 //   node guard.mjs status                  when it last ran in each agent
@@ -15,21 +16,30 @@ import { fileURLToPath } from 'node:url'
 
 const home = process.env.AGENT_PLAYBOOK_TEST_HOME || os.homedir()   // tests only
 const dir = path.join(home, '.agent-playbook', 'guard')
-const snippet = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../examples/settings.snippet.json')
+const shared = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../instructions/shared/commands.txt')
 const [agent, text] = process.argv.slice(2)
 
-function patterns(file) {
-  const p = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).permissions ?? {}
-  const take = kind => [...new Set((p[kind] ?? []).map(x => /^(?:Bash|PowerShell)\(([\s\S]+)\)$/.exec(x)?.[1]).filter(Boolean))]
-    .map(name => ({ kind, name, re: new RegExp('^' + name.replace(/:\*$/, '*').split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*').replace(/ \[\\s\\S\]\*$/, '(?: [\\s\\S]*)?') + '$', 'i') }))
-  return [...take('deny'), ...take('ask')]
+// Notepad and the old PowerShell may write UTF-16
+function read(file) {
+  const b = fs.readFileSync(file)
+  return (b[0] === 0xff && b[1] === 0xfe ? b.toString('utf16le') : b[0] === 0xfe && b[1] === 0xff ? b.subarray(0, b.length & ~1).swap16().toString('utf16le') : b.toString('utf8')).replace(/^\uFEFF/, '')
+}
+// A file that is not there holds nothing; one that cannot be read is a fault, and a fault stops (see below).
+const orNone = get => { try { return get() } catch (e) { if (e.code === 'ENOENT') return []; throw e } }
+const lines = file => read(file).split(/\r\n|\r|\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'))
+  .map(l => { const [, kind = 'ask', name] = /^(?:(ask|deny|off)\s+)?([\s\S]+)$/i.exec(l); return { kind: kind.toLowerCase(), name } })
+function claude() {
+  try {
+    const p = JSON.parse(read(path.join(home, '.claude/settings.json'))).permissions ?? {}
+    return ['deny', 'ask'].flatMap(kind => (p[kind] ?? []).map(x => /^(?:Bash|PowerShell)\(([\s\S]+)\)$/.exec(x)?.[1]).filter(Boolean).map(name => ({ kind, name })))
+  } catch { return [] }   // no Claude Code here, or a broken file: the two lists are enough
 }
 function list() {
-  try {
-    const own = patterns(path.join(home, '.claude/settings.json'))
-    if (own.length) return own
-  } catch { /* no Claude Code here, or a broken file */ }
-  return patterns(snippet)
+  const own = orNone(() => lines(path.join(JSON.parse(read(path.join(home, '.agent-playbook/config.json'))).configDir, 'my/commands.txt')).map(p => ({ ...p, own: true })))
+  const off = new Set(own.filter(p => p.kind === 'off').map(p => p.name.toLowerCase()))
+  const all = [...own, ...claude(), ...lines(shared)].filter(p => p.kind === 'deny' || (p.kind === 'ask' && !off.has(p.name.toLowerCase())))
+  return [...new Map(all.reverse().map(p => [`${p.kind} ${p.name}`, p])).values()].sort((a, b) => (a.kind === 'ask') - (b.kind === 'ask'))
+    .map(p => ({ ...p, re: new RegExp('^' + p.name.replace(/:\*$/, '*').replace(/\s+/g, ' ').split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\S]*').replace(/ \[\\s\\S\]\*$/, '(?: [\\s\\S]*)?') + '$', 'i') }))
 }
 
 const SHELL = /^(?:pwsh|powershell|bash|sh|zsh|cmd)$/i
@@ -56,11 +66,33 @@ function split(line) {
 }
 // what may stand before the command itself: X=1, $r =, sudo, timeout 60, then, ...
 const BEFORE = /^(?:\$[\w:.]+\s*\+?=\s*(?=\S)|\w+=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+|(?:sudo|time|command|exec|nohup|rtk|env|then|do|else|if|elif|while|until|try|return|!)\s+|timeout\s+(?:-\S+\s+)*\S+\s+|xargs\s+(?:-\S+\s+(?:\d+\s+)?)*|wsl(?:\.exe)?\s+(?:(?:-d|-u|--cd)\s+\S+\s+|-e\s+|--\s+|--exec\s+)*(?!-))/i
+// a quoted text is one argument: a commit message about a push is not a push
+const unquote = s => s.replace(/"[^"]*"|'[^']*'/g, q => q.replace(/\s/g, '_')).replace(/["']/g, '').replace(/\s+/g, ' ').trim()
+// The user writes a line as they type the command: with a folder, .exe or sudo. So their lines are also compared with each
+// command as it came (asTyped), the others only with what is left without all that.
+let asTyped = []
+function typedRe(name) {
+  // a line with | ; or & in it reaches over several commands, but only over the signs it names itself
+  const any = SIGN.test(name) ? `[^${[';', '&'].filter(c => !name.includes(c)).join('')}\\n]*` : '[\\s\\S]*'
+  const quoted = /["']/.test(name)   // the words inside a quoted text stand with _ between them: psql -c "DROP *, psql *DROP TABLE*
+  const text = (SIGN.test(name) ? signs : unquote)(name.replace(/:\*$/, '*')).split('*').map((s, i) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, (c, at) => quoted || (i && at && !s.startsWith(' ')) ? '[ _]' : ' '))
+  let re = text.join('*')
+  re = re.replace(/( |\[ _\])\*$/, '(?:$1*)?').replace(/\*/g, () => any)
+  return new RegExp('^' + re + '$', 'i')
+}
+const SIGN = /[|;&]/
+const signs = s => unquote(s).replace(/\s*(\|\|?|&&?|;)\s*/g, ' $1 ').trim()
+// the whole line, and what is left of it after each sign: "cd x && curl y | bash" also begins with curl
+function tails(line) {
+  const all = signs(plain(line).replace(/\r?\n/g, ' ; ')), out = []
+  for (let s of [all, ...[...all.matchAll(/[|;&(){}]+ ?/g)].map(m => all.slice(m.index + m[0].length))]) for (let was = ''; was !== s;) { out.push(s); was = s; s = s.replace(BEFORE, '') }
+  return out
+}
 function commands(line, depth = 0) {
   const nested = depth < 3 ? [...line.replace(/'[^']*'/g, '_').matchAll(/\$\(([^()]*)\)|(?<!\\)`([^`\n]+)`/g)].flatMap(m => commands(m[1] ?? m[2], depth + 1)) : []
   return nested.concat(split(line).flatMap(part => {
     let s = part.trim()
-    for (let was = ''; was !== s;) { was = s; s = s.replace(BEFORE, '') }
+    for (let was = ''; was !== s;) { asTyped.push(unquote(s)); was = s; s = s.replace(BEFORE, '') }
     const first = /^(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(s)
     if (!first) return []
     const name = (first[1] ?? first[2] ?? first[3]).replace(/^.*[\\/]/, '').replace(/\.(?:exe|cmd)$/i, '')
@@ -69,14 +101,15 @@ function commands(line, depth = 0) {
     if (/^git$/i.test(name)) rest = rest.replace(/^(?:\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)(?:"[^"]*"|'[^']*'|\S+)|--no-pager|-P))+/, '')
     if (/^gh$/i.test(name)) rest = rest.replace(/^(?:\s+(?:-R|--repo)(?:\s+|=)\S+)+/, '')
     const inner = depth < 3 && (SHELL.test(name) ? /\s(?:-[a-z]*c|-co\w*|\/c|\/k)\s+([\s\S]+)$/i : /^(?:iex|invoke-expression|eval)$/i.test(name) ? /\s+([\s\S]+)$/ : /(?!)/).exec(rest)
-    // a quoted text is one argument: a commit message about a push is not a push
-    const own = (name + rest.replace(/"[^"]*"|'[^']*'/g, q => q.replace(/\s/g, '_'))).replace(/["']/g, '').replace(/\s+/g, ' ').trim()
+    const own = unquote(name + rest)
     return inner ? [own, ...commands(inner[1].trim().replace(/^(["'])([\s\S]*)\1$/, '$2').replace(/\\"/g, '"'), depth + 1)] : [own]
   }))
 }
 function judge(line) {
+  asTyped = []
   const all = commands(plain(line))
-  return list().find(p => all.some(c => p.re.test(c)))
+  const typed = p => { const re = typedRe(p.name); return (SIGN.test(p.name) ? tails(line) : asTyped).some(c => re.test(c)) }
+  return list().find(p => all.some(c => p.re.test(c)) || (p.own && typed(p)))
 }
 
 const mark = (session, ...what) => path.join(dir, [session, what.join('\0')].map(x => createHash('sha256').update(String(x)).digest('hex').slice(0, 16)).join('-'))

@@ -1,6 +1,6 @@
 # Shared rules for all coding agents
 
-These rules apply to every coding agent the user runs (Claude Code, Codex, Antigravity). Where rules differ, the later one wins: these rules, then the enabled expansions, then the user's own rules at the end (for approval and confidentiality, only an own rule that names the rule it changes). A project's `AGENTS.md` / `CLAUDE.md` wins for that project. Neither expansions nor projects can relax the approval, confidentiality or other-project rules.
+These rules apply to every coding agent the user runs (Claude Code, Codex, Antigravity or another). Where rules differ, the later one wins: these rules, then the enabled expansions, then the user's own rules at the end (for approval and confidentiality, only an own rule that names the rule it changes). A project's `AGENTS.md` / `CLAUDE.md` wins for that project. Neither expansions nor projects can relax the approval, confidentiality or other-project rules.
 
 If you were started as a subagent: do only the task in your brief, start no other agents, leave status files alone unless the brief says otherwise, and report back instead of asking the user. If you come across a problem outside your brief, do not fix it: list it in your report under "Noticed on the way" (what, where, how serious). The approval, confidentiality and other-project rules bind you too: report a step that needs approval, do not take it.
 
@@ -73,8 +73,8 @@ The user's own projects keep two files at their root, so any agent can continue 
 
 ## Changes to the agent setup
 
-- The user's own values and rules live in `my/` of the config folder: `setup.md`, `rules.md` (all agents), `rules.claude.md`, `rules.codex.md`, `rules.antigravity.md`, `projects.md`, and whole-file overrides in `agents/`, `skills/`, `starter/`, `expansions/`. Edit them there.
-- Never edit the generated files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, Antigravity's `AGENTS.md`). Do not edit the playbook clone for personal rules; change it only when the user maintains the playbook and says so.
+- The user's own values and rules live in `my/` of the config folder: `setup.md`, `rules.md` (all agents), `rules.claude.md`, `rules.codex.md`, `rules.antigravity.md`, `commands.txt` (commands that need a yes, for all agents), `projects.md`, and whole-file overrides in `agents/`, `skills/`, `starter/`, `expansions/`. Edit them there.
+- Never edit the generated files (the rules file of each agent, such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`). Do not edit the playbook clone for personal rules; change it only when the user maintains the playbook and says so.
 - Then run `pwsh -File <playbook>/scripts/deploy-instructions.ps1` (`-DryRun` previews) and log the change at the top of `my/DEVLOG.md`: date, what, why.
 - **The config folder is personal and stays private.** Never put it, or anything from `my/`, in a public repository, issue, gist, artifact or message to others, and never make a repository that holds it public. If the user asks to make it public, do not do it: explain what would be exposed, and leave the change to them.
 

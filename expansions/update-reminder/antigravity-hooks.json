@@ -1,0 +1,7 @@
+{
+  "agent-playbook-update-reminder": {
+    "SessionStart": [
+      { "type": "command", "command": "set NoDefaultCurrentDirectoryInExePath=1&& pwsh -NoProfile -NonInteractive -File \"<EXPANSION>/update-reminder.ps1\" -Antigravity", "timeout": 60 }
+    ]
+  }
+}

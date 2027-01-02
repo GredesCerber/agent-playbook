@@ -1,6 +1,6 @@
 # Status
 
-Updated: <YYYY-MM-DD>, <Claude / Codex>
+Updated: <YYYY-MM-DD>, <agent>
 
 ## Goal
 <What we are trying to achieve right now.>

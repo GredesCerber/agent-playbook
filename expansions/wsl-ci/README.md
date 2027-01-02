@@ -22,7 +22,7 @@ Runs a project's full CI on a clean copy of a commit inside WSL before you push.
   - a green run deletes its worktree, and only the latest red one is kept for debugging;
   - uncommitted changes are never tested, and it says so.
 
-**Adds:** `rules.md`, the "Local CI in WSL" rule for both agents. No hooks: you or the agent run it by hand.
+**Adds:** `rules.md`, the "Local CI in WSL" rule for every agent. No hooks: you or the agent run it by hand.
 
 **Switch on:**
 1. If WSL is missing: in an administrator PowerShell, run `wsl --install -d Ubuntu`, restart, and open Ubuntu once to create your user.

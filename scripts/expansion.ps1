@@ -5,7 +5,8 @@
 #   pwsh -File scripts/expansion.ps1 sync [-DryRun]     brings the settings of everything that is on to this version
 #                                                       of the playbook; install.ps1 runs it
 # <name> is an expansion, or `core`: the settings every user is offered (examples/settings.snippet.json: questions
-# before commands that cannot be undone, .env files closed, the model of subagents).
+# before commands that cannot be undone, .env files closed, the model of subagents), and the user's my/commands.txt
+# (see instructions/shared/commands.txt): the same list reaches Codex and Antigravity through the guard expansion.
 # Your own expansions live in <config>/my/expansions/<name>/, in the same form; docs/REFERENCE.md, "Your own add-on".
 # An expansion folder may hold:
 #   settings.json - what goes into ~/.claude/settings.json; "<EXPANSION>" is replaced with the folder's full path
@@ -48,13 +49,25 @@ function Test-OwnName([string]$n) { $n -cmatch '^[a-z0-9][a-z0-9-]*$' -and $n -n
 function Get-Dir([string]$n) { Get-ExpansionDir $repo $ConfigDir $n }
 $listFile = Join-Path $ConfigDir 'expansions.txt'
 $coreFile = Join-Path $repo 'examples\settings.snippet.json'
+$commandsFile = Join-Path $ConfigDir 'my\commands.txt'
+# The user's list of commands for all agents, in the form of Claude Code. "off" takes back what this unit offers.
+function Add-OwnCommands($wanted) {
+    if (-not (Test-Path -LiteralPath $commandsFile)) { return }
+    $lines = foreach ($line in [IO.File]::ReadAllLines($commandsFile, $utf8)) { if ($line -match '^\s*(?!#)(?:(ask|deny|off)\s+)?(\S.*?)\s*$') { [pscustomobject]@{ Kind = "$($Matches[1])".ToLowerInvariant(); Command = $Matches[2] } } }
+    foreach ($l in @($lines | Where-Object Kind -ne 'off') + @($lines | Where-Object Kind -eq 'off')) {   # "off" last: it also holds against a line of the same file
+        $kind = if ($l.Kind) { $l.Kind } else { 'ask' }; $command = $l.Command
+        foreach ($shell in 'Bash', 'PowerShell') {
+            if ($kind -eq 'off') { foreach ($k in @(Get-Keys $wanted)) { if ($k -ieq "list:ask/$shell($command)") { $wanted.Remove($k) } } } else { $wanted["list:$kind/$shell($command)"] = $true }
+        }
+    }
+}
 
 function Get-Enabled { @(Get-EnabledExpansions $ConfigDir -WithCore) }
 function Get-ListText([string[]]$names) { "# Enabled agent-playbook expansions, one per line (managed by scripts/expansion.ps1)`n" + (($names | Sort-Object -Unique) -join "`n") + "`n" }
 
 if ($Action -eq 'list') {
     $enabled = Get-Enabled
-    '{0} {1,-22} {2}' -f $(if ($enabled -contains 'core') { '[on] ' } else { '[off]' }), 'core', 'The offered settings of Claude Code (not an add-on): it asks before commands that cannot be undone and leaves .env files closed'
+    '{0} {1,-22} {2}' -f $(if ($enabled -contains 'core') { '[on] ' } else { '[off]' }), 'core', 'The offered settings of Claude Code (not an add-on): it asks before commands that cannot be undone (in Antigravity and Codex: guard) and leaves .env files closed'
     $theirs = @(Get-ChildItem -LiteralPath $expRoot -Directory)
     $own = @(if (Test-Path -LiteralPath $ownRoot) { Get-ChildItem -LiteralPath $ownRoot -Directory })
     foreach ($d in @($theirs | Where-Object { $own.Name -notcontains $_.Name }) + $own) {
@@ -123,6 +136,7 @@ try {
             if ($offers) {
                 $text = [IO.File]::ReadAllText($source, $utf8).Replace('<EXPANSION>', $dirFwd).Replace('<PLAYBOOK>', $repoFwd)
                 $wanted = Get-Entries ($text | ConvertFrom-Json -AsHashtable -DateKind String) $unit
+                if ($unit -eq 'core') { Add-OwnCommands $wanted }
             }
             if (-not $open.Contains($t.Id)) { $open[$t.Id] = New-AgentFile $t.File $t.Label }
             $f = $open[$t.Id]
@@ -176,6 +190,7 @@ if ($Action -ne 'disable' -and $open.Contains('codex') -and $open['codex'].Chang
     'Codex runs a new or changed hook only after you have trusted it once: open Codex, type /hooks and look at it. Until then it skips the hook without a word.'
 }
 if ($Action -eq 'sync') { exit 0 }
+if (-not $DryRun) { try { & (Join-Path $PSScriptRoot 'map.ps1') -TargetHome $TargetHome -ConfigDir $ConfigDir } catch { "setup map: not renewed ($($_.Exception.Message))" } }
 
 "$(if ($DryRun) { 'would be' } else { 'now' }) $(if ($Action -eq 'enable') { 'on' } else { 'off' }): $Name"
 if ($Name -eq 'core') {
@@ -187,6 +202,7 @@ if ($Name -eq 'core') {
 }
 $dir = Get-Dir $Name
 if (-not (Test-Path -LiteralPath $dir)) { 'Its folder is gone; for one of the playbook docs/UNINSTALL.md says what else it may have left.'; exit 0 }
+if ($Action -eq 'enable' -and $Name -eq 'guard' -and $enabled -notcontains 'core' -and (Test-Path -LiteralPath (Join-Path $TargetHome '.claude'))) { 'Claude Code stops the same commands by its own rules: scripts/expansion.ps1 enable core' }
 if ($Action -eq 'disable' -and $Name -eq 'config-backup' -and -not $DryRun) {
     # no later run would clear them, and the status line would say "backup failed" forever
     Remove-Item (Join-Path $ConfigDir '.sync-failed'), (Join-Path $TargetHome '.agent-playbook\backup-failed') -ErrorAction SilentlyContinue

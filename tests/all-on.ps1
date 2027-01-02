@@ -43,12 +43,12 @@ try {
     $commands = @($all.hooks.Values | ForEach-Object { $_ } | ForEach-Object { $_.hooks.command }) + $all.statusLine.command
     $files = @($commands | ForEach-Object { if ($_ -match '"([^"]+/expansions/[^"]+)"') { $Matches[1] } })
     Check ($files.Count -eq @($commands | Where-Object { $_ -match '/expansions/' }).Count -and $files.Count -ge 5 -and -not ($files | Where-Object { -not (Test-Path -LiteralPath $_) })) "the $($files.Count) scripts named in the settings exist"
-    # Codex and Antigravity: the same three expansions, and every script they name is there
+    # Codex and Antigravity: the same four expansions, and every script they name is there
     $cx = Read-Settings $h '.codex\hooks.json'; $ag = Read-Settings $h '.gemini\config\hooks.json'
     $text = (ConvertTo-Json $cx -Depth 20) + (ConvertTo-Json $ag -Depth 20)
     $named = @([regex]::Matches($text, '\\"([^"]+\.(ps1|mjs))\\"') | ForEach-Object { $_.Groups[1].Value })
     Check ($text -notmatch '<(EXPANSION|PLAYBOOK)>' -and $named.Count -ge 8 -and -not ($named | Where-Object { -not (Test-Path -LiteralPath $_) })) "the $($named.Count) scripts named in the hooks of Codex and Antigravity exist"
-    Check (@($cx.hooks.Stop).Count -eq 2 -and @($cx.hooks.PreToolUse).Count -eq 1 -and (@($ag.Keys | Sort-Object) -join ',') -eq 'agent-playbook-config-backup,agent-playbook-fast-check,agent-playbook-guard') 'guard, fast-check and config-backup are in both'
+    Check (@($cx.hooks.Stop).Count -eq 2 -and @($cx.hooks.PreToolUse).Count -eq 1 -and (@($ag.Keys | Sort-Object) -join ',') -eq 'agent-playbook-config-backup,agent-playbook-fast-check,agent-playbook-guard,agent-playbook-update-reminder' -and @($cx.hooks.SessionStart).Count -eq 1) 'guard, fast-check, config-backup and update-reminder are in both'
     $twice = @(foreach ($e in $all.hooks.Keys) { $all.hooks[$e] | ForEach-Object { $_.hooks.command } | Group-Object | Where-Object Count -gt 1 | ForEach-Object { "${e}: $($_.Name)" } })
     Check (-not $twice) "no event starts the same command twice $($twice -join '; ')"
 

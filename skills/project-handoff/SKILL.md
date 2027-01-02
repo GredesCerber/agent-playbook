@@ -1,6 +1,6 @@
 ---
 name: project-handoff
-description: Set up or update a project's AGENTS.md and docs/STATUS.md so any agent (Claude Code or Codex) can continue the work without the old chat. Use when starting substantive work in a project that lacks them, when a CLAUDE.md should become AGENTS.md, before ending a working session, or when the user says "handoff", "hand over", "continue in Codex/Claude", "update the status", or in Russian "передай дела", "продолжи в Codex/Claude", "обнови статус" (or equivalent phrases in their language).
+description: Set up or update a project's AGENTS.md and docs/STATUS.md so any agent can continue the work without the old chat. Use when starting substantive work in a project that lacks them, when a CLAUDE.md should become AGENTS.md, before ending a working session, or when the user says "handoff", "hand over", "continue in Codex/Claude", "update the status", or in Russian "передай дела", "продолжи в Codex/Claude", "обнови статус" (or equivalent phrases in their language).
 ---
 
 # Project handoff
@@ -20,7 +20,7 @@ Two files per project, both in the repository:
 ## Update (end of a session or handoff)
 
 Rewrite `docs/STATUS.md` so it is true now (do not append a diary):
-- Updated: date and agent (Claude / Codex).
+- Updated: date and agent.
 - Goal, In progress (branch, PR as links, who), Done since last update (short), Decisions (date - decision - why), Next steps (ordered), Open questions, Gotchas.
 - Defects noticed on the way stay under Next steps or Open questions until they are fixed or the user dismisses them.
 - Move durable rules you discovered into `AGENTS.md` instead.
