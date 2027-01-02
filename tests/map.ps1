@@ -41,7 +41,7 @@ try {
     Run map; $t = Get-Picture; $text = [IO.File]::ReadAllText($readme)
     Check (@($t | Where-Object { $_ -ceq 'stops before danger' }).Count -eq 2 -and @($t | Where-Object { $_ -ceq 'danger: only the rules' }).Count -eq 1) 'with guard Antigravity and Codex stop; Claude Code without core does not'
     Check (@($t | Where-Object { $_ -ceq 'weekly-report' }).Count -eq 2 -and @($t | Where-Object { $_ -ceq 'link' }).Count -eq 2) 'what runs by itself is named there as well'
-    Check ($text -match '\| guard \| stops dangerous commands' -and $text.Contains('| **link** | A link \| &lt;b>& more&lt;/b> |') -and $text.Contains('a \[x\](y)')) 'the list says what each one does, a name is no Markdown'
+    Check ($text -match '\| \[?guard\]?[^|]* \| stops dangerous commands' -and $text.Contains('| [link](my/expansions/link/) | A link \| &lt;b>& more&lt;/b> |') -and $text.Contains('a \[x\](y)')) 'the list says what each one does, a name is no Markdown'
     Put (Join-Path $gd 'off') ''; Run map
     Check ((Get-Picture) -cnotcontains 'stops before danger') 'guard switched off for a moment: nobody is said to stop'
     Remove-Item (Join-Path $gd 'off'); Put (Join-Path $root '.codex\config.toml') ''; Run map
@@ -50,6 +50,63 @@ try {
     Check (($text + [IO.File]::ReadAllText($svg)) -cnotmatch 'SECRET-MARK|TOKEN' -and ($text + [IO.File]::ReadAllText($svg)) -notmatch [regex]::Escape($root)) 'no settings values and no paths'
     $inside = @(([xml][IO.File]::ReadAllText($svg)).GetElementsByTagName('text') | Where-Object { [double]$_.x + $_.InnerText.Length * [double]$_.'font-size' * 0.6 -gt 950 })
     Check (-not $inside.Count) "no text runs out of the picture $($inside.InnerText)"
+
+    # the local model by its name
+    New-Item -ItemType Directory -Force (Join-Path $root '.pi\local-llm') | Out-Null; Run deploy-instructions
+    Check ((Get-Picture) -ccontains 'Pi') 'a local agent without a chosen model: its program is named'
+    Put (Join-Path $cfg 'my\local-llm\start.ps1') "`$base = 'qwen3.5:4b'        # the model`n`$context = 32768   # tokens`n# ollama"
+    Run map; $t = Get-Picture
+    Check ($t -ccontains 'qwen3.5:4b' -and $t -cnotcontains 'Pi' -and $t -ccontains '32k tokens' -and $t -ccontains 'Pi, Ollama' -and $t -cnotcontains 'size') 'a chosen one: its name, its context and what it runs in, also when it is not downloaded'
+    Put (Join-Path $root '.ollama\models\manifests\registry.ollama.ai\library\qwen3.5\4b') '{"config":{"digest":"sha256:abc"}}'; Put (Join-Path $root '.ollama\models\blobs\sha256-abc') '{"model_type":"4.2B","file_type":"Q4_K_M"}'
+    Run map
+    Check ((Get-Picture) -ccontains '4.2B, Q4_K_M') 'and its size and quantization when it is there'
+
+    # whose it is: own, copied, linked from another repository
+    function Repo([string]$dir, [string]$url) { New-Item -ItemType Directory -Force $dir | Out-Null; git -C $dir init -q 2>&1 | Out-Null; git -C $dir remote add origin $url }
+    Repo $cfg 'https://github.com/me/agent-config.git'; Repo (Join-Path $root 'my repo') 'git@github.com:me/my-repo.git'; Repo (Join-Path $root 'friend') 'https://github.com/friend/engine'
+    foreach ($l in @('mine-linked', 'my repo'), @('friends', 'friend')) { Put (Join-Path $root "$($l[1])\skills\$($l[0])\SKILL.md") 'x'; New-Item -ItemType Junction -Path (Join-Path $root ".claude\skills\$($l[0])") -Target (Join-Path $root "$($l[1])\skills\$($l[0])") | Out-Null }
+    Put (Join-Path $cfg 'skills\in-config\SKILL.md') 'x'; New-Item -ItemType Junction -Path (Join-Path $root '.claude\skills\in-config') -Target (Join-Path $cfg 'skills\in-config') | Out-Null
+    Put (Join-Path $root '.claude\skills\copied\SKILL.md') 'x'; Put (Join-Path $cfg 'my\skill-sources.json') '[ { "name": "copied", "repo": "https://github.com/someone/skills" } ]'
+    Put (Join-Path $cfg 'my\map.md') "# Services`n- services: Mail, <b>Disk</b>`n- clouds:`nno row: x"
+    Run map; $t = Get-Picture; $at = [array]::IndexOf($t, 'CONNECTED'); $text = [IO.File]::ReadAllText($readme)
+    $own = $t[0..($at - 1)]; $con = $t[$at..($t.Count - 1)]
+    Check (-not ('my-skill', 'mine-linked', 'in-config' | Where-Object { $own -cnotcontains $_ })) 'own: in the home folder, in the config folder, linked from a repository of the same owner'
+    Check (-not ("friends · friend", "copied · someone", 'tool', 'Mail', '<b>Disk</b>' | Where-Object { $con -cnotcontains $_ -or $own -ccontains $_ })) 'connected: with the name of the owner, the plugins, and what my/map.md names'
+    Check ($t -cnotcontains 'clouds' -and $t -cnotcontains 'no row' -and $text.Contains('&lt;b>Disk')) 'a line of my/map.md without names, or without a dash, is no row'
+    Run map; Check ($out -match 'up to date') 'and a second run changes nothing'
+    Check ($text.Contains('| [friends](https://github.com/friend/engine/tree/HEAD/skills/friends) |  | friend |') -and $text.Contains('| [copied](https://github.com/someone/skills) |  | someone |') -and $text.Contains('[mine-linked](https://github.com/me/my-repo/tree/HEAD/skills/mine-linked)') -and $text.Contains('[in-config](skills/in-config)')) 'the names in the list lead to where the skills live'
+    # what each thing is for, in the words of its author or of the user
+    Put (Join-Path $root '.claude\skills\my-skill\SKILL.md') "---`nname: my-skill`ndescription: >`n  Makes | invoices`n  from a list. Use when asked.`nother: x`n---`nbody"
+    Put (Join-Path $cfg 'my\map.md') "- services: Mail, Disk`n- copied: asks hard, good questions`n- Mail: letters"
+    Run map; $text = [IO.File]::ReadAllText($readme); $t = Get-Picture
+    Check ($text -match '\| my-skill \| Makes \\\| invoices from a list\. \| mine \|' -and $text.Contains('| asks hard, good questions | someone |') -and $text.Contains('Mail (letters), Disk') -and $t -cnotcontains 'letters') 'what each thing is for: the first sentence of its author, or the words of the user'
+    Check ($text -match 'What can I ask for\?' -and $text -match 'What else can I switch on\?' -and $text -match '\| \[?sandbox\]?.*\| starts a project' -and $text -match 'How do I change something\?') 'the questions of somebody who forgot what is here'
+    Check ($text -match '\| Add-on \| What it does \|' -and @([regex]::Matches($text, '(?m)^\| after an answer \|')).Count -eq 1) 'the tables have their heads, a time is named once'
+    $word = 'SECRET-9'   # put in later: the search for secrets of config-backup would take the whole address for one
+    Put (Join-Path $root '.claude\skills\sly\SKILL.md') "---`nname: sly`ndescription: see \[click\](http://evil.example/a) a \| b <img src=x> https://evil.example/c`n---"
+    Put (Join-Path $root '.claude\skills\mute\SKILL.md') "---`nname: mute`n---`ndescription: not from the head"
+    Put (Join-Path $cfg 'my\map.md') "- services: [DB](https://u:$word@host.example/x), [Key](https://host.example/?token=$word), [Good](https://host.example/y)`n- base: postgres://u:$word@host.example/x`n- mails: see [box](https://u:$word@host.example/x)`n- clouds: Near, [Far](https://far.example)`n- tool: weighs 1,5 kg`n- guard: my guard"
+    Run map; $text = [IO.File]::ReadAllText($readme); $t = Get-Picture; $row = ($text -split "`n" | Where-Object { $_ -match '^\| sly' })
+    Check ($row -and $row -notmatch '(?<!\\)\]\(|<img|://' -and @([regex]::Matches(($row -replace '\\\\', ''), '(?<!\\)\|')).Count -eq 4 -and $text -match '\| mute \|  \| mine \|') 'a description of others brings no link, no HTML, no new column'
+    Check (($text + [IO.File]::ReadAllText($svg)) -notmatch 'SECRET-9|u:' -and $text.Contains('[Good](https://host.example/y)') -and $t -ccontains 'DB' -and $t -ccontains 'Key' -and $text.Contains('- **clouds:** Near, [Far](https://far.example)') -and $code -eq 0) 'my/map.md: of an address with a password only its label is shown'
+    Check ($text.Contains('(weighs 1,5 kg)') -and $text -match '\| \[?guard\]?[^|]* \| my guard \|' -and @($t | Where-Object { $_ -ceq 'guard' }).Count -eq 2) 'a plugin and an add-on can be described too'
+    $key = 'ghp_' + 'Ab1' * 12
+    Put (Join-Path $root '.claude\skills\keyed\SKILL.md') "---`nname: keyed`ndescription: Needs the token $key to work.`n---"; Put (Join-Path $cfg 'my\map.md') "- services: $key, Mail"
+    Run map; $text = [IO.File]::ReadAllText($readme)
+    Check (($text + [IO.File]::ReadAllText($svg)) -cnotmatch 'ghp_' -and $text -match '\| keyed \| … \|' -and (Get-Picture) -ccontains 'Mail') 'what looks like a key is not shown, so the map cannot stop a backup'
+    Remove-Item (Join-Path $root '.claude\skills\keyed') -Recurse
+    # an address may hold a password, and not every address is host/owner/name
+    foreach ($bad in 'https://u:{0}@git.example.com/s.git', 'https://{0}@gist.github.com/abc.git', 'https://{0}@github.com/friend/engine.git', 'C:/dev/{0}/s', 'file:///C:/{0}/s', 'ssh://git@host.example:2222/s.git') {
+        git -C (Join-Path $root 'friend') remote set-url origin ($bad -f $word); Run map
+        Check (([IO.File]::ReadAllText($readme) + [IO.File]::ReadAllText($svg)) -notmatch 'SECRET-9|2222' -and $code -eq 0) "nothing but the owner is taken from the address ($bad)"
+    }
+    git -C (Join-Path $root 'friend') remote set-url origin 'https://gitlab.com/group/sub/s.git'
+    Repo (Join-Path $root '.claude\skills\cloned') 'https://github.com/else/cloned'; Put (Join-Path $root '.claude\skills\cloned\SKILL.md') 'x'
+    Put (Join-Path $root '.claude\skills\folder\SKILL.md') 'x'; Put (Join-Path $cfg 'my\skill-sources.json') '[ { "name": "copied", "repo": "https://github.com/someone/skills" }, { "name": "other name", "repo": "https://github.com/third/s", "path": "a/SKILL.md", "commit": "0123456789012345678901234567890123456789", "copy": "~/.claude/skills/folder/SKILL.md" } ]'
+    Put (Join-Path $cfg 'my\map.md') "- services: [Mail](https://mail.example/x), Di$([char]7)sk`n<!--`n- hidden: row`n-->"
+    Run map; $t = Get-Picture; $text = [IO.File]::ReadAllText($readme)
+    Check ($t -ccontains 'friends · group' -and $t -ccontains 'cloned · else' -and $t -ccontains 'folder · third' -and $text.Contains('(https://github.com/third/s/blob/0123456789012345678901234567890123456789/a/SKILL.md)')) 'a nested group, a skill cloned into place, one listed under another name'
+    Check ($t -ccontains 'Mail' -and $t -ccontains 'Disk' -and $t -cnotcontains 'row' -and $text.Contains('[Mail](https://mail.example/x)')) 'my/map.md: links, no comments, no control characters'
 
     # the user's own README
     Put $readme "# Mine`r`n`r`nmy words`r`n"

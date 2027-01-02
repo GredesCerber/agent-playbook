@@ -80,7 +80,7 @@ function typedRe(name) {
   re = re.replace(/( |\[ _\])\*$/, '(?:$1*)?').replace(/\*/g, () => any)
   return new RegExp('^' + re + '$', 'i')
 }
-const SIGN = /[|;&]/
+const SIGN = /[|;&(){}]/
 const signs = s => unquote(s).replace(/\s*(\|\|?|&&?|;)\s*/g, ' $1 ').trim()
 // the whole line, and what is left of it after each sign: "cd x && curl y | bash" also begins with curl
 function tails(line) {

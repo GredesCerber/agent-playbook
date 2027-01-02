@@ -400,6 +400,10 @@ try {
         [IO.File]::WriteAllText($machineFile, $machineJson, [Text.UTF8Encoding]::new($false))
     }
 
+    # 5d. Something has changed, so the map of the setup in README.md may be old: a new skill, another model, a line in my/.
+    #     Only when the map is in use; it never stops a backup.
+    if (Test-Path -LiteralPath (Join-Path $cfg 'setup-map.svg')) { try { $null = & (Join-Path $playbook 'scripts\map.ps1') -TargetHome $TargetHome -ConfigDir $cfg *>&1 } catch { } }
+
     # 6. Stage everything not ignored, then never commit a secret: scan every added line of the
     #    staged change, in any file.
     $addOut = (@(git add -A 2>&1) | Where-Object { "$_" -notmatch 'LF will be replaced|CRLF will be replaced' }) -join ' '

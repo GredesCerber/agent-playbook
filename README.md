@@ -61,9 +61,9 @@ No agent is the main one. The rules are written once; use one agent, or several 
 
 ## What you get: your own setup, in one picture
 
-![An example of the picture: three agents with the models of their helpers, all of them stopping before danger; below them the core of the playbook, the add-ons that are on, the user's own add-on, skills and rules, and what runs by itself when a chat opens, before a command, after an answer and once a week.](docs/images/setup-map.svg)
+![An example of the picture: three agents with the models of their helpers, all of them stopping before danger; below them the core of the playbook, the add-ons that are on, the user's own add-on, skills and rules, what is connected and by whom it was made, and what runs by itself when a chat opens, before a command, after an answer and once a week.](docs/images/setup-map.svg)
 
-The playbook keeps such a map in the README of your private folder and redraws it after every change, so you and your agents see what your setup consists of. This one is an example.
+The playbook keeps such a map in the README of your private folder and redraws it after every change, with answers under it for the day you have forgotten what you set up: what runs by itself, what you can ask for, what else can be switched on, how to change something. This one is an example.
 
 ## Add-ons
 

@@ -79,6 +79,17 @@ try {
     Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -eq $h1) 'second run, no change: no commit'
     Check ((Run-Backup $cfg @('-Force')) -eq 0 -and (Head $cfg) -eq $h1) 'forced run, no change: machine.json is not rewritten, no empty commit'
 
+    # the map of the setup follows what changed in the home folder
+    $pointer = Join-Path $homeDir '.agent-playbook\config.json'; New-Item -ItemType Directory -Force (Split-Path $pointer) | Out-Null
+    @{ playbookDir = $repo; configDir = $cfg } | ConvertTo-Json | Set-Content $pointer
+    & (Join-Path $repo 'scripts\map.ps1') -TargetHome $homeDir -ConfigDir $cfg | Out-Null
+    $null = Run-Backup $cfg
+    New-Item -ItemType Directory -Force (Join-Path $homeDir '.claude\skills\late-skill') | Out-Null; Set-Content (Join-Path $homeDir '.claude\skills\late-skill\SKILL.md') "---`nname: late-skill`ndescription: Comes later.`n---"
+    Check ((Run-Backup $cfg) -eq 0 -and ((git -C $cfg show HEAD:README.md) -join "`n") -match 'late-skill \| Comes later\.') 'a new skill is in the map after the next answer, without an install'
+    $h1 = Head $cfg
+    Check ((Run-Backup $cfg @('-Force')) -eq 0 -and (Head $cfg) -eq $h1) 'and the map alone makes no new commit'
+    Remove-Item (Join-Path $homeDir '.claude\skills') -Recurse; Remove-Item $pointer, (Join-Path $cfg 'setup-map.svg'), (Join-Path $cfg 'README.md'); $null = Run-Backup $cfg; $h1 = Head $cfg
+
     Start-Sleep -Milliseconds 1200
     Set-Content (Join-Path $homeDir '.claude\settings.json') '{"theme":"light"}'
     Check ((Run-Backup $cfg) -eq 0 -and (Head $cfg) -ne $h1) 'changed settings.json: new commit'
