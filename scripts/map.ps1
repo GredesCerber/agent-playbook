@@ -3,7 +3,8 @@
 #   pwsh -File scripts/map.ps1 [-DryRun]
 # Writes <config>\setup-map.svg and, in <config>\README.md, the part between <!-- setup-map --> and <!-- /setup-map -->: the
 # picture and the same as lists. A README that is not there is made; one without the two marks is the user's and stays.
-# deploy-instructions.ps1 (so also install.ps1) and expansion.ps1 run it, so the picture follows the setup by itself.
+# deploy-instructions.ps1 (so also install.ps1) and expansion.ps1 run it, and config-backup after an answer when something has
+# changed, so the picture follows the setup by itself.
 # A skill is the user's own, or connected: copied from somebody's repository (my/skill-sources.json), or a link into a repository of
 # another owner than the config folder's. Services and programs cannot be seen from here; the user may name them in my/map.md, one
 # row a line: "- services: Supabase, Google Drive" (a name may be a link: [Supabase](https://...)),
@@ -123,7 +124,7 @@ $from = @{}
 # The parts of a repository's address; nothing else of it is ever shown, it may hold a password.
 function Get-Repo([string]$url) {
     if ($url -match '^(?:https?|ssh|git)://(?:[^@/\s]*@)?([\w-]+(?:\.[\w-]+)+)(?::\d+)?/([\w.-]+(?:/[\w.-]+)+?)(?:\.git)?/?\s*$' -or $url -match '^(?:[\w.-]+@)?([\w-]+(?:\.[\w-]+)+):([\w.-]+(?:/[\w.-]+)+?)(?:\.git)?/?\s*$') {
-        $site = $Matches[1]; $path = $Matches[2] -replace '\.git\z', ''
+        $site = $Matches[1] -replace '^github\.com-[\w-]+(\.[\w-]+)*$', 'github.com'; $path = $Matches[2] -replace '\.git\z', ''
         @{ Host = $site; Owner = ($path -split '/')[0]; Url = "https://$site/$path" }
     }
 }
@@ -152,14 +153,15 @@ foreach ($n in $skills) {
 }
 $linked = @($skills | Where-Object { $from.ContainsKey($_) } | ForEach-Object { if ($from[$_]) { "$_ · $($from[$_])" } else { $_ } })
 $skills = @($skills | Where-Object { -not $from.ContainsKey($_) })
-$named = @((Read-Text (Join-Path $my 'map.md')) -replace '(?s)<!--.*?(-->|\z)', '' -replace '[^\P{C}\r\n]', '' -split '\r?\n' | ForEach-Object { if ($_ -match '^\s*[-*]\s+([^:]{1,40}):\s*(.+?)\s*$') { , @($Matches[1].Trim(), @($Matches[2] -split '\s*,\s*' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^\[([^\]]+)\]\((https?://[^\s()<>]+)\)$') { $url[$Matches[1]] = $Matches[2]; $Matches[1] } else { $_ } })) } })
-# a line of my/map.md whose label is a thing that is here anyway describes it, it is no row: "- my-skill: makes invoices"
-$known = @($skills) + @($ownOn) + @($plugins) + @($linked | ForEach-Object { ($_ -split ' · ')[0] }) + @($named | ForEach-Object { $_[1] })
-foreach ($row in $named) { if ($known -ccontains $row[0]) { $say[$row[0]] = $row[1] -join ', ' } }
-$named = @($named | Where-Object { -not $say.ContainsKey($_[0]) } | ForEach-Object { , $_ })
+$named = @((Read-Text (Join-Path $my 'map.md')) -replace '(?s)<!--.*?(-->|\z)', '' -replace '[^\P{C}\r\n]', '' -split '\r?\n' | ForEach-Object { if ($_ -match '^\s*[-*]\s+([^:]{1,40}):\s*(.+?)\s*$') { , @($Matches[1].Trim(), @($Matches[2] -split ',\s+' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^\[([^\]]+)\]\(([^)]*)\)?') { $n = $Matches[1]; if ($Matches[2] -match '^https?://[\w.-]+(:\d+)?(/[^\s()<>?#@]*)?$') { $url[$n] = $Matches[0] }; $n } else { $_ } }), $Matches[2].Trim()) } })   # of an address with a name, a password or a key in it only the label is shown
 $instead = @(foreach ($d in 'claude', 'codex', 'antigravity') { Get-ChildItem -Path (Join-Path $my "agents\$d") -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.BaseName) ($d)" } })
 $shopUrl = @{}
 $plugins = @(try { $s = Read-JsonFile (Join-Path $TargetHome '.claude\settings.json'); if (Test-Map $s['enabledPlugins']) { Get-Keys $s['enabledPlugins'] | Where-Object { $s['enabledPlugins'][$_] } | ForEach-Object { $n, $shop = $_ -split '@', 2; $m = $s['extraKnownMarketplaces']; $r = if ($m -and $m[$shop] -and $m[$shop]['source']) { "$($m[$shop]['source']['repo'])" }; if ($r -match '^[\w.-]+/[\w.-]+$') { $shopUrl[$n] = "https://github.com/$r" }; $n } } } catch { }) | Where-Object { $on -notcontains $_ } | Sort-Object   # ecc is an add-on already
+
+# a line of my/map.md whose label is a thing that is here anyway describes it, it is no row: "- my-skill: makes invoices"
+$known = @($skills) + @($on) + @($off) + @($ownOn) + @($plugins) + @($linked | ForEach-Object { ($_ -split ' · ')[0] }) + @($named | ForEach-Object { $_[1] })
+foreach ($row in $named) { if ($known -ccontains $row[0]) { $say[$row[0]] = $row[2] } }
+$named = @($named | Where-Object { -not $say.ContainsKey($_[0]) } | ForEach-Object { , $_ })
 
 # ---- the picture ----
 $svg = [Text.StringBuilder]::new(); $y = 0
@@ -168,7 +170,8 @@ function Out([string]$t) { $null = $svg.Append($t) }
 function Text($x, $yy, [string]$t, $size = 18, $fill = '#b4b4b4', $more = '') { Out "<text x=`"$x`" y=`"$yy`" font-size=`"$size`" fill=`"$fill`"$more>$(Esc $t)</text>" }
 function Box($x, $yy, $bw, $bh, $stroke = '#3a3a3a', $more = '') { Out "<rect x=`"$x`" y=`"$yy`" width=`"$bw`" height=`"$bh`" rx=`"6`" fill=`"#0a0a0a`" stroke=`"$stroke`" stroke-width=`"2`"$more/>" }
 function Cut([string]$t, [int]$max) { if ($t.Length -le $max) { return $t }; $n = $max - 1; if ([char]::IsHighSurrogate($t[$n - 1])) { $n-- }; $t.Substring(0, $n) + '…' }
-function Format-Name([string]$t) { $t -replace '([\[\]|*`])', '\$1' -replace '<', '&lt;' }
+# text of others in Markdown: no link, no table sign, no HTML comes out of it
+function Format-Name([string]$t) { $t -replace '([\\\[\]|*`])', '\$1' -replace '<', '&lt;' -replace '://', ':&#47;/' -replace '(?i)\bwww\.', 'www&#46;' }
 # names in frames, as many lines as they need; returns the next free line
 function Chips([string[]]$names, $x, $yy, $right, [string]$kind) {
     $cx = $x
@@ -246,7 +249,7 @@ $picture = "<svg xmlns=`"http://www.w3.org/2000/svg`" viewBox=`"0 0 960 $y`" rol
 
 # ---- the same as text, for a screen reader, a search and an agent ----
 $about = @{}
-foreach ($m in [regex]::Matches((Read-Text (Join-Path $repo $w.Readme)), '(?m)^\| \[([a-z0-9-]+)\]\(expansions/[^)]*\) \| (.+?) \|\r?$')) { $about[$m.Groups[1].Value] = $m.Groups[2].Value }
+foreach ($m in [regex]::Matches((Read-Text (Join-Path $repo $w.Readme)), '(?m)^\| \[([a-z0-9-]+)\]\(expansions/[^)]*\) \| (.+?) \|\r?$')) { $about[$m.Groups[1].Value] = if ($say[$m.Groups[1].Value]) { Format-Name $say[$m.Groups[1].Value] } else { $m.Groups[2].Value } }
 $home0 = try { Get-Repo "$(git -C $repo remote get-url origin 2>$null)" } catch { }
 foreach ($n in $shopUrl.Keys) { $url[$n] = $shopUrl[$n] }
 foreach ($n in $ownOn) { $url[$n] = "my/expansions/$n/"; $about[$n] = Format-Name ($say[$n] ?? "$(Get-Content -LiteralPath (Join-Path $ownRoot "$n\README.md") -TotalCount 1 -ErrorAction SilentlyContinue)" -replace '^#\s*', '') }
@@ -255,8 +258,9 @@ function Format-Link([string]$n) { if ($url[$n]) { "[$(Format-Name $n)]($($url[$
 # what a skill is for: the user's words from my/map.md, or the first sentence its author wrote
 function Get-Purpose([string]$n) {
     if ($say[$n]) { return Format-Name $say[$n] }
-    if (-not $where[$n] -or (Read-Text (Join-Path $where[$n] 'SKILL.md')).Replace("`r", '') -notmatch '(?ms)\A---\n.*?^description:[ \t]*(?:[>|][+-]?[ \t]*\n)?(.+?)(?=^\S|\z)') { return '' }
-    $t = ($Matches[1] -replace '\s+', ' ').Trim(' ', '"', "'"); $t = ($t -split '(?<=[.!?]) ', 2)[0]
+    if (-not $where[$n] -or (Read-Text (Join-Path $where[$n] 'SKILL.md')).Replace("`r", '') -notmatch '(?s)\A---\n(.*?)\n---\s*(\n|\z)') { return '' }
+    if ("$($Matches[1])`n" -notmatch '(?ms)^description:[ \t]*(?:[>|][^\n]*\n)?(.+?)(?=^\S|\z)') { return '' }
+    $t = ($Matches[1] -replace '\s+', ' ').Trim(' ', '"', "'") -replace "''", "'"; $t = ($t -split '(?<=[.!?]) ', 2)[0]
     Format-Name (Cut $t 160)
 }
 function Get-Fold([string]$title, [string[]]$body, [switch]$Open) { @("<details$(if ($Open) { ' open' })>", "<summary><b>$title</b></summary>", '') + $body + @('', '</details>', '') }

@@ -10,6 +10,8 @@ After every turn, copies the configuration of Claude Code and Codex, and the hel
 
 **Runs after every turn of Claude Code, Codex and Antigravity** (the last two when they are on this computer; Antigravity also needs Node.js). **Codex skips a new hook until you have trusted it:** open Codex, type `/hooks`. A failed backup is told by Claude Code only; without it look now and then for `.sync-failed` in the config folder.
 
+**Keeps the map of your setup fresh:** when something changed, it redraws the picture and the lists in the README of your config folder before it saves.
+
 **Needs:** PowerShell 7.5 or later, git, and the GitHub CLI (`gh`) signed in (`gh auth login`). A config folder made by `scripts/init-config.ps1`.
 
 **Safe by default:**
