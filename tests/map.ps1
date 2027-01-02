@@ -81,6 +81,7 @@ try {
     Run map; $text = [IO.File]::ReadAllText($readme); $t = Get-Picture
     Check ($text -match '\| my-skill \| Makes \\\| invoices from a list\. \| mine \|' -and $text.Contains('| asks hard, good questions | someone |') -and $text.Contains('Mail (letters), Disk') -and $t -cnotcontains 'letters') 'what each thing is for: the first sentence of its author, or the words of the user'
     Check ($text -match 'What can I ask for\?' -and $text -match 'What else can I switch on\?' -and $text -match '\| \[?sandbox\]?.*\| starts a project' -and $text -match 'How do I change something\?') 'the questions of somebody who forgot what is here'
+    Check ($text -match '(?s)when does it just do it\?.*Waits for your "yes":.*- merging a pull request.*Does by itself and tells you afterwards:.*- a work branch and a draft pull request') 'what the agent asks about and what it does by itself'
     Check ($text -match '\| Add-on \| What it does \|' -and @([regex]::Matches($text, '(?m)^\| after an answer \|')).Count -eq 1) 'the tables have their heads, a time is named once'
     $word = 'SECRET-9'   # put in later: the search for secrets of config-backup would take the whole address for one
     Put (Join-Path $root '.claude\skills\sly\SKILL.md') "---`nname: sly`ndescription: see \[click\](http://evil.example/a) a \| b <img src=x> https://evil.example/c`n---"

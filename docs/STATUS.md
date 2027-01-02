@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2027-01-01, Claude Code
+Updated: 2027-01-02, Claude Code
 
 ## Goal
 The playbook is a **core rulebook** that anyone can start from, plus **expansions** that can be switched on one at a time. Everything personal is the user's own **homebrew**, kept in a separate private config. The playbook is the source of truth: a user's private config is built on it and never the other way round. Target users are solo developers and students on Windows (Claude Pro or Max, maybe ChatGPT). macOS, Linux and teams are not blocked, but not built yet.
@@ -163,6 +163,11 @@ The owner asked whether to start again from scratch. No: most of the worst defec
    - The start hook was tried live in Antigravity 1.6.7. In Codex only the form of its answer was checked against the source: a new hook has to be trusted by the user first.
 
 Finished when: a second install changes nothing; an update reaches the settings without work by hand; `disable` takes only what the playbook wrote; an own expansion is switched on and off with one command; the check finds no entry without an owner.
+
+## Done (2027-01-02): fewer questions
+- Two weeks of one user's chats: 535 short answers to questions, 20 of them no; 45 questions about a push of a branch or a draft pull request, none refused. The core now says what is done without asking and reported afterwards, and lists the main branch (a merge, a push), which only the list of commands named before. One "yes" to a merge holds while the checks of that commit run.
+- The stop before `gh pr merge` stays on by default; `docs/REFERENCE.md` says how a user takes it out. An agent does not loosen its own permission settings, also not after a yes: it gives the user the command.
+- The map answers "When does the agent ask me, and when does it just do it?".
 
 ## Finish (the owner, 2026-12-29)
 With the Codex 0.180 fix and `/burn-mode` the playbook is finished for now. After that only defects are fixed until 2027-01-07. Ideas wait until the owner asks: a command for dispatcher, a watchdog that does not need PowerShell, one table of what every add-on needs, writes and removes.
