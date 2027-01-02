@@ -82,15 +82,15 @@ try {
     Check ($text -match '\| my-skill \| Makes \\\| invoices from a list\. \| mine \|' -and $text.Contains('| asks hard, good questions | someone |') -and $text.Contains('Mail (letters), Disk') -and $t -cnotcontains 'letters') 'what each thing is for: the first sentence of its author, or the words of the user'
     Check ($text -match 'What can I ask for\?' -and $text -match 'What else can I switch on\?' -and $text -match '\| \[?sandbox\]?.*\| starts a project' -and $text -match 'How do I change something\?') 'the questions of somebody who forgot what is here'
     Check ($text -match '\| Add-on \| What it does \|' -and @([regex]::Matches($text, '(?m)^\| after an answer \|')).Count -eq 1) 'the tables have their heads, a time is named once'
+    $word = 'SECRET-9'   # put in later: the search for secrets of config-backup would take the whole address for one
     Put (Join-Path $root '.claude\skills\sly\SKILL.md') "---`nname: sly`ndescription: see \[click\](http://evil.example/a) a \| b <img src=x> https://evil.example/c`n---"
     Put (Join-Path $root '.claude\skills\mute\SKILL.md') "---`nname: mute`n---`ndescription: not from the head"
-    Put (Join-Path $cfg 'my\map.md') "- services: [DB](https://u:SECRET-9@host.example/x), [Key](https://host.example/?token=SECRET-9), [Good](https://host.example/y)`n- tool: weighs 1,5 kg`n- guard: my guard"
+    Put (Join-Path $cfg 'my\map.md') "- services: [DB](https://u:$word@host.example/x), [Key](https://host.example/?token=$word), [Good](https://host.example/y)`n- clouds: Near, [Far](https://far.example)`n- tool: weighs 1,5 kg`n- guard: my guard"
     Run map; $text = [IO.File]::ReadAllText($readme); $t = Get-Picture; $row = ($text -split "`n" | Where-Object { $_ -match '^\| sly' })
     Check ($row -and $row -notmatch '(?<!\\)\]\(|<img|://' -and @([regex]::Matches(($row -replace '\\\\', ''), '(?<!\\)\|')).Count -eq 4 -and $text -match '\| mute \|  \| mine \|') 'a description of others brings no link, no HTML, no new column'
-    Check (($text + [IO.File]::ReadAllText($svg)) -notmatch 'SECRET-9|u:' -and $text.Contains('[Good](https://host.example/y)') -and $t -ccontains 'DB' -and $t -ccontains 'Key') 'my/map.md: of an address with a password only its label is shown'
+    Check (($text + [IO.File]::ReadAllText($svg)) -notmatch 'SECRET-9|u:' -and $text.Contains('[Good](https://host.example/y)') -and $t -ccontains 'DB' -and $t -ccontains 'Key' -and $text.Contains('- **clouds:** Near, [Far](https://far.example)') -and $code -eq 0) 'my/map.md: of an address with a password only its label is shown'
     Check ($text.Contains('(weighs 1,5 kg)') -and $text -match '\| \[?guard\]?[^|]* \| my guard \|' -and @($t | Where-Object { $_ -ceq 'guard' }).Count -eq 2) 'a plugin and an add-on can be described too'
     # an address may hold a password, and not every address is host/owner/name
-    $word = 'SECRET-9'   # put in later: the search for secrets of config-backup would take the whole address for one
     foreach ($bad in 'https://u:{0}@git.example.com/s.git', 'https://{0}@gist.github.com/abc.git', 'https://{0}@github.com/friend/engine.git', 'C:/dev/{0}/s', 'file:///C:/{0}/s', 'ssh://git@host.example:2222/s.git') {
         git -C (Join-Path $root 'friend') remote set-url origin ($bad -f $word); Run map
         Check (([IO.File]::ReadAllText($readme) + [IO.File]::ReadAllText($svg)) -notmatch 'SECRET-9|2222' -and $code -eq 0) "nothing but the owner is taken from the address ($bad)"
