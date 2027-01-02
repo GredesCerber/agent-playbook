@@ -29,12 +29,12 @@ function Get-Names([string]$dir) { if (Test-Path -LiteralPath $dir) { Get-ChildI
 $setup = Read-Text (Join-Path $my 'setup.md')
 $ru = $setup -match '(?im)^.*\bLanguage\b.*(Russian|русск)'
 $w = if ($ru) { @{
-    Head = 'МОЯ СБОРКА'; Title = 'Из чего собраны мои агенты'; Role = @{ advisor = 'советник'; reader = 'читатель'; scout = 'разведчик' }; Same = 'как в чате'; Stop = 'спросит перед опасным'; NotSeen = 'guard ещё не запускался'; NoRoles = 'без помощников'; NoStop = 'опасное: только правила'; LocalStop = 'спрашивает каждый раз'
+    Head = 'МОЯ СБОРКА'; Title = 'Из чего собраны мои агенты'; Role = @{ advisor = 'советник'; reader = 'читатель'; scout = 'разведчик' }; Same = 'как в чате'; Size = 'размер'; Context = 'контекст'; Tokens = 'токенов'; RunsIn = 'через'; Stop = 'спросит перед опасным'; NotSeen = 'guard ещё не запускался'; NoRoles = 'без помощников'; NoStop = 'опасное: только правила'; LocalStop = 'спрашивает каждый раз'
     Core = 'ОСНОВА'; CoreText = 'playbook: правила для всех, помощники, заметки проектов'; Add = 'ДОПОЛНЕНИЯ'; Off = 'выключены'; Own = 'МОЁ'; OwnRules = 'своих правил'; Plugins = 'плагины'; Skills = 'навыки'; AddOns = 'дополнения'; Instead = 'свои роли'; Kinds = @('защита', 'качество', 'чаты', 'модели', 'порядок', 'другое')
     Auto = 'РАБОТАЕТ САМО'; Start = 'чат открылся'; Before = 'перед командой'; After = 'после ответа'; Week = 'раз в неделю'; Nothing = 'ничего'; Settings = 'настройки основы'; None = 'пока ничего своего'; Linked = 'ПОДКЛЮЧЕНО'
     What = 'Что делают включённые дополнения'; Mine = 'Моё подробно'; Made = 'Рисунок и списки обновляет playbook (`scripts/map.ps1`), править их руками не нужно.'; Name = 'Дополнение'; Does = 'Что делает'; Private = 'Моя личная настройка агентов поверх [agent-playbook](https://github.com/GredesCerber/agent-playbook). Папка закрытая: в ней правила, проекты и заметки.'; Readme = 'README.ru.md'
 } } else { @{
-    Head = 'MY SETUP'; Title = 'What my agents are made of'; Role = @{ advisor = 'adviser'; reader = 'reader'; scout = 'scout' }; Same = 'as in the chat'; Stop = 'stops before danger'; NotSeen = 'guard has not run yet'; NoRoles = 'no helpers'; NoStop = 'danger: only the rules'; LocalStop = 'asks every time'
+    Head = 'MY SETUP'; Title = 'What my agents are made of'; Role = @{ advisor = 'adviser'; reader = 'reader'; scout = 'scout' }; Same = 'as in the chat'; Size = 'size'; Context = 'context'; Tokens = 'tokens'; RunsIn = 'runs in'; Stop = 'stops before danger'; NotSeen = 'guard has not run yet'; NoRoles = 'no helpers'; NoStop = 'danger: only the rules'; LocalStop = 'asks every time'
     Core = 'CORE'; CoreText = 'playbook: rules for all, helpers, project notes'; Add = 'ADD-ONS'; Off = 'off'; Own = 'MINE'; OwnRules = 'rules of my own'; Plugins = 'plugins'; Skills = 'skills'; AddOns = 'add-ons'; Instead = 'own roles'; Kinds = @('safety', 'quality', 'chats', 'models', 'order', 'other')
     Auto = 'RUNS BY ITSELF'; Start = 'a chat opens'; Before = 'before a command'; After = 'after an answer'; Week = 'once a week'; Nothing = 'nothing'; Settings = 'core settings'; None = 'nothing of my own yet'; Linked = 'CONNECTED'
     What = 'What the add-ons that are on do'; Mine = 'Mine in detail'; Made = 'The playbook keeps the picture and the lists up to date (`scripts/map.ps1`); do not edit them by hand.'; Name = 'Add-on'; Does = 'What it does'; Private = 'My private setup for coding agents on top of [agent-playbook](https://github.com/GredesCerber/agent-playbook). Keep this folder private: it holds rules, projects and notes.'; Readme = 'README.md'
@@ -57,6 +57,19 @@ $used = @{ claude = '.claude.json', '.claude\projects'; codex = '.codex\config.t
 $seen = @($used.Keys | Where-Object { $used[$_] | Where-Object { Test-Path -LiteralPath (Join-Path $TargetHome $_) } })
 $guardDir = Join-Path $TargetHome '.agent-playbook\guard'
 function Get-AgentName([string]$path) { $parts = $path -split '[\\/]'; $dot = $parts | Where-Object { $_ -match '^\.\w' } | Select-Object -First 1; if ($dot) { $dot.TrimStart('.') } else { [IO.Path]::GetFileNameWithoutExtension($path) } }
+# The local model by its own name: from my/local-llm/start.ps1, its size and quantization from what Ollama keeps next to it.
+$local = Read-Text (Join-Path $my 'local-llm\start.ps1'); $model = $null; $facts = @()
+if ($local -match "(?m)^\`$base\s*=\s*'([\w./-]+(?::[\w.-]+)?)'") {
+    $model = $Matches[1]; $name, $tag = $model -split ':', 2
+    try {
+        $store = Join-Path $TargetHome '.ollama\models'; if ($name -notmatch '/') { $name = "library/$name" }
+        $about = (Read-Text (Join-Path $store "manifests\registry.ollama.ai\$name\$($tag ? $tag : 'latest')")) | ConvertFrom-Json
+        $about = (Read-Text (Join-Path $store "blobs\$($about.config.digest -replace ':', '-')")) | ConvertFrom-Json
+        $size = @($about.model_type, $about.file_type | Where-Object { $_ }) -join ', '; if ($size) { $facts += [pscustomobject]@{ Name = $w.Size; Model = $size } }
+    } catch { }   # not downloaded here, or kept elsewhere
+    if ($local -match '(?m)^\$context\s*=\s*(\d{4,7})\b') { $facts += [pscustomobject]@{ Name = $w.Context; Model = "$([int]([int]$Matches[1] / 1024))k $($w.Tokens)" } }
+    $facts += [pscustomobject]@{ Name = $w.RunsIn; Model = "Pi$(if ($local -match '(?i)ollama') { ', Ollama' })" }
+}
 $agents = foreach ($a in @(Get-PlaybookAgents | Where-Object { -not $seen.Count -or -not $used[$_.Name] -or $seen -contains $_.Name }) + @(Get-OtherAgents $setup $TargetHome | Where-Object { -not $_.Problem })) {
     $text = Read-Text ([IO.Path]::Combine($TargetHome, $a.Rules))
     if (-not $text.StartsWith('<!-- GENERATED by agent-playbook')) { continue }
@@ -68,8 +81,8 @@ $agents = foreach ($a in @(Get-PlaybookAgents | Where-Object { -not $seen.Count 
     $stop = switch ($a.Name) { 'claude' { $enabled -contains 'core' } 'local' { $null } 'other' { $false } default { $enabled -contains 'guard' -and -not (Test-Path -LiteralPath (Join-Path $guardDir 'off')) } }
     $waits = $stop -and $a.Name -in 'codex', 'antigravity' -and -not (Test-Path -LiteralPath (Join-Path $guardDir "last-$($a.Name)"))   # Codex: until the user has trusted the hook
     [pscustomobject]@{
-        Name = switch ($a.Name) { 'local' { 'Pi' } 'other' { Get-AgentName $a.Rules.Replace($TargetHome, '') } default { $a.Title } }
-        Roles = $roles
+        Name = switch ($a.Name) { 'local' { $model ?? 'Pi' } 'other' { Get-AgentName $a.Rules.Replace($TargetHome, '') } default { $a.Title } }
+        Roles = if ($a.Name -eq 'local') { @($facts) } else { $roles }
         Stop = if ($null -eq $stop) { $w.LocalStop } elseif ($waits) { $w.NotSeen } elseif ($stop) { $w.Stop } else { $w.NoStop }; Stops = $stop -ne $false -and -not $waits
     }
 }

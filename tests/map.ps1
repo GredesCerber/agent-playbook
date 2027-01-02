@@ -51,6 +51,16 @@ try {
     $inside = @(([xml][IO.File]::ReadAllText($svg)).GetElementsByTagName('text') | Where-Object { [double]$_.x + $_.InnerText.Length * [double]$_.'font-size' * 0.6 -gt 950 })
     Check (-not $inside.Count) "no text runs out of the picture $($inside.InnerText)"
 
+    # the local model by its name
+    New-Item -ItemType Directory -Force (Join-Path $root '.pi\local-llm') | Out-Null; Run deploy-instructions
+    Check ((Get-Picture) -ccontains 'Pi') 'a local agent without a chosen model: its program is named'
+    Put (Join-Path $cfg 'my\local-llm\start.ps1') "`$base = 'qwen3.5:4b'        # the model`n`$context = 32768   # tokens`n# ollama"
+    Run map; $t = Get-Picture
+    Check ($t -ccontains 'qwen3.5:4b' -and $t -cnotcontains 'Pi' -and $t -ccontains '32k tokens' -and $t -ccontains 'Pi, Ollama' -and $t -cnotcontains 'size') 'a chosen one: its name, its context and what it runs in, also when it is not downloaded'
+    Put (Join-Path $root '.ollama\models\manifests\registry.ollama.ai\library\qwen3.5\4b') '{"config":{"digest":"sha256:abc"}}'; Put (Join-Path $root '.ollama\models\blobs\sha256-abc') '{"model_type":"4.2B","file_type":"Q4_K_M"}'
+    Run map
+    Check ((Get-Picture) -ccontains '4.2B, Q4_K_M') 'and its size and quantization when it is there'
+
     # whose it is: own, copied, linked from another repository
     function Repo([string]$dir, [string]$url) { New-Item -ItemType Directory -Force $dir | Out-Null; git -C $dir init -q 2>&1 | Out-Null; git -C $dir remote add origin $url }
     Repo $cfg 'https://github.com/me/agent-config.git'; Repo (Join-Path $root 'my repo') 'git@github.com:me/my-repo.git'; Repo (Join-Path $root 'friend') 'https://github.com/friend/engine'
